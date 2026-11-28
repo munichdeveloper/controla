@@ -2,6 +2,7 @@ package de.atstck.controla.auth;
 
 import de.atstck.controla.dto.*;
 import de.atstck.controla.passwordreset.PasswordResetService;
+import de.atstck.controla.security.AuthCookieService;
 import de.atstck.controla.security.CryptoService;
 import de.atstck.controla.security.CustomUserDetailsService;
 import de.atstck.controla.security.JwtUtil;
@@ -10,12 +11,14 @@ import de.atstck.controla.user.User;
 import de.atstck.controla.user.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -38,6 +41,7 @@ public class AuthController {
     private final CryptoService cryptoService;
     private final UserKeyCache userKeyCache;
     private final PasswordResetService passwordResetService;
+    private final AuthCookieService authCookieService;
 
     public AuthController(
             AuthenticationManager authenticationManager,
@@ -47,7 +51,8 @@ public class AuthController {
             PasswordEncoder passwordEncoder,
             CryptoService cryptoService,
             UserKeyCache userKeyCache,
-            PasswordResetService passwordResetService) {
+            PasswordResetService passwordResetService,
+            AuthCookieService authCookieService) {
         this.authenticationManager = authenticationManager;
         this.userDetailsService = userDetailsService;
         this.jwtUtil = jwtUtil;
@@ -56,6 +61,7 @@ public class AuthController {
         this.cryptoService = cryptoService;
         this.userKeyCache = userKeyCache;
         this.passwordResetService = passwordResetService;
+        this.authCookieService = authCookieService;
     }
 
     /**
@@ -63,7 +69,9 @@ public class AuthController {
      * Login mit Username und Passwort
      */
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginRequestDto request) {
+    public ResponseEntity<?> login(
+            @RequestBody LoginRequestDto request,
+            @RequestHeader(value = AuthCookieService.OPT_IN_HEADER, required = false) String sessionCookieOptIn) {
         log.info("Login attempt for user: {}", request.getUsername());
 
         try {
@@ -96,7 +104,15 @@ public class AuthController {
             );
 
             log.info("Login successful for user: {}", request.getUsername());
-            return ResponseEntity.ok(response);
+            // The token stays in the body for older clients. Only clients that ask for it get the
+            // session cookie, so the current header-based frontend never holds a cookie its logout
+            // cannot clear and its writes cannot carry a CSRF token for.
+            if (!AuthCookieService.requested(sessionCookieOptIn)) {
+                return ResponseEntity.ok(response);
+            }
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE, authCookieService.sessionCookie(jwt).toString())
+                    .body(response);
 
         } catch (BadCredentialsException e) {
             log.warn("Bad credentials for user: {}", request.getUsername());
@@ -151,16 +167,28 @@ public class AuthController {
     }
 
     /**
+     * POST /api/auth/logout
+     * Löscht das Session-Cookie; auch ohne gültige Session erreichbar
+     */
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout() {
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, authCookieService.clearingCookie().toString())
+                .build();
+    }
+
+    /**
      * GET /api/auth/me
      * Gibt die Informationen des aktuell eingeloggten Benutzers zurück
      */
     @GetMapping("/me")
-    public ResponseEntity<?> getCurrentUser(@RequestHeader("Authorization") String authHeader) {
+    public ResponseEntity<?> getCurrentUser(Authentication authentication) {
         try {
-            String jwt = authHeader.substring(7);
-            String username = jwtUtil.extractUsername(jwt);
+            if (authentication == null || !authentication.isAuthenticated()) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Nicht authentifiziert");
+            }
 
-            User user = userRepository.findByUsername(username)
+            User user = userRepository.findByUsername(authentication.getName())
                     .orElseThrow(() -> new RuntimeException("User not found"));
 
             LoginResponseDto response = new LoginResponseDto(
