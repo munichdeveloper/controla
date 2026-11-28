@@ -23,11 +23,13 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: munichdeveloper/software-factory/.github/workflows/temporal-coding-executor.yml@a7be4652e5cecb8e133028762616b583b8121615
+    uses: munichdeveloper/software-factory/.github/workflows/temporal-coding-executor.yml@0cbe8b272f2c76b8f4c978b867fe867522a89df1
     with:
-      factory-ref: a7be4652e5cecb8e133028762616b583b8121615
-      harness-ref: 7d571cb233db55075f7f26178c97a870142092f1
+      factory-ref: 0cbe8b272f2c76b8f4c978b867fe867522a89df1
+      harness-ref: 0e9b20ca3eee4a83db837ebd440111fb52124cec
       request: ${{ inputs.request }}
       validation: ${{ inputs.validation }}
     secrets:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

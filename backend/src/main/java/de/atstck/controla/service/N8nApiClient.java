@@ -1,11 +1,13 @@
 package de.atstck.controla.service;
 
+import de.atstck.controla.alerts.triage.FailureSignalExtractor;
 import de.atstck.controla.dto.EventDto;
 import de.atstck.controla.dto.WorkflowDto;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
@@ -37,6 +39,8 @@ public class N8nApiClient {
 
     private final Map<NameKey, CachedNames> workflowNameCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final RestTemplate restTemplate;
+    @Value("${controla.triage.enabled:false}")
+    private boolean failureTriageEnabled;
     private String cachedLatestVersion;
     private long lastVersionCheck = 0;
     private static final long VERSION_CHECK_INTERVAL = 3600000; // 1 hour
@@ -50,17 +54,77 @@ public class N8nApiClient {
         if (System.currentTimeMillis() - lastVersionCheck < VERSION_CHECK_INTERVAL && cachedLatestVersion != null) {
             return cachedLatestVersion;
         }
+        String latest = fetchLatestFromDockerHub();
+        if (latest == null) {
+            latest = fetchLatestFromNpm();
+        }
+        if (latest != null) {
+            cachedLatestVersion = latest;
+            lastVersionCheck = System.currentTimeMillis();
+            return latest;
+        }
+        return cachedLatestVersion != null ? cachedLatestVersion : "unknown";
+    }
+
+    private static final String DOCKER_TAGS_URL = "https://hub.docker.com/v2/repositories/n8nio/n8n/tags?page_size=100";
+    private static final int MAX_TAG_PAGES = 3;
+    private static final java.util.regex.Pattern STABLE_TAG = java.util.regex.Pattern.compile("^(\\d+)\\.(\\d+)\\.(\\d+)$");
+
+    /** Highest plain {@code X.Y.Z} tag on Docker Hub (n8n 3.x is no longer published to npm); null if unavailable. */
+    @SuppressWarnings("unchecked")
+    private String fetchLatestFromDockerHub() {
         try {
-            Map<String, Object> response = restTemplate.getForObject("https://registry.npmjs.org/n8n/latest", Map.class);
-            if (response != null && response.containsKey("version")) {
-                cachedLatestVersion = (String) response.get("version");
-                lastVersionCheck = System.currentTimeMillis();
-                return cachedLatestVersion;
+            String best = null;
+            String url = DOCKER_TAGS_URL;
+            for (int page = 0; page < MAX_TAG_PAGES && url != null; page++) {
+                Map<String, Object> response = restTemplate.getForObject(url, Map.class);
+                if (response == null) {
+                    break;
+                }
+                Object results = response.get("results");
+                if (results instanceof List<?> list) {
+                    for (Object entry : list) {
+                        if (entry instanceof Map<?, ?> m && m.get("name") instanceof String name
+                                && STABLE_TAG.matcher(name).matches()
+                                && (best == null || compareStable(name, best) > 0)) {
+                            best = name;
+                        }
+                    }
+                }
+                url = response.get("next") instanceof String next && !next.isBlank() ? next : null;
+            }
+            return best;
+        } catch (Exception e) {
+            logger.debug("Docker Hub version lookup failed: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private static int compareStable(String a, String b) {
+        java.util.regex.Matcher ma = STABLE_TAG.matcher(a);
+        java.util.regex.Matcher mb = STABLE_TAG.matcher(b);
+        ma.matches();
+        mb.matches();
+        for (int i = 1; i <= 3; i++) {
+            int c = Integer.compare(Integer.parseInt(ma.group(i)), Integer.parseInt(mb.group(i)));
+            if (c != 0) {
+                return c;
+            }
+        }
+        return 0;
+    }
+
+    /** Fallback only: npm stops at 2.x. */
+    private String fetchLatestFromNpm() {
+        try {
+            Map<?, ?> response = restTemplate.getForObject("https://registry.npmjs.org/n8n/latest", Map.class);
+            if (response != null && response.get("version") instanceof String v) {
+                return v;
             }
         } catch (Exception e) {
             // ignore
         }
-        return cachedLatestVersion != null ? cachedLatestVersion : "unknown";
+        return null;
     }
 
     public SystemInfo getSystemInfo(String baseUrl, String apiKey) {
@@ -390,6 +454,48 @@ public class N8nApiClient {
         return events;
     }
 
+    /** Metadata-only counts for shadow triage; pages until the time window ends, without loading names or execution data. */
+    public Map<String, Integer> fetchExecutionFailureCounts(String baseUrl, String apiKey, Instant startedAfter) {
+        String base = baseUrl.replaceAll("/$", "");
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-N8N-API-KEY", apiKey);
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+        Map<String, Integer> counts = new HashMap<>();
+        Set<String> executions = new HashSet<>();
+        Set<String> cursors = new HashSet<>();
+        String cursor = null;
+        do {
+            String url = base + "/api/v1/executions?status=error&includeData=false&limit=" + SUMMARY_PAGE_SIZE
+                    + (cursor == null ? "" : "&cursor={cursor}");
+            Map<String, Object> variables = cursor == null ? Map.of() : Map.of("cursor", cursor);
+            Map<?, ?> body = restTemplate.exchange(url, HttpMethod.GET, entity, Map.class, variables).getBody();
+            if (body == null || !(body.get("data") instanceof List<?> data)) {
+                throw new IllegalStateException("Invalid execution count response");
+            }
+            boolean reachedOlder = false;
+            for (Object item : data) {
+                if (!(item instanceof Map<?, ?> execution)) continue;
+                Instant started = parseInstant(execution.get("startedAt"));
+                if (started == null) continue;
+                if (!started.isAfter(startedAfter)) {
+                    reachedOlder = true;
+                    continue;
+                }
+                if (execution.get("id") != null && execution.get("workflowId") != null
+                        && executions.add(String.valueOf(execution.get("id")))) {
+                    counts.merge(String.valueOf(execution.get("workflowId")), 1, Integer::sum);
+                }
+            }
+            Object next = body.get("nextCursor");
+            cursor = next instanceof String text && !text.isBlank() ? text : null;
+            if (reachedOlder || cursor == null) break;
+            if (!cursors.add(cursor)) {
+                throw new IllegalStateException("Repeated execution count cursor");
+            }
+        } while (true);
+        return counts;
+    }
+
     private static Instant parseInstant(Object value) {
         if (!(value instanceof String text)) {
             return null;
@@ -445,6 +551,9 @@ public class N8nApiClient {
 
     private EventDto mapToEventDto(Map<String, Object> data) {
         EventDto dto = new EventDto();
+        if (failureTriageEnabled) {
+            dto.setFailureSignal(FailureSignalExtractor.fromExecution(data));
+        }
         dto.setId((String) data.get("id"));
         dto.setEventType("WORKFLOW_ERROR");
         dto.setSeverity("ERROR");
