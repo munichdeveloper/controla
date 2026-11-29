@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Brand } from '@/components/Brand';
+import { apiFetch } from '@/lib/api';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_BASE_URL || '/api';
 
@@ -27,7 +28,7 @@ function ResetPasswordForm() {
     }
 
     // Validiere Token
-    fetch(`${API_BASE_URL}/auth/validate-reset-token?token=${token}`)
+    apiFetch(`${API_BASE_URL}/auth/validate-reset-token?token=${token}`)
       .then((response) => {
         if (response.ok) {
           setTokenValid(true);
@@ -60,7 +61,7 @@ function ResetPasswordForm() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+      const response = await apiFetch(`${API_BASE_URL}/auth/reset-password`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { login as apiLogin, register as apiRegister, getCurrentUser, LoginResponse } from '@/lib/api';
+import { login as apiLogin, register as apiRegister, logout as apiLogout, getCurrentUser, LoginResponse } from '@/lib/api';
 
 interface AuthContextType {
   user: LoginResponse | null;
@@ -11,7 +11,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string, email: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -23,39 +23,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check if user is already logged in
-    const token = localStorage.getItem('token');
-    if (token) {
-      getCurrentUser()
-        .then((userData) => {
-          setUser(userData);
-        })
-        .catch(() => {
-          localStorage.removeItem('token');
-        })
-        .finally(() => {
-          setIsLoading(false);
-        });
-    } else {
-      setIsLoading(false);
-    }
+    // One-time cleanup of a login token that an older version stored in JavaScript-readable storage.
+    try { localStorage.removeItem('token'); } catch { /* storage unavailable */ }
+
+    // The session lives in an HttpOnly cookie; ask the backend who we are.
+    getCurrentUser()
+      .then((userData) => {
+        setUser(userData);
+      })
+      .catch(() => {
+        setUser(null);
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
   }, []);
 
   const login = async (username: string, password: string) => {
     const response = await apiLogin(username, password);
-    localStorage.setItem('token', response.token);
     // Client navigation keeps providers alive across sessions. Drop private
     // cached data before rendering the newly authenticated account.
     queryClient.clear();
-    setUser(response);
+    // The session is the HttpOnly cookie; the token from the body is intentionally dropped.
+    setUser({ username: response.username, email: response.email, role: response.role });
   };
 
   const register = async (username: string, password: string, email: string) => {
     await apiRegister(username, password, email);
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
+  const logout = async () => {
+    try {
+      await apiLogout();
+    } catch {
+      // Reset the local state even if the request failed.
+    }
     queryClient.clear();
     setUser(null);
     router.replace('/login');

@@ -44,33 +44,57 @@ export class ApiError extends Error {
   }
 }
 
-function getAuthHeader(): HeadersInit {
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('token');
-    if (token) {
-      return { 'Authorization': `Bearer ${token}` };
-    }
+const CSRF_COOKIE = 'XSRF-TOKEN';
+const CSRF_HEADER = 'X-XSRF-TOKEN';
+const STATE_CHANGING_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
+
+function readCookie(name: string): string | undefined {
+  if (typeof document === 'undefined' || typeof document.cookie !== 'string') return undefined;
+  for (const part of document.cookie.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0) continue;
+    if (part.slice(0, separator).trim() !== name) continue;
+    const value = part.slice(separator + 1).trim();
+    try { return decodeURIComponent(value); } catch { return value; }
   }
-  return {};
+  return undefined;
+}
+
+function getCsrfHeader(method?: string): Record<string, string> {
+  if (!STATE_CHANGING_METHODS.includes((method || 'GET').toUpperCase())) return {};
+  const token = readCookie(CSRF_COOKIE);
+  return token ? { [CSRF_HEADER]: token } : {};
+}
+
+/**
+ * fetch against the API: the session lives in an HttpOnly cookie, so cookies are always
+ * sent and state-changing requests carry the CSRF token read from the XSRF-TOKEN cookie.
+ */
+export function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(input, {
+    ...init,
+    credentials: 'include',
+    headers: { ...(init.headers as Record<string, string> | undefined), ...getCsrfHeader(init.method) },
+  });
+}
+
+function redirectToLogin(): void {
+  if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+    window.location.href = '/login';
+  }
 }
 
 async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      ...getAuthHeader(),
-      ...options?.headers,
+      ...(options?.headers as Record<string, string> | undefined),
     },
   });
 
   if (response.status === 401) {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('token');
-      if (!window.location.pathname.includes('/login')) {
-        window.location.href = '/login';
-      }
-    }
+    redirectToLogin();
     throw new Error('Session expired');
   }
 
@@ -93,17 +117,19 @@ async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
 
 // Auth API
 export interface LoginResponse {
-  token: string;
+  token?: string;
   username: string;
   email: string;
   role: string;
 }
 
 export async function login(username: string, password: string): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      // Opt in: the backend only sets the HttpOnly session cookie when asked to.
+      'X-Controla-Session-Cookie': 'true',
     },
     body: JSON.stringify({ username, password }),
   });
@@ -143,7 +169,7 @@ export async function login(username: string, password: string): Promise<LoginRe
 }
 
 export async function register(username: string, password: string, email: string): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/auth/register`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -180,8 +206,19 @@ export async function register(username: string, password: string, email: string
   return response.text();
 }
 
-export async function getCurrentUser(): Promise<LoginResponse> {
-  return fetchApi<LoginResponse>('/auth/me');
+/** Resolves the session from the cookie: the user when signed in, null on 401. */
+export async function getCurrentUser(): Promise<LoginResponse | null> {
+  const response = await apiFetch(`${API_BASE_URL}/auth/me`);
+  if (response.status === 401) return null;
+  if (!response.ok) throw new ApiError(`API error: ${response.status} ${response.statusText}`, response.status);
+  return response.json();
+}
+
+export async function logout(): Promise<void> {
+  const response = await apiFetch(`${API_BASE_URL}/auth/logout`, { method: 'POST' });
+  if (!response.ok && response.status !== 401) {
+    throw new ApiError(`Logout failed: ${response.status}`, response.status);
+  }
 }
 
 // Instance API
@@ -317,12 +354,11 @@ export async function getInstanceUptimeStats(externalId: string): Promise<Instan
   return fetchApi<InstanceUptimeStatsDto>(`/premium/instances/${externalId}/uptime`);
 }
 
-// Bootstrap anonymously; request tenant entitlements only after verified login.
-export async function getLicenseInfo(signal?: AbortSignal, authenticated = false): Promise<LicenseInfo> {
-  const response = await fetch(`${API_BASE_URL}/license`, {
+// The session cookie (if any) decides whether tenant entitlements are returned.
+export async function getLicenseInfo(signal?: AbortSignal): Promise<LicenseInfo> {
+  const response = await apiFetch(`${API_BASE_URL}/license`, {
     cache: 'no-store',
     signal,
-    ...(authenticated ? { headers: getAuthHeader() } : {}),
   });
 
   if (!response.ok) {
@@ -342,11 +378,8 @@ export async function exportInstanceWorkflows(id: string, workflowIds?: string[]
     query.append('ids', workflowIds.join(','));
   }
 
-  const response = await fetch(`${API_BASE_URL}/instances/${id}/export?${query.toString()}`, {
+  const response = await apiFetch(`${API_BASE_URL}/instances/${id}/export?${query.toString()}`, {
     method: 'GET',
-    headers: {
-      ...getAuthHeader(),
-    },
   });
 
   if (!response.ok) {
@@ -357,11 +390,10 @@ export async function exportInstanceWorkflows(id: string, workflowIds?: string[]
 }
 
 export async function importWorkflow(instanceId: string, workflowJson: any): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/premium/instances/${instanceId}/import`, {
+  const response = await apiFetch(`${API_BASE_URL}/premium/instances/${instanceId}/import`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...getAuthHeader(),
     },
     body: JSON.stringify(workflowJson),
   });
@@ -482,7 +514,7 @@ function diagnosticsQuery(params: Record<string, string | number | undefined>): 
 }
 
 async function fetchBlob(path: string, fallbackError: string): Promise<Blob> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers: { ...getAuthHeader() } });
+  const response = await apiFetch(`${API_BASE_URL}${path}`);
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new ApiError(text || fallbackError, response.status);
