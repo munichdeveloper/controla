@@ -99,6 +99,13 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void tokenOfDeletedUserLeavesRequestAnonymous() throws Exception {
+        String orphan = jwt.generateToken(new CustomUserDetails(
+                "bob", "unused", true, true, true, true, List.of(), "tenant-123"));
+        assertThat(run("Bearer " + orphan)).isEqualTo(new Seen(false, "default"));
+    }
+
+    @Test
     void missingHeaderLeavesRequestAnonymous() throws Exception {
         assertThat(run(null)).isEqualTo(new Seen(false, "default"));
     }
