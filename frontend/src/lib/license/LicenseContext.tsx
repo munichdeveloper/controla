@@ -36,7 +36,7 @@ export function LicenseProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     const timeout = setTimeout(() => controller.abort(), 5000);
 
-    getLicenseInfo(controller.signal, !!user)
+    getLicenseInfo(controller.signal)
       .then((info) => {
         if (active) setLicense(info);
       })
