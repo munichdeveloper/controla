@@ -21,17 +21,17 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '17'
           distribution: temurin
           cache: maven
 
       - name: Set up Node.js 24
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: frontend/.nvmrc
           cache: npm
@@ -42,7 +42,7 @@ jobs:
 
       - name: Restore previous quality report
         id: baseline
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .quality-cache
           key: quality-report-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
@@ -109,7 +109,7 @@ jobs:
       - name: Update consolidated quality issue
         id: quality_issue
         if: always() && steps.report.outcome == 'success'
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const updateQualityIssue = require('./.github/scripts/update-quality-issue.cjs');
@@ -122,7 +122,7 @@ jobs:
 
       - name: Upload quality report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: quality-report-${{ github.sha }}
           path: |
@@ -165,7 +165,7 @@ jobs:
           && steps.frontend_build.outcome == 'success'
           && steps.frontend_lint.outcome == 'success'
           && steps.frontend_typecheck.outcome == 'success' }}
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .quality-cache
           key: quality-report-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
