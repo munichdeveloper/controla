@@ -1,0 +1,51 @@
+name: Premium-Frontend-Image
+
+# Baut das Frontend von app.controla.dev als Image auf dem GitHub-Runner
+# (nicht auf dem Server) und stößt danach den Deploy in Coolify an.
+on:
+  push:
+    branches: [premium/frontend]
+    paths:
+      - frontend/**
+      - .github/workflows/premium-frontend-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: premium-frontend-image
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/munichdeveloper/controla-app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image bauen
+        run: |
+          docker build frontend \
+            --build-arg NEXT_PUBLIC_BACKEND_BASE_URL=https://backend.controla.dev/api \
+            --tag "$IMAGE:sha-$GITHUB_SHA" --tag "$IMAGE:premium"
+      - name: Image veröffentlichen
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:premium"
+      - name: Deploy in Coolify anstoßen
+        env:
+          COOLIFY_DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          if [ -z "$COOLIFY_DEPLOY_WEBHOOK" ] || [ -z "$COOLIFY_TOKEN" ]; then
+            echo "::notice::COOLIFY_DEPLOY_WEBHOOK/COOLIFY_TOKEN fehlen, Deploy bitte in Coolify auslösen."
+            exit 0
+          fi
+          curl --fail --silent --show-error -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_DEPLOY_WEBHOOK"
