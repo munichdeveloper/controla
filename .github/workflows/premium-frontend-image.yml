@@ -48,4 +48,4 @@ jobs:
             echo "::notice::COOLIFY_DEPLOY_WEBHOOK/COOLIFY_TOKEN fehlen, Deploy bitte in Coolify auslösen."
             exit 0
           fi
-          curl --fail --silent --show-error -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_DEPLOY_WEBHOOK"
+          curl --fail --silent --show-error --request POST -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_DEPLOY_WEBHOOK"
