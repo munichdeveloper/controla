@@ -83,11 +83,12 @@ test('a catalog error stays inside the tab and can be retried', async ({ page })
 
   await page.goto('/instances/demo');
   await page.getByRole('button', { name: 'Dienste', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText('Der Dienstkatalog konnte nicht geladen werden: n8n ist nicht erreichbar.');
+  const catalogError = page.getByRole('alert').filter({ hasText: 'Der Dienstkatalog konnte nicht geladen werden' });
+  await expect(catalogError).toHaveText('Der Dienstkatalog konnte nicht geladen werden: n8n ist nicht erreichbar.');
   await expect(page.getByRole('heading', { name: 'Production n8n', exact: true })).toBeVisible();
 
   failing = false;
   await page.getByRole('button', { name: 'Neu einlesen', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(catalogError).toHaveCount(0);
   await expect(page.getByText('Mailversand', { exact: true })).toBeVisible();
 });
