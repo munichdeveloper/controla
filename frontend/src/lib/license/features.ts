@@ -13,6 +13,8 @@ export const FEATURES = {
   COMPANION_MANAGE: 'companion.manage',
   /** Community: GET /instances/{id}/diagnostics */
   DIAGNOSTICS_REPORT: 'diagnostics.report',
+  /** Community: GET /api/instances/{id}/services (since CE 1.4.0). */
+  SERVICES_CATALOG: 'services.catalog',
   /** Premium: companion diagnostics – services + container details */
   COMPANION_DIAG_CONTAINER: 'companion.diagnostics.container',
   /** Premium: companion diagnostics – logs + download */

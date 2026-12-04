@@ -24,6 +24,8 @@ import { de } from 'date-fns/locale';
 import { Skeleton } from '@/components/Skeleton';
 import { CompanionSection, CompanionIndicator } from '@/components/companion';
 import { DiagnosticsSection } from '@/components/diagnostics/DiagnosticsSection';
+import { ServicesSection } from '@/components/services/ServicesSection';
+import { ServicesTab } from '@/components/services/ServicesTab';
 import { DiagnosticSnapshotDialog } from '@/components/diagnostics/DiagnosticSnapshotDialog';
 import { FEATURES } from '@/lib/license/features';
 
@@ -125,6 +127,7 @@ export default function InstanceDetailPage() {
   const backupsEnabled = isFeatureEnabled(FEATURES.BACKUP_SCHEDULED);
   const companionEnabled = isFeatureEnabled(FEATURES.COMPANION_MANAGE);
   const diagnosticsEnabled = isFeatureEnabled(FEATURES.DIAGNOSTICS_REPORT);
+  const servicesEnabled = isFeatureEnabled(FEATURES.SERVICES_CATALOG);
   const snapshotsEnabled = isFeatureEnabled(FEATURES.COMPANION_DIAG_SNAPSHOTS);
   const [openSnapshotId, setOpenSnapshotId] = useState(null);
   const queryClient = useQueryClient();
@@ -404,6 +407,7 @@ export default function InstanceDetailPage() {
           >
             Fehlermuster
           </button>
+          <ServicesTab active={activeTab === 'services'} onClick={() => setActiveTab('services')} />
           {diagnosticsEnabled && (
             <button
               onClick={() => setActiveTab('diagnostics')}
@@ -1001,6 +1005,10 @@ export default function InstanceDetailPage() {
 
        {companionEnabled && activeTab === 'companion' && (
          <CompanionSection externalId={instanceId} />
+       )}
+
+       {servicesEnabled && activeTab === 'services' && (
+         <ServicesSection instanceId={instanceId} />
        )}
 
        {diagnosticsEnabled && activeTab === 'diagnostics' && (
