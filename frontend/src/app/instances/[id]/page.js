@@ -24,6 +24,7 @@ import { de } from 'date-fns/locale';
 import { Skeleton } from '@/components/Skeleton';
 import { CompanionSection, CompanionIndicator } from '@/components/companion';
 import { DiagnosticsSection } from '@/components/diagnostics/DiagnosticsSection';
+import { ServicesSection } from '@/components/services/ServicesSection';
 import { DiagnosticSnapshotDialog } from '@/components/diagnostics/DiagnosticSnapshotDialog';
 import { FEATURES } from '@/lib/license/features';
 
@@ -125,6 +126,7 @@ export default function InstanceDetailPage() {
   const backupsEnabled = isFeatureEnabled(FEATURES.BACKUP_SCHEDULED);
   const companionEnabled = isFeatureEnabled(FEATURES.COMPANION_MANAGE);
   const diagnosticsEnabled = isFeatureEnabled(FEATURES.DIAGNOSTICS_REPORT);
+  const servicesEnabled = isFeatureEnabled(FEATURES.SERVICES_CATALOG);
   const snapshotsEnabled = isFeatureEnabled(FEATURES.COMPANION_DIAG_SNAPSHOTS);
   const [openSnapshotId, setOpenSnapshotId] = useState(null);
   const queryClient = useQueryClient();
@@ -404,6 +406,18 @@ export default function InstanceDetailPage() {
           >
             Fehlermuster
           </button>
+          {servicesEnabled && (
+            <button
+              onClick={() => setActiveTab('services')}
+              className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+                activeTab === 'services'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-muted hover:text-foreground hover:border-border'
+              }`}
+            >
+              Dienste
+            </button>
+          )}
           {diagnosticsEnabled && (
             <button
               onClick={() => setActiveTab('diagnostics')}
@@ -1001,6 +1015,10 @@ export default function InstanceDetailPage() {
 
        {companionEnabled && activeTab === 'companion' && (
          <CompanionSection externalId={instanceId} />
+       )}
+
+       {servicesEnabled && activeTab === 'services' && (
+         <ServicesSection instanceId={instanceId} />
        )}
 
        {diagnosticsEnabled && activeTab === 'diagnostics' && (

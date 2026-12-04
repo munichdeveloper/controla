@@ -108,7 +108,9 @@ async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
         : '';
       throw new ApiError((errorBody.message || errorBody.code) + hint, response.status, errorBody.code, errorBody.availableAt);
     }
-    throw new ApiError(errorText || `API error: ${response.status} ${response.statusText}`, response.status);
+    const message = typeof errorBody?.message === 'string' ? errorBody.message
+      : typeof errorBody?.error === 'string' ? errorBody.error : errorText;
+    throw new ApiError(message || `API error: ${response.status} ${response.statusText}`, response.status);
   }
 
   if (response.status === 204) return undefined as T;
@@ -266,6 +268,46 @@ export async function getInstance(id: string): Promise<InstanceDetail> {
 
 export async function getInstanceWorkflows(id: string): Promise<Workflow[]> {
   return fetchApi<Workflow[]>(`/instances/${id}/workflows`);
+}
+
+export type ServiceCategory = 'EMAIL' | 'DATABASE' | 'GOOGLE' | 'MESSAGING' | 'AI' | 'PAYMENT' | 'SAAS' | 'HTTP' | 'OTHER';
+
+export interface ServiceProbe {
+  state: 'OK' | 'FAILING' | 'STALE' | 'PENDING';
+  lastCheckedAt: string | null;
+  message: string | null;
+  probeWorkflowId?: string | null;
+}
+
+export interface ServiceUsage {
+  workflowId: string;
+  workflowName: string;
+  workflowActive: boolean;
+  nodeNames: string[];
+}
+
+export interface ServiceCatalogEntry {
+  key: string;
+  category: ServiceCategory;
+  label: string;
+  credentialType: string | null;
+  credentialId: string | null;
+  credentialName: string | null;
+  host: string | null;
+  dynamicTargets: boolean;
+  usedBy: ServiceUsage[];
+  probe: ServiceProbe | null;
+}
+
+export interface ServiceCatalog {
+  instanceId: string;
+  scannedAt: string;
+  workflowCount: number;
+  services: ServiceCatalogEntry[];
+}
+
+export async function getInstanceServices(id: string, refresh = false): Promise<ServiceCatalog> {
+  return fetchApi<ServiceCatalog>(`/instances/${encodeURIComponent(id)}/services${refresh ? '?refresh=true' : ''}`);
 }
 
 export interface GetEventsParams {
