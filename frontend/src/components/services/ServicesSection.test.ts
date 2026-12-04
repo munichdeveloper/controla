@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServiceCatalog, ServiceCatalogEntry, ServiceCategory, ServiceProbe } from '@/lib/api';
 import { ServicesSection } from './ServicesSection';
 
+vi.mock('@/lib/license/LicenseContext', () => ({
+  useLicense: () => ({ isFeatureEnabled: () => false }),
+}));
+
 const queryKey = ['instanceServices', 'test-instance'];
 
 function service(overrides: Partial<ServiceCatalogEntry> = {}): ServiceCatalogEntry {
