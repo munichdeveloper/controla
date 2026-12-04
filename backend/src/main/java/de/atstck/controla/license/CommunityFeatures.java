@@ -11,12 +11,15 @@ public class CommunityFeatures implements FeatureProvider {
 
     /** Diagnostic report of an instance: {@code GET /api/instances/{id}/diagnostics}. */
     public static final String DIAGNOSTICS_REPORT = "diagnostics.report";
+    /** Catalog of external services used by an instance: {@code GET /api/instances/{id}/services}. */
+    public static final String SERVICES_CATALOG = "services.catalog";
     public static final String INSTANCES_ARCHIVE = "instances.archive";
     public static final String INSTANCES_DELETE = "instances.delete";
 
     @Override
     public Collection<FeatureDescriptor> features() {
         return List.of(FeatureDescriptor.community(DIAGNOSTICS_REPORT),
+                FeatureDescriptor.community(SERVICES_CATALOG),
                 FeatureDescriptor.community(INSTANCES_ARCHIVE), FeatureDescriptor.community(INSTANCES_DELETE));
     }
 }
