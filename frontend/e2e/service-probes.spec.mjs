@@ -188,7 +188,7 @@ test('existing probes can still be removed when loading types fails; removal err
   const state = await openCatalog(page, {
     services: [{ ...service, probe: { state: 'OK', lastCheckedAt: null, message: null } }], typesFail: true,
   });
-  await expect(page.getByRole('alert')).toContainText('Die verfügbaren Prüfungen konnten nicht geladen werden');
+  await expect(page.getByRole('alert').filter({ hasText: 'Die verfügbaren Prüfungen konnten nicht geladen werden' })).toContainText('Die verfügbaren Prüfungen konnten nicht geladen werden');
   state.error = { status: 503, message: 'Service Unavailable' };
   const dialog = await openRemoval(page);
   await dialog.getByRole('button', { name: 'Überwachung beenden', exact: true }).click();
