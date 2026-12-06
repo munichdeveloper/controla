@@ -136,6 +136,16 @@ export async function login(username: string, password: string): Promise<LoginRe
     body: JSON.stringify({ username, password }),
   });
 
+  if (response.status === 429) {
+    const retryAfter = response.headers.get('Retry-After');
+    // Support both HTTP forms; older backends/proxies may omit the header.
+    const seconds = retryAfter && /^\d+$/.test(retryAfter.trim())
+      ? Number(retryAfter)
+      : retryAfter ? (Date.parse(retryAfter) - Date.now()) / 1000 : NaN;
+    const minutes = Number.isFinite(seconds) && seconds > 0 ? Math.max(1, Math.ceil(seconds / 60)) : 15;
+    throw new ApiError(`Zu viele Versuche. Bitte in ${minutes} Minuten erneut versuchen.`, 429);
+  }
+
   if (!response.ok) {
     let errorMessage = 'Login fehlgeschlagen';
     try {

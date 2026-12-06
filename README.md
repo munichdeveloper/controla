@@ -182,6 +182,24 @@ docker run --env-file .env -p 3000:3000 -p 8081:8081 controla
 * POST /api/auth/register
 * GET /api/auth/me
 
+Login failures are limited in memory for all editions: five failures for a username
+or twenty from an IP within a rolling 15 minutes start a 15-minute lock. The fifth
+or twentieth failure returns `429`, as do subsequent attempts, even with a correct
+password. `Retry-After` gives the remaining seconds; rejected attempts do not extend
+the lock. A successful login clears the username's failures, while IP failures remain.
+Password-reset requests allow three per email and ten per IP in a rolling hour,
+including requests for unknown accounts. Counters expire and reset on process restart;
+these limits are intended for the single-instance CE deployment.
+
+Configure `controla.auth.rate-limit.login-username-max-attempts`,
+`login-ip-max-attempts`, `login-window`, `login-lock-duration`,
+`password-reset-email-max-requests`, `password-reset-ip-max-requests` and
+`password-reset-window` (all under the same prefix). Durations accept values such as
+`15m` or `1h`. By default the client IP is `remoteAddr`. Only enable
+`controla.auth.trust-forwarded-for=true` or `server.forward-headers-strategy=framework`
+or `native` behind a trusted proxy that overwrites incoming forwarding headers;
+then the first `X-Forwarded-For` address is used, falling back to `remoteAddr`.
+
 ### Instances
 
 * GET /api/instances

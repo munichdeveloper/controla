@@ -1,0 +1,184 @@
+package de.atstck.controla.auth;
+
+import de.atstck.controla.passwordreset.PasswordResetService;
+import de.atstck.controla.security.AuthCookieService;
+import de.atstck.controla.security.CryptoService;
+import de.atstck.controla.security.CustomUserDetailsService;
+import de.atstck.controla.security.JwtUtil;
+import de.atstck.controla.security.UserKeyCache;
+import de.atstck.controla.user.User;
+import de.atstck.controla.user.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.time.Duration;
+import java.util.Optional;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+class AuthControllerRateLimitTest {
+    private static final String IP = "192.0.2.1";
+    private static final String OTHER_IP = "192.0.2.2";
+    private static final String PASSWORD = "not-a-real-password";
+    private AuthenticationManager authenticationManager;
+    private PasswordResetService passwordResetService;
+    private MockMvc mvc;
+    private MutableClock clock;
+
+    @BeforeEach
+    void setUp() {
+        clock = new MutableClock();
+        authenticationManager = mock(AuthenticationManager.class);
+        passwordResetService = mock(PasswordResetService.class);
+        CustomUserDetailsService users = mock(CustomUserDetailsService.class);
+        UserDetails details = mock(UserDetails.class);
+        when(users.loadUserByUsername("alice")).thenReturn(details);
+        JwtUtil jwt = mock(JwtUtil.class);
+        when(jwt.generateToken(details)).thenReturn("test-token");
+        UserRepository repository = mock(UserRepository.class);
+        User alice = new User();
+        alice.setUsername("alice");
+        alice.setEmail("alice@example.test");
+        alice.setRole("USER");
+        when(repository.findByUsername("alice")).thenReturn(Optional.of(alice));
+        AuthController controller = new AuthController(authenticationManager, users, jwt, repository,
+                mock(PasswordEncoder.class), mock(CryptoService.class), new UserKeyCache(), passwordResetService,
+                new AuthCookieService(false, 3600000), new AuthRateLimiter(new AuthRateLimitProperties(), clock),
+                new ClientIpResolver(false, "none"));
+        mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        failAuthentication();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"alice", "missing-user"})
+    void fifthFailureLocksKnownAndUnknownUsersIdenticallyEvenForCorrectPasswords(String username) throws Exception {
+        if (username.equals("missing-user")) {
+            doThrow(new UsernameNotFoundException("Unknown user")).when(authenticationManager).authenticate(any());
+        }
+        for (int i = 0; i < 4; i++) {
+            login(username, IP).andExpect(status().isUnauthorized())
+                    .andExpect(content().string("Ungültige Anmeldedaten"));
+        }
+        login(username, IP).andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "900"))
+                .andExpect(header().doesNotExist("Set-Cookie"))
+                .andExpect(content().string("Zu viele Versuche. Bitte später erneut versuchen."));
+
+        allowAuthentication();
+        login(username, OTHER_IP).andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "900"))
+                .andExpect(content().string("Zu viele Versuche. Bitte später erneut versuchen."));
+        verify(authenticationManager, times(5)).authenticate(any());
+    }
+
+    @Test
+    void lockExpiresFifteenMinutesAfterThresholdAndBlockedAttemptsDoNotExtendIt() throws Exception {
+        for (int i = 0; i < 4; i++) login("alice", IP).andExpect(status().isUnauthorized());
+        clock.advance(Duration.ofMinutes(10));
+        login("alice", IP).andExpect(status().isTooManyRequests());
+        allowAuthentication();
+
+        clock.advance(Duration.ofMinutes(15).minusMillis(500));
+        login("alice", IP).andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "1"));
+        clock.advance(Duration.ofMillis(500));
+        login("alice", IP).andExpect(status().isOk()).andExpect(jsonPath("$.username").value("alice"));
+    }
+
+    @Test
+    void successfulLoginResetsUsernameFailuresAcrossIps() throws Exception {
+        for (int i = 0; i < 4; i++) login("alice", IP).andExpect(status().isUnauthorized());
+        allowAuthentication();
+        login("alice", OTHER_IP).andExpect(status().isOk());
+        failAuthentication();
+        for (int i = 0; i < 4; i++) login("alice", IP).andExpect(status().isUnauthorized());
+        login("alice", IP).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void twentiethIpFailureLocksOtherUsernamesAndSuccessDoesNotResetIpFailures() throws Exception {
+        for (int i = 0; i < 19; i++) login("user-" + i, IP).andExpect(status().isUnauthorized());
+        allowAuthentication();
+        login("alice", IP).andExpect(status().isOk());
+        failAuthentication();
+        login("last-user", IP).andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "900"));
+        allowAuthentication();
+        login("alice", IP).andExpect(status().isTooManyRequests());
+        login("alice", OTHER_IP).andExpect(status().isOk());
+        clock.advance(Duration.ofMinutes(15));
+        login("alice", IP).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"alice@example.test", "missing@example.test"})
+    void resetAllowsOnlyThreeRequestsPerEmailAcrossIpsAndThenRecovers(String email) throws Exception {
+        for (int i = 0; i < 3; i++) reset(email, IP).andExpect(status().isOk());
+        reset(email, OTHER_IP).andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "3600"));
+        verify(passwordResetService, times(3)).requestPasswordReset(email);
+
+        clock.advance(Duration.ofMinutes(59));
+        reset(email, OTHER_IP).andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "60"));
+        clock.advance(Duration.ofMinutes(1));
+        reset(email, OTHER_IP).andExpect(status().isOk());
+        verify(passwordResetService, times(4)).requestPasswordReset(email);
+    }
+
+    @Test
+    void resetAllowsOnlyTenRequestsPerIpAcrossEmails() throws Exception {
+        for (int i = 0; i < 10; i++) reset("user-" + i + "@example.test", IP).andExpect(status().isOk());
+        reset("new@example.test", IP).andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "3600"));
+        verify(passwordResetService, times(10)).requestPasswordReset(any());
+        reset("new@example.test", OTHER_IP).andExpect(status().isOk());
+        clock.advance(Duration.ofHours(1));
+        reset("new@example.test", IP).andExpect(status().isOk());
+    }
+
+    @Test
+    void spoofedForwardedHeaderCannotBypassDefaultIpLimit() throws Exception {
+        for (int i = 0; i < 20; i++) {
+            mvc.perform(post("/api/auth/login").with(request -> { request.setRemoteAddr(IP); return request; })
+                            .header("X-Forwarded-For", "198.51.100." + i)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"user-" + i + "\",\"password\":\"" + PASSWORD + "\"}"))
+                    .andExpect(status().is(i == 19 ? 429 : 401));
+        }
+    }
+
+    private void failAuthentication() {
+        doThrow(new BadCredentialsException("Invalid credentials")).when(authenticationManager).authenticate(any());
+    }
+
+    private void allowAuthentication() {
+        doReturn(new UsernamePasswordAuthenticationToken("alice", PASSWORD)).when(authenticationManager).authenticate(any());
+    }
+
+    private ResultActions login(String username, String ip) throws Exception {
+        return mvc.perform(post("/api/auth/login").with(request -> { request.setRemoteAddr(ip); return request; })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"" + username + "\",\"password\":\"" + PASSWORD + "\"}"));
+    }
+
+    private ResultActions reset(String email, String ip) throws Exception {
+        return mvc.perform(post("/api/auth/request-password-reset").with(request -> { request.setRemoteAddr(ip); return request; })
+                .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"" + email + "\"}"));
+    }
+}

@@ -9,16 +9,18 @@ import de.atstck.controla.security.JwtUtil;
 import de.atstck.controla.security.UserKeyCache;
 import de.atstck.controla.user.User;
 import de.atstck.controla.user.UserRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -42,6 +44,8 @@ public class AuthController {
     private final UserKeyCache userKeyCache;
     private final PasswordResetService passwordResetService;
     private final AuthCookieService authCookieService;
+    private final AuthRateLimiter rateLimiter;
+    private final ClientIpResolver clientIpResolver;
 
     public AuthController(
             AuthenticationManager authenticationManager,
@@ -53,6 +57,24 @@ public class AuthController {
             UserKeyCache userKeyCache,
             PasswordResetService passwordResetService,
             AuthCookieService authCookieService) {
+        this(authenticationManager, userDetailsService, jwtUtil, userRepository, passwordEncoder,
+                cryptoService, userKeyCache, passwordResetService, authCookieService,
+                new AuthRateLimiter(new AuthRateLimitProperties()), new ClientIpResolver(false, "none"));
+    }
+
+    @Autowired
+    public AuthController(
+            AuthenticationManager authenticationManager,
+            CustomUserDetailsService userDetailsService,
+            JwtUtil jwtUtil,
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            CryptoService cryptoService,
+            UserKeyCache userKeyCache,
+            PasswordResetService passwordResetService,
+            AuthCookieService authCookieService,
+            AuthRateLimiter rateLimiter,
+            ClientIpResolver clientIpResolver) {
         this.authenticationManager = authenticationManager;
         this.userDetailsService = userDetailsService;
         this.jwtUtil = jwtUtil;
@@ -62,6 +84,13 @@ public class AuthController {
         this.userKeyCache = userKeyCache;
         this.passwordResetService = passwordResetService;
         this.authCookieService = authCookieService;
+        this.rateLimiter = rateLimiter;
+        this.clientIpResolver = clientIpResolver;
+    }
+
+    // Retained for editions calling the controller directly rather than through Spring MVC.
+    public ResponseEntity<?> login(LoginRequestDto request, String sessionCookieOptIn) {
+        return login(request, sessionCookieOptIn, null);
     }
 
     /**
@@ -71,7 +100,13 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<?> login(
             @RequestBody LoginRequestDto request,
-            @RequestHeader(value = AuthCookieService.OPT_IN_HEADER, required = false) String sessionCookieOptIn) {
+            @RequestHeader(value = AuthCookieService.OPT_IN_HEADER, required = false) String sessionCookieOptIn,
+            HttpServletRequest servletRequest) {
+        String ip = clientIpResolver.resolve(servletRequest);
+        long retryAfter = rateLimiter.loginRetryAfter(request.getUsername(), ip);
+        if (retryAfter > 0) {
+            return rateLimited("Login", request.getUsername(), ip, retryAfter);
+        }
         log.info("Login attempt for user: {}", request.getUsername());
 
         try {
@@ -103,6 +138,10 @@ public class AuthController {
                     user.getRole()
             );
 
+            retryAfter = rateLimiter.loginSucceeded(request.getUsername(), ip);
+            if (retryAfter > 0) {
+                return rateLimited("Login", request.getUsername(), ip, retryAfter);
+            }
             log.info("Login successful for user: {}", request.getUsername());
             // The token stays in the body for older clients. Only clients that ask for it get the
             // session cookie, so the current header-based frontend never holds a cookie its logout
@@ -114,7 +153,11 @@ public class AuthController {
                     .header(HttpHeaders.SET_COOKIE, authCookieService.sessionCookie(jwt).toString())
                     .body(response);
 
-        } catch (BadCredentialsException e) {
+        } catch (AuthenticationException e) {
+            retryAfter = rateLimiter.loginFailed(request.getUsername(), ip);
+            if (retryAfter > 0) {
+                return rateLimited("Login", request.getUsername(), ip, retryAfter);
+            }
             log.warn("Bad credentials for user: {}", request.getUsername());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Ungültige Anmeldedaten");
         } catch (Exception e) {
@@ -204,18 +247,35 @@ public class AuthController {
         }
     }
 
+    public ResponseEntity<?> requestPasswordReset(PasswordResetRequestDto request) {
+        return requestPasswordReset(request, null);
+    }
+
     /**
      * POST /api/auth/request-password-reset
      * Fordert einen Password-Reset an (sendet E-Mail)
      */
     @PostMapping("/request-password-reset")
-    public ResponseEntity<?> requestPasswordReset(@RequestBody PasswordResetRequestDto request) {
+    public ResponseEntity<?> requestPasswordReset(@RequestBody PasswordResetRequestDto request,
+                                                 HttpServletRequest servletRequest) {
+        String ip = clientIpResolver.resolve(servletRequest);
+        long retryAfter = rateLimiter.requestPasswordReset(request.getEmail(), ip);
+        if (retryAfter > 0) {
+            return rateLimited("Password reset", request.getEmail(), ip, retryAfter);
+        }
         log.info("Password reset requested for email: {}", request.getEmail());
 
         // Service-Methode gibt immer erfolgreich zurück (Timing-Attack-Schutz)
         passwordResetService.requestPasswordReset(request.getEmail());
 
         return ResponseEntity.ok("Falls die E-Mail-Adresse in unserem System existiert, wurde eine E-Mail zum Zurücksetzen des Passworts gesendet.");
+    }
+
+    private ResponseEntity<String> rateLimited(String operation, String identity, String ip, long retryAfter) {
+        log.warn("{} rate limited for username/email: {}, IP: {}", operation, identity, ip);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter))
+                .body("Zu viele Versuche. Bitte später erneut versuchen.");
     }
 
     /**
