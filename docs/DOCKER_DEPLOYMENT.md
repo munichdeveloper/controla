@@ -16,14 +16,15 @@ Controla uses a **single-container architecture** for the backend and frontend:
 │                                     │
 │  ┌──────────────────────────────┐  │
 │  │  Frontend (Next.js)          │  │
-│  │  Port: 3000                  │  │
+│  │  Port: 3001 (loopback)       │  │
 │  │  Process: node server.js     │  │
 │  └──────────────────────────────┘  │
 │                                     │
-│  Start Script: /app/start.sh       │
+│  Ingress: port 3000 → Next.js       │
+│  Start Script: /app/start.sh        │
 └─────────────────────────────────────┘
          ↓ Port Mapping ↓
-    3000:3000    8081:8081
+    127.0.0.1:3000:3000
 ```
 
 **See also:** [ADR-001: Single Container Deployment](04_decisions/ADR-001-single-container-deployment.md)
@@ -32,8 +33,9 @@ Controla uses a **single-container architecture** for the backend and frontend:
 
 | Port | Service | Description |
 |------|---------|-------------|
-| 3000 | Frontend | Next.js User Interface (bound to 127.0.0.1) |
-| 8081 | Backend | Spring Boot REST API (bound to 127.0.0.1) |
+| 3000 | Ingress | Frontend/API entry point (published on host 127.0.0.1 by local Compose) |
+| 3001 | Frontend | Next.js, bound to container loopback; not published |
+| 8081 | Backend | Spring Boot REST API, bound to container loopback; not published |
 | 5432 | PostgreSQL | Database (separate container, bound to 127.0.0.1) |
 
 The Compose file publishes all ports on `127.0.0.1` only, so they are reachable from the host but not from the network. On a server, put a reverse proxy with TLS in front (Coolify/Traefik, Caddy, nginx) that reaches the `controla` container on port 3000 over the Docker network. Docker port publishing bypasses host firewalls such as ufw, so do not publish these ports on all interfaces.
@@ -84,13 +86,16 @@ A complete template for Docker Compose is available in [`.env.example`](../.env.
 | `JWT_SECRET` | No | `controla-secret-key-min-32-chars-required-for-security` | JWT signing secret |
 | `JWT_EXPIRATION` | No | `86400000` | JWT lifetime in milliseconds |
 | `FRONTEND_URL` | No | `http://localhost:3000` | Public frontend URL used in password-reset links |
+| `CONTROLA_AUTH_TRUST_FORWARDED_FOR` | No | `true` in the combined image; `false` for standalone Spring | Trust the normalized client IP from the private ingress |
+| `CONTROLA_AUTH_FORWARDED_FOR_TRUSTED_HOPS` | No | `1` | Select the single normalized address preserved by Next.js |
 
 ### Frontend (Next.js)
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `NEXT_PUBLIC_BACKEND_BASE_URL` | No | `http://localhost:8081/api` | Client-side backend URL embedded into the browser bundle |
+| `NEXT_PUBLIC_BACKEND_BASE_URL` | No | `/api` | Same-origin API URL embedded into the browser bundle |
 | `BACKEND_URL` | No | `http://localhost:8081/api` | Server-side backend URL used for rewrites and build-time configuration |
+| `CONTROLA_INGRESS_TRUSTED_HOPS` | No | `0` locally; `1` in Hostinger Compose | Trusted forwarding hops before the ingress; `0` uses the socket IP and ignores supplied headers |
 
 ### Optional Mail / Password Reset
 
@@ -128,13 +133,15 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_BACKEND_BASE_URL: ${NEXT_PUBLIC_BACKEND_BASE_URL:-http://localhost:8081/api}
+        NEXT_PUBLIC_BACKEND_BASE_URL: ${NEXT_PUBLIC_BACKEND_BASE_URL:-/api}
         BACKEND_URL: ${BACKEND_URL:-http://localhost:8081/api}
     ports:
       - "127.0.0.1:3000:3000"
-      - "127.0.0.1:8081:8081"
     environment:
       SERVER_PORT: ${SERVER_PORT:-8081}
+      CONTROLA_AUTH_TRUST_FORWARDED_FOR: ${CONTROLA_AUTH_TRUST_FORWARDED_FOR:-true}
+      CONTROLA_AUTH_FORWARDED_FOR_TRUSTED_HOPS: ${CONTROLA_AUTH_FORWARDED_FOR_TRUSTED_HOPS:-1}
+      CONTROLA_INGRESS_TRUSTED_HOPS: ${CONTROLA_INGRESS_TRUSTED_HOPS:-0}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
       CORE_BASE_URL: ${CORE_BASE_URL:-http://host.docker.internal:8081}
       CORE_API_TOKEN: ${CORE_API_TOKEN:-dev-apikey-123}
@@ -147,7 +154,7 @@ services:
       JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       BACKEND_URL: ${BACKEND_URL:-http://localhost:8081/api}
-      NEXT_PUBLIC_BACKEND_BASE_URL: ${NEXT_PUBLIC_BACKEND_BASE_URL:-http://localhost:8081/api}
+      NEXT_PUBLIC_BACKEND_BASE_URL: ${NEXT_PUBLIC_BACKEND_BASE_URL:-/api}
     depends_on:
       - postgres
 
@@ -157,27 +164,11 @@ volumes:
 
 ## Container Startup Process
 
-The container uses a shell script (`/app/start.sh`) to start both services:
-
-```bash
-#!/bin/sh
-echo "Starting Backend..."
-java -jar /app/backend.jar &
-BACKEND_PID=$!
-echo "Backend started with PID: $BACKEND_PID"
-
-echo "Starting Frontend..."
-cd /app/frontend && node server.js &
-FRONTEND_PID=$!
-echo "Frontend started with PID: $FRONTEND_PID"
-
-wait $BACKEND_PID $FRONTEND_PID
-```
-
-This ensures that:
-- Both processes run in parallel
-- The container runs as long as at least one service is active
-- Logs from both services appear in the container output
+The container uses [`deploy/start.sh`](../deploy/start.sh) to supervise Spring,
+Next.js and the ingress. Spring and Next.js bind to container loopback; only the
+ingress listens on all interfaces. The ingress streams requests to Next.js after
+normalizing forwarding headers. Any process exiting stops the combined service
+so Docker can restart it. The health check probes the UI and API through the ingress.
 
 ## Network Communication
 
@@ -189,22 +180,26 @@ Next.js server → backend: `http://localhost:8081/api`
 - `localhost` works directly
 - No DNS or service discovery is needed
 
-### Client-side (Browser)
+### Client-side (Browser) and client IPs
 
-Browser → backend: `http://<server-ip-or-domain>:8081/api`
+The image defaults to `NEXT_PUBLIC_BACKEND_BASE_URL=/api`: the browser calls the
+same-origin ingress on port 3000, which forwards to Next.js on loopback port 3001.
+Next.js rewrites `/api` to the private backend on port 8081, including in the
+standalone production build. The ingress supplies one verified client IP, and
+the image enables Spring's auth resolver to read it. Different visitors therefore
+have separate IP quotas for login and password reset.
 
-- Port `8081` must be exposed
-- `NEXT_PUBLIC_BACKEND_BASE_URL` defines the URL
-- CORS is configured in the backend
+Local Compose and `docker run` default to socket addresses, ignoring all
+caller-supplied forwarding headers. Behind a trusted, sanitizing edge such as
+Traefik, set `CONTROLA_INGRESS_TRUSTED_HOPS=1` and prevent direct access to the
+ingress. Hostinger Compose already supplies this setting. See the
+[client-IP configuration](HOSTINGER.md#client-ips-and-authentication-limits) for
+additional proxy hops and verification steps.
 
-### Why rewrites do not work in production
-
-Next.js rewrites work in development mode. In the `standalone` production build, rewrites are evaluated at build time but do not act as a runtime reverse proxy.
-
-**Alternatives:**
-- ✅ Direct communication (current approach)
-- ❌ Nginx reverse proxy (more complexity)
-- ❌ Traefik/Caddy (additional operational overhead for the Community Edition)
+A standalone Spring backend defaults to `remoteAddr`. To deliberately expose
+the combined image's backend directly, bind/publish that backend explicitly
+(`SERVER_ADDRESS=0.0.0.0`) and disable header trust unless that path also goes
+through a trusted proxy. Custom browser API URLs require a frontend rebuild and CORS.
 
 ## Commands
 
@@ -243,16 +238,16 @@ docker exec controla-controla-1 netstat -tlnp
 ### Health checks
 
 ```bash
-# Backend health
-curl http://localhost:8081/actuator/health
+# Backend API through the ingress and rewrite
+curl http://localhost:3000/api/license
 
 # Frontend health (HTML response)
 curl http://localhost:3000
 
 # Login test (backend API)
-curl -X POST http://localhost:8081/api/auth/login \
+curl -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"admin123"}'
+  -d '{"username":"admin","password":"not-a-real-password"}'
 ```
 
 ## Troubleshooting
@@ -269,7 +264,7 @@ curl -X POST http://localhost:8081/api/auth/login \
 
 2. Check if the backend is running:
    ```bash
-   curl http://localhost:8081/actuator/health
+   curl http://localhost:3000/api/license
    ```
 
 3. Check CORS logs in the backend:
@@ -306,7 +301,6 @@ curl -X POST http://localhost:8081/api/auth/login \
 **Solution:**
 ```bash
 # Check which process is using the port
-netstat -ano | findstr :8081
 netstat -ano | findstr :3000
 
 # Windows: Kill process
@@ -314,8 +308,7 @@ taskkill /PID <PID> /F
 
 # Or use different ports in docker-compose.yml:
 ports:
-  - "3001:3000"
-  - "8082:8081"
+  - "127.0.0.1:3001:3000"
 ```
 
 ## Performance

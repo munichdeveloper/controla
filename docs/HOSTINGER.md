@@ -92,6 +92,50 @@ from application logs. Complete the rotation procedure below before adding insta
 Check `/api/license` returns JSON,
 the app becomes healthy, and TLS is trusted. Container startup alone is insufficient.
 
+### Client IPs and authentication limits
+
+The Hostinger image uses browser → Traefik → container ingress (port 3000) →
+Next.js `/api` rewrite (loopback port 3001) → Spring Boot (loopback port 8081).
+The supplied Compose file already configures distinct client IPs for this path:
+
+| Variable | Hostinger default | Purpose |
+| --- | --- | --- |
+| `CONTROLA_INGRESS_TRUSTED_HOPS` | `1` | Select Traefik's verified rightmost client address; discard caller-supplied prefixes |
+| `CONTROLA_AUTH_TRUST_FORWARDED_FOR` | `true` | Let the private backend read the normalized address supplied by the ingress |
+| `CONTROLA_AUTH_FORWARDED_FOR_TRUSTED_HOPS` | `1` | The ingress sends exactly one address, which Next.js preserves |
+
+Both Compose files pass these variables through to the container. The ordinary
+Docker Compose file defaults the **ingress** hop count to `0` for direct access:
+it replaces all incoming forwarding headers with the socket's peer address.
+For a Docker installation behind a trusted Traefik, set this ingress count to `1`.
+The backend hop count remains `1` because the ingress normalizes the chain.
+
+Keep Traefik's `forwardedHeaders.insecure` disabled. If another proxy precedes it,
+allow only that proxy's addresses through `forwardedHeaders.trustedIPs`; the public
+edge must discard untrusted incoming forwarding headers and supply the actual
+client address. Prevent direct public access to ports 3000 and 8081, so callers
+cannot bypass that edge. The Hostinger Compose file publishes neither port;
+Next.js and Spring additionally bind to loopback inside the container.
+Next.js rewrites alone are not a forwarding-header trust boundary. The ingress
+replaces `X-Forwarded-For` with the verified address and removes alternate
+`Forwarded` and `X-Real-IP` headers before the rewrite.
+
+Leave `SERVER_FORWARD_HEADERS_STRATEGY=none` (the default) when using the backend
+resolver's hop setting so Spring does not first consume the header. If additional
+trusted proxies append addresses before the ingress, adjust
+`CONTROLA_INGRESS_TRUSTED_HOPS` to select the client from the right. For example,
+an ingress receiving `<client>, <edge-proxy>` needs `2`. Do not count proxies that
+only preserve the header. Never select an arbitrary leftmost browser prefix.
+
+Verify the deployed chain with two independent client connections: rate-limit
+WARN logs must show their distinct client IPs, and a caller-supplied
+`X-Forwarded-For` prefix must not change the logged IP. Confirm that locking one
+test username/IP leaves another username and IP able to authenticate. These
+settings also apply to any production Docker deployment using same-origin `/api`
+rewrites. A standalone backend reached directly without a trusted proxy retains
+its default `remoteAddr` behavior; the combined image enables header trust only
+for its private backend behind the ingress.
+
 ### Set up admin email and rotate the bootstrap password
 
 There is currently no change-password action in the account UI. The bootstrap

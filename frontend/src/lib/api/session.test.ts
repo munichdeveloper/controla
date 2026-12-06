@@ -43,6 +43,32 @@ describe('login', () => {
     expect(init.headers).not.toHaveProperty('Authorization');
     expect(storage.setItem).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['900', 15],
+    ['61', 2],
+    ['1', 1],
+    [null, 15],
+    ['invalid', 15],
+  ])('shows the rate-limit wait in minutes for Retry-After=%s', async (retryAfter, minutes) => {
+    stubFetch(new Response('Generic server message', {
+      status: 429,
+      headers: retryAfter === null ? undefined : { 'Retry-After': String(retryAfter) },
+    }));
+    await expect(login('admin', 'not-a-real-password')).rejects.toMatchObject({
+      status: 429,
+      message: `Zu viele Versuche. Bitte in ${minutes} Minuten erneut versuchen.`,
+    });
+    expect(location.href).toBe('/');
+  });
+
+  it('supports an HTTP-date Retry-After header', async () => {
+    const retryAt = new Date(Date.now() + 5 * 60_000).toUTCString();
+    stubFetch(new Response('', { status: 429, headers: { 'Retry-After': retryAt } }));
+    await expect(login('admin', 'not-a-real-password')).rejects.toThrow(
+      'Zu viele Versuche. Bitte in 5 Minuten erneut versuchen.',
+    );
+  });
 });
 
 describe('API requests', () => {

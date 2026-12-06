@@ -169,7 +169,7 @@ docker build \
 ### Run
 
 ```bash
-docker run --env-file .env -p 3000:3000 -p 8081:8081 controla
+docker run --env-file .env -p 3000:3000 controla
 ```
 
 ---
@@ -181,6 +181,39 @@ docker run --env-file .env -p 3000:3000 -p 8081:8081 controla
 * POST /api/auth/login
 * POST /api/auth/register
 * GET /api/auth/me
+
+Login failures are limited in memory for all editions: five failures for a username
+or twenty from an IP within a rolling 15 minutes start a 15-minute lock. The fifth
+or twentieth failure returns `429`, as do subsequent attempts, even with a correct
+password. `Retry-After` gives the remaining seconds; rejected attempts do not extend
+the lock. A successful login clears the username's failures, while IP failures remain.
+In-flight authentications reserve quota atomically; excess concurrent requests get
+`429` with a short retry until those attempts finish. Only confirmed failures start
+the full lock, and infrastructure errors release their reservations.
+Password-reset requests allow three per email and ten per IP in a rolling hour,
+including requests for unknown accounts. Counters expire and reset on process restart;
+these limits are intended for the single-instance CE deployment.
+
+Configure `controla.auth.rate-limit.login-username-max-attempts`,
+`login-ip-max-attempts`, `login-window`, `login-lock-duration`,
+`password-reset-email-max-requests`, `password-reset-ip-max-requests` and
+`password-reset-window` (all under the same prefix). Durations accept values such as
+`15m` or `1h`. By default the client IP is `remoteAddr`. Only enable
+`controla.auth.trust-forwarded-for=true` or `server.forward-headers-strategy=framework`
+or `native` behind trusted forwarding infrastructure. With the explicit trust
+property, `controla.auth.forwarded-for-trusted-hops` selects the address from the
+right of `X-Forwarded-For` (default `1`), falling back to `remoteAddr` for a missing
+or too-short header. Match this value to the actual chain of proxies adding
+addresses; arbitrary client-supplied prefixes must never determine the IP.
+With Spring's `framework` or `native` forwarding strategy, the resolver always uses
+that strategy's `remoteAddr`, even if the explicit trust property is also enabled.
+It never reinterprets leftover headers; configure trusted proxies in the strategy itself.
+The combined Docker image runs a header-sanitizing ingress on port 3000, with
+Next.js and Spring on container loopback. It enables auth header trust for that
+private backend. Local Compose uses socket client IPs; Hostinger Compose trusts
+one Traefik hop at the ingress. Both forward exactly one verified IP to Spring.
+See the [deployment notes](docs/HOSTINGER.md#client-ips-and-authentication-limits)
+before exposing a proxied installation.
 
 ### Instances
 

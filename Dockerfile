@@ -61,12 +61,12 @@ ENV BACKEND_URL=http://localhost:8081/api
 ENV NEXT_PUBLIC_BACKEND_BASE_URL=/api
 ENV FRONTEND_URL=http://localhost:3000
 
-# Ports freigeben
-EXPOSE 8081
+# Only the ingress is exposed; Spring and Next.js bind to loopback.
 EXPOSE 3000
 
-# Supervise both processes and check the same-origin UI/API path.
+# Supervise the backend, frontend and ingress; check the same-origin UI/API path.
 COPY --chmod=755 deploy/start.sh /app/start.sh
+COPY deploy/ingress.mjs /app/ingress.mjs
 COPY deploy/healthcheck.mjs /app/healthcheck.mjs
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
     CMD ["node", "/app/healthcheck.mjs"]

@@ -2,6 +2,9 @@ package de.atstck.controla.security;
 
 import com.jayway.jsonpath.JsonPath;
 import de.atstck.controla.auth.AuthController;
+import de.atstck.controla.auth.AuthRateLimiter;
+import de.atstck.controla.auth.AuthRateLimitProperties;
+import de.atstck.controla.auth.ClientIpResolver;
 import de.atstck.controla.passwordreset.PasswordResetService;
 import de.atstck.controla.user.User;
 import de.atstck.controla.user.UserRepository;
@@ -59,7 +62,7 @@ class SessionCookieSecurityTest {
     @Configuration
     @EnableWebMvc
     @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtUtil.class, AuthCookieService.class,
-            Probe.class})
+            AuthRateLimitProperties.class, AuthRateLimiter.class, ClientIpResolver.class, Probe.class})
     static class TestConfig {
         @Bean
         CustomUserDetailsService userDetailsService() {
@@ -88,9 +91,10 @@ class SessionCookieSecurityTest {
         @Bean
         AuthController authController(org.springframework.security.authentication.AuthenticationManager manager,
                                       CustomUserDetailsService users, JwtUtil jwt, UserRepository repository,
-                                      PasswordEncoder encoder, AuthCookieService cookies) {
+                                      PasswordEncoder encoder, AuthCookieService cookies,
+                                      AuthRateLimiter rateLimiter, ClientIpResolver clientIpResolver) {
             return new AuthController(manager, users, jwt, repository, encoder, mock(CryptoService.class),
-                    new UserKeyCache(), mock(PasswordResetService.class), cookies);
+                    new UserKeyCache(), mock(PasswordResetService.class), cookies, rateLimiter, clientIpResolver);
         }
     }
 
@@ -174,6 +178,14 @@ class SessionCookieSecurityTest {
                 .andReturn();
         assertThat(result.getResponse().getHeaders("Set-Cookie"))
                 .noneMatch(h -> h.startsWith(AuthCookieService.COOKIE_NAME));
+    }
+
+    @Test
+    void corsExposesRetryAfterToTheLoginClient() throws Exception {
+        mvc.perform(post("/api/auth/login").header("Origin", "http://localhost:3000")
+                        .contentType(MediaType.APPLICATION_JSON).content(LOGIN))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Expose-Headers", "Retry-After"));
     }
 
     @Test

@@ -1,4 +1,4 @@
-// Probe the frontend and the real backend through Next.js's /api rewrite.
+// Probe the ingress, frontend and real backend through Next.js's /api rewrite.
 const base = `http://127.0.0.1:${process.env.PORT || 3000}`;
 try {
   const ui = await fetch(`${base}/login`, { signal: AbortSignal.timeout(4000) });

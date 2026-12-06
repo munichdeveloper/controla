@@ -25,6 +25,11 @@ services:
       - host.docker.internal:host-gateway
     environment:
       SERVER_PORT: "8081"
+      # Traefik supplies the real peer in the rightmost XFF entry. The ingress
+      # replaces the chain with that IP before Next.js forwards it to Spring.
+      CONTROLA_INGRESS_TRUSTED_HOPS: ${CONTROLA_INGRESS_TRUSTED_HOPS:-1}
+      CONTROLA_AUTH_TRUST_FORWARDED_FOR: ${CONTROLA_AUTH_TRUST_FORWARDED_FOR:-true}
+      CONTROLA_AUTH_FORWARDED_FOR_TRUSTED_HOPS: ${CONTROLA_AUTH_FORWARDED_FOR_TRUSTED_HOPS:-1}
       CONTROLA_DEBUG_ENABLED: "false"
       PORT: "3000"
       NEXT_PUBLIC_BACKEND_BASE_URL: /api
