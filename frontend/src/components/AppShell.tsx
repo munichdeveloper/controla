@@ -54,7 +54,9 @@ function Navigation() {
   const { isAuthenticated, user, logout } = useAuth();
   const { isPremium, isFeatureEnabled, showLockedFeatures } = useLicense();
   const pathname = usePathname();
-  const links = allLinks.filter((link) => !('feature' in link) || isFeatureEnabled(link.feature) || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED));
+  const links = allLinks.filter((link) => !('feature' in link) || isFeatureEnabled(link.feature)
+    || (link.href === '/settings/security' && isFeatureEnabled(FEATURES.TWO_FACTOR))
+    || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED));
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);

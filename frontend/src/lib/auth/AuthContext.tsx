@@ -3,13 +3,14 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { login as apiLogin, register as apiRegister, logout as apiLogout, logoutAll as apiLogoutAll, getCurrentUser, LoginResponse } from '@/lib/api';
+import { login as apiLogin, loginTwoFactor as apiLoginTwoFactor, register as apiRegister, logout as apiLogout, logoutAll as apiLogoutAll, getCurrentUser, LoginResponse, MfaRequired } from '@/lib/api';
 
 interface AuthContextType {
   user: LoginResponse | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<MfaRequired | void>;
+  loginTwoFactor: (mfaToken: string, code: string) => Promise<void>;
   register: (username: string, password: string, email: string) => Promise<void>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
@@ -40,13 +41,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
-  const login = async (username: string, password: string) => {
-    const response = await apiLogin(username, password);
+  const acceptLogin = (response: LoginResponse) => {
     // Client navigation keeps providers alive across sessions. Drop private
     // cached data before rendering the newly authenticated account.
     queryClient.clear();
     // The session is the HttpOnly cookie; the token from the body is intentionally dropped.
-    setUser({ username: response.username, email: response.email, role: response.role });
+    setUser({ username: response.username, email: response.email, role: response.role, twoFactorEnabled: response.twoFactorEnabled });
+  };
+
+  const login = async (username: string, password: string) => {
+    const response = await apiLogin(username, password);
+    if ('mfaRequired' in response) return response;
+    acceptLogin(response);
+  };
+
+  const loginTwoFactor = async (mfaToken: string, code: string) => {
+    acceptLogin(await apiLoginTwoFactor(mfaToken, code));
   };
 
   const register = async (username: string, password: string, email: string) => {
@@ -79,6 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!user,
         isLoading,
         login,
+        loginTwoFactor,
         register,
         logout,
         logoutAll,

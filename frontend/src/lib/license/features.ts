@@ -4,6 +4,9 @@
  * means the UI must not render the control.
  */
 export const FEATURES = {
+  /** Community release containing V10 (#212): /api/auth/2fa/* and /api/auth/login/2fa.
+   * Premium advertises this only after implementing the same authentication flow. */
+  TWO_FACTOR: 'auth.two_factor',
   /** CE release containing V11: POST /api/auth/logout-all and /api/auth/change-password.
    * Premium advertises this only once its separate authentication chain supports revocation. */
   SESSION_REVOCATION: 'auth.session_revocation',

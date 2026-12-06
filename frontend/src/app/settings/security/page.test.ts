@@ -32,4 +32,13 @@ describe('security settings feature contract', () => {
   it('does not offer the action while the license is loading', () => {
     expect(render(true, true)).not.toContain('<button');
   });
+
+  it('offers two-factor settings independently of session revocation', () => {
+    render(false);
+    vi.mocked(useLicense).mockReturnValue({ ...useLicense(), isFeatureEnabled: key => key === FEATURES.TWO_FACTOR });
+    const html = renderToStaticMarkup(createElement(SecuritySettingsPage));
+    expect(html).toContain('Zwei-Faktor-Anmeldung inaktiv');
+    expect(html).toContain('Einrichten');
+    expect(html).not.toContain('Auf allen Geräten abmelden</button>');
+  });
 });

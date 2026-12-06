@@ -1,7 +1,18 @@
 # Two-factor authentication (Community and Premium)
 
 The backend advertises `auth.two_factor` through `GET /api/license`. All plans,
-including CE, support the endpoints below. The frontend implementation is separate.
+including CE, support the endpoints below. The shared frontend offers enrollment,
+recovery-code management and disabling at `/settings/security` when this key is
+advertised. The security navigation entry is available when either
+`auth.two_factor` or `auth.session_revocation` is supported. CE backends containing
+V10 (#212) provide the 2FA endpoints; Premium must implement the same contract
+before advertising the key. The admin reset remains API-only.
+
+The QR code is encoded locally with `qrcode` and rendered as an SVG; provisioning
+data is never sent to a QR service. Secrets, pending MFA tokens and recovery codes
+remain in component memory. Codes are shown only after activation or regeneration,
+with clipboard and text-file export. Because activation and disabling revoke all
+sessions, the UI asks the user to sign in again, after saving any new codes.
 
 Configure `controla.auth.totp-encryption-key` (environment variable
 `CONTROLA_AUTH_TOTP_ENCRYPTION_KEY`) with a stable Base64-encoded 32-byte random
@@ -58,8 +69,7 @@ Limiter state and pending challenges are process-local: multi-process deployment
 need login requests routed to the same backend and a shared edge rate limit.
 Restarting a backend drops pending challenges; users can restart password login.
 
-This base does not yet implement `session_version` (issue #211); session revocation
-on enable/disable must be connected when that mechanism lands. Existing session
-behavior is otherwise preserved. Premium controllers replacing CE authentication
+Activation, disabling and admin reset revoke all sessions through `session_version`
+(#211). Premium controllers replacing CE authentication
 must implement the same second-step flow before advertising this feature to their
 frontend.

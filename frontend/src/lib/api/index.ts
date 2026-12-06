@@ -123,51 +123,79 @@ export interface LoginResponse {
   username: string;
   email: string;
   role: string;
+  twoFactorEnabled?: boolean;
 }
 
-export async function login(username: string, password: string): Promise<LoginResponse> {
-  const response = await apiFetch(`${API_BASE_URL}/auth/login`, {
+export interface MfaRequired {
+  mfaRequired: true;
+  mfaToken: string;
+}
+
+export type LoginResult = LoginResponse | MfaRequired;
+
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUri: string;
+}
+
+export interface RecoveryCodes {
+  recoveryCodes: string[];
+}
+
+// Authentication failures (including a wrong second factor) belong in the form;
+// unlike fetchApi, these requests must not redirect on every 401.
+async function authRequest<T>(path: string, body?: object, cookieLogin = false): Promise<T> {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, {
     method: 'POST',
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
-      // Opt in: the backend only sets the HttpOnly session cookie when asked to.
-      'X-Controla-Session-Cookie': 'true',
+      ...(cookieLogin ? { 'X-Controla-Session-Cookie': 'true' } : {}),
     },
-    body: JSON.stringify({ username, password }),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 
   if (!response.ok) {
-    let errorMessage = 'Login fehlgeschlagen';
-    try {
-      // Clone the response so we can read it multiple times if needed
-      const clonedResponse = response.clone();
-      const text = await clonedResponse.text();
-
-      if (text && text.trim().length > 0) {
-        // Check if it's JSON by trying to parse it
-        try {
-          const json = JSON.parse(text);
-          errorMessage = json.message || json.error || text;
-        } catch {
-          // Not JSON, use as plain text
-          errorMessage = text;
-        }
-      } else {
-        errorMessage = `Login fehlgeschlagen (${response.status} ${response.statusText})`;
-      }
-    } catch (e) {
-      // Fallback if response body cannot be read
-      errorMessage = `Login fehlgeschlagen (${response.status} ${response.statusText})`;
-    }
-    throw new Error(errorMessage);
+    const text = await response.text();
+    let json;
+    try { json = JSON.parse(text); } catch { /* Older endpoints return plain text. */ }
+    const message = [json?.message, json?.detail, json?.error].find(value => typeof value === 'string')
+      || text || `Anmeldung fehlgeschlagen (${response.status})`;
+    const code = response.status === 401 && /invalid or expired mfa login/i.test(message)
+      ? 'mfa_expired' : json?.code;
+    throw new ApiError(message, response.status, code);
   }
 
-  // Success case - parse JSON response
+  if (response.status === 204) return undefined as T;
   try {
     return await response.json();
-  } catch (e) {
+  } catch {
     throw new Error('Ungültige Antwort vom Server erhalten');
   }
+}
+
+export async function login(username: string, password: string): Promise<LoginResult> {
+  return authRequest<LoginResult>('/auth/login', { username, password }, true);
+}
+
+export async function loginTwoFactor(mfaToken: string, code: string): Promise<LoginResponse> {
+  return authRequest<LoginResponse>('/auth/login/2fa', { mfaToken, code }, true);
+}
+
+export async function setupTwoFactor(): Promise<TwoFactorSetup> {
+  return authRequest<TwoFactorSetup>('/auth/2fa/setup');
+}
+
+export async function enableTwoFactor(code: string): Promise<RecoveryCodes> {
+  return authRequest<RecoveryCodes>('/auth/2fa/enable', { code });
+}
+
+export async function regenerateRecoveryCodes(code: string): Promise<RecoveryCodes> {
+  return authRequest<RecoveryCodes>('/auth/2fa/recovery-codes', { code });
+}
+
+export async function disableTwoFactor(password: string, code: string): Promise<void> {
+  return authRequest<void>('/auth/2fa/disable', { password, code });
 }
 
 export async function register(username: string, password: string, email: string): Promise<string> {
