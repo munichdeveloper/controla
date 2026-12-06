@@ -18,6 +18,7 @@ class LicenseControllerTest {
         Map<String, Object> info = controller.getLicenseInfo();
 
         assertThat(info).containsEntry("edition", "Community Edition").containsEntry("maxInstances", -1);
-        assertThat(info.get("features")).isEqualTo(Map.of("diagnostics.report", true, "services.catalog", true, "instances.archive", true, "instances.delete", true));
+        assertThat(info.get("features")).isEqualTo(Map.of("diagnostics.report", true, "services.catalog", true,
+                "instances.archive", true, "instances.delete", true, "auth.two_factor", true));
     }
 }

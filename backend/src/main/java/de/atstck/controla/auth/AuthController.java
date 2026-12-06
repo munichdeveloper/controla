@@ -3,25 +3,34 @@ package de.atstck.controla.auth;
 import de.atstck.controla.dto.*;
 import de.atstck.controla.passwordreset.PasswordResetService;
 import de.atstck.controla.security.AuthCookieService;
+import de.atstck.controla.security.AuthRateLimiter;
 import de.atstck.controla.security.CryptoService;
 import de.atstck.controla.security.CustomUserDetailsService;
 import de.atstck.controla.security.JwtUtil;
 import de.atstck.controla.security.UserKeyCache;
 import de.atstck.controla.user.User;
 import de.atstck.controla.user.UserRepository;
+import de.atstck.controla.license.CommunityFeatures;
+import de.atstck.controla.license.RequiresFeature;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import javax.crypto.SecretKey;
 import java.util.UUID;
@@ -42,6 +51,8 @@ public class AuthController {
     private final UserKeyCache userKeyCache;
     private final PasswordResetService passwordResetService;
     private final AuthCookieService authCookieService;
+    private final TwoFactorService twoFactorService;
+    private final AuthRateLimiter authRateLimiter;
 
     public AuthController(
             AuthenticationManager authenticationManager,
@@ -53,6 +64,23 @@ public class AuthController {
             UserKeyCache userKeyCache,
             PasswordResetService passwordResetService,
             AuthCookieService authCookieService) {
+        this(authenticationManager, userDetailsService, jwtUtil, userRepository, passwordEncoder,
+                cryptoService, userKeyCache, passwordResetService, authCookieService, null, new AuthRateLimiter());
+    }
+
+    @Autowired
+    public AuthController(
+            AuthenticationManager authenticationManager,
+            CustomUserDetailsService userDetailsService,
+            JwtUtil jwtUtil,
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            CryptoService cryptoService,
+            UserKeyCache userKeyCache,
+            PasswordResetService passwordResetService,
+            AuthCookieService authCookieService,
+            TwoFactorService twoFactorService,
+            AuthRateLimiter authRateLimiter) {
         this.authenticationManager = authenticationManager;
         this.userDetailsService = userDetailsService;
         this.jwtUtil = jwtUtil;
@@ -62,6 +90,8 @@ public class AuthController {
         this.userKeyCache = userKeyCache;
         this.passwordResetService = passwordResetService;
         this.authCookieService = authCookieService;
+        this.twoFactorService = twoFactorService;
+        this.authRateLimiter = authRateLimiter;
     }
 
     /**
@@ -74,6 +104,12 @@ public class AuthController {
             @RequestHeader(value = AuthCookieService.OPT_IN_HEADER, required = false) String sessionCookieOptIn) {
         log.info("Login attempt for user: {}", request.getUsername());
 
+        if (request.getUsername() == null || request.getUsername().isBlank()
+                || request.getUsername().length() > 255 || request.getPassword() == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Ungültige Anmeldedaten");
+        }
+        authRateLimiter.checkAllowed(request.getUsername());
+
         try {
             // Authenticate user
             authenticationManager.authenticate(
@@ -82,47 +118,60 @@ public class AuthController {
 
             log.info("Authentication successful for user: {}", request.getUsername());
 
-            final UserDetails userDetails = userDetailsService.loadUserByUsername(request.getUsername());
-            final String jwt = jwtUtil.generateToken(userDetails);
-
             User user = userRepository.findByUsername(request.getUsername())
                     .orElseThrow(() -> new RuntimeException("User not found"));
 
-            // Derive key from password and salt, and cache it
-            if (user.getSalt() != null) {
-                SecretKey key = cryptoService.deriveKey(request.getPassword(), user.getSalt());
-                userKeyCache.putKey(user.getTenantId(), key);
-            } else {
-                log.warn("User {} has no salt, skipping key derivation", user.getUsername());
+            SecretKey key = user.getSalt() == null ? null
+                    : cryptoService.deriveKey(request.getPassword(), user.getSalt());
+            boolean cookieRequested = AuthCookieService.requested(sessionCookieOptIn);
+            if (user.isTotpEnabled()) {
+                // Keep only the derived key server-side until the second factor succeeds.
+                String challenge = requireTwoFactorService().beginLogin(user, key, cookieRequested);
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .body(new MfaRequired(true, challenge));
             }
+            authRateLimiter.succeeded(user.getUsername());
+            return successfulLogin(user, key, cookieRequested);
 
-            LoginResponseDto response = new LoginResponseDto(
-                    jwt,
-                    user.getUsername(),
-                    user.getEmail(),
-                    user.getRole()
-            );
-
-            log.info("Login successful for user: {}", request.getUsername());
-            // The token stays in the body for older clients. Only clients that ask for it get the
-            // session cookie, so the current header-based frontend never holds a cookie its logout
-            // cannot clear and its writes cannot carry a CSRF token for.
-            if (!AuthCookieService.requested(sessionCookieOptIn)) {
-                return ResponseEntity.ok(response);
-            }
-            return ResponseEntity.ok()
-                    .header(HttpHeaders.SET_COOKIE, authCookieService.sessionCookie(jwt).toString())
-                    .body(response);
-
-        } catch (BadCredentialsException e) {
+        } catch (AuthenticationException e) {
+            authRateLimiter.failed(request.getUsername());
             log.warn("Bad credentials for user: {}", request.getUsername());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Ungültige Anmeldedaten");
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Login failed for user: {}", request.getUsername(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Login fehlgeschlagen: " + e.getMessage());
         }
     }
+
+    @PostMapping("/login/2fa")
+    @RequiresFeature(CommunityFeatures.AUTH_TWO_FACTOR)
+    public ResponseEntity<?> loginTwoFactor(@Valid @RequestBody MfaLogin request) {
+        TwoFactorService.VerifiedLogin login = requireTwoFactorService().completeLogin(request.mfaToken(), request.code());
+        return successfulLogin(login.user(), login.derivedKey(), login.cookieRequested());
+    }
+
+    private ResponseEntity<LoginResponseDto> successfulLogin(User user, SecretKey key, boolean cookieRequested) {
+        UserDetails details = userDetailsService.loadUserByUsername(user.getUsername());
+        String jwt = jwtUtil.generateToken(details);
+        if (key != null) userKeyCache.putKey(user.getTenantId(), key);
+        LoginResponseDto response = new LoginResponseDto(jwt, user.getUsername(), user.getEmail(), user.getRole());
+        response.setTwoFactorEnabled(user.isTotpEnabled());
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok().cacheControl(CacheControl.noStore());
+        if (cookieRequested) builder.header(HttpHeaders.SET_COOKIE, authCookieService.sessionCookie(jwt).toString());
+        return builder.body(response);
+    }
+
+    private TwoFactorService requireTwoFactorService() {
+        // Legacy subclasses using the original constructor must fail closed for MFA accounts.
+        if (twoFactorService == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        return twoFactorService;
+    }
+
+    public record MfaRequired(boolean mfaRequired, String mfaToken) {}
+    public record MfaLogin(@NotBlank @Size(max = 128) String mfaToken, @NotBlank @Size(max = 64) String code) {}
 
     /**
      * POST /api/auth/register
@@ -197,6 +246,7 @@ public class AuthController {
                     user.getEmail(),
                     user.getRole()
             );
+            response.setTwoFactorEnabled(user.isTotpEnabled());
 
             return ResponseEntity.ok(response);
         } catch (Exception e) {
