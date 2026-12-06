@@ -136,7 +136,7 @@ describe('probe confirmation', () => {
     for (const text of [
       'als Prüfung gekennzeichneten Prüf-Workflow', 'vorhandene Credential', 'im gewählten Intervall',
       'Jeder Prüflauf verbraucht eine Ausführung in n8n', types[0].description,
-      'Empfänger der Testmail', 'Leer lassen: Die Testmail geht an die Absenderadresse aus deinem Workflow.',
+      'Empfänger der Testmail', 'Leer lassen: Die Testmail geht an die Prüfadresse von Controla.',
     ]) expect(html).toContain(text);
     expect(html).toContain('<option value="15">15 Minuten</option>');
     expect(html).toContain('<option value="60" selected="">60 Minuten</option>');
