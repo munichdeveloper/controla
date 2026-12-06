@@ -4,6 +4,9 @@
  * means the UI must not render the control.
  */
 export const FEATURES = {
+  /** CE release containing V11: POST /api/auth/logout-all and /api/auth/change-password.
+   * Premium advertises this only once its separate authentication chain supports revocation. */
+  SESSION_REVOCATION: 'auth.session_revocation',
   /** Community: POST /instances/{id}/archive and /restore (CE release containing V9). */
   INSTANCES_ARCHIVE: 'instances.archive',
   /** Community: DELETE /instances/{id} (CE release containing V9). */

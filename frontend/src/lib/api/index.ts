@@ -223,6 +223,11 @@ export async function logout(): Promise<void> {
   }
 }
 
+/** Revokes every versioned session and clears the current HttpOnly cookie. */
+export async function logoutAll(): Promise<void> {
+  return fetchApi<void>('/auth/logout-all', { method: 'POST' });
+}
+
 // Instance API
 export async function getInstances(includeArchived = false): Promise<InstanceSummary[]> {
   return fetchApi<InstanceSummary[]>(`/instances${includeArchived === true ? '?includeArchived=true' : ''}`);

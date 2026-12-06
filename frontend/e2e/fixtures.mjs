@@ -58,6 +58,11 @@ export async function mockApi(page, options = {}) {
     if (path === '/auth/reset-password') return reply({ message: 'ok' });
     if (path === '/auth/request-password-reset') return reply({ message: 'ok' });
     if (!username) return text('Session expired', 401);
+    if (path === '/auth/logout-all' && method === 'POST') {
+      if (state.failLogoutAll) return text('Abmelden fehlgeschlagen', 503);
+      await page.context().clearCookies({ name: 'controla_session' });
+      return route.fulfill({ status: 204 });
+    }
     if (path === '/auth/me') return reply({ username, email: username, role: 'ADMIN' });
     if (path === '/version') return reply({ version: '1.2.0' });
     if (path === '/instances' && method === 'GET') {

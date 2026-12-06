@@ -1,5 +1,6 @@
 package de.atstck.controla.security;
 
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -53,10 +54,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      */
     private UserDetails loadUser(String username) {
         try {
-            return userDetailsService.loadUserByUsername(username);
+            return userDetailsService.loadUserForSession(username);
         } catch (UsernameNotFoundException e) {
             logger.debug("JWT names unknown user; continuing unauthenticated");
             return null;
+        }
+    }
+
+    private boolean validSession(String jwt, UserDetails userDetails) {
+        try {
+            return userDetails.isEnabled() && userDetails.isAccountNonLocked()
+                    && userDetails.isAccountNonExpired() && userDetails.isCredentialsNonExpired()
+                    && jwtUtil.validateToken(jwt, userDetails);
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
         }
     }
 
@@ -83,7 +94,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = loadUser(username);
 
-                if (userDetails != null && jwtUtil.validateToken(jwt, userDetails)) {
+                if (userDetails != null && validSession(jwt, userDetails)) {
                     UsernamePasswordAuthenticationToken authenticationToken =
                             new UsernamePasswordAuthenticationToken(
                                     userDetails, null, userDetails.getAuthorities());

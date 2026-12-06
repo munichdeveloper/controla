@@ -1,5 +1,7 @@
 package de.atstck.controla.auth;
 
+import de.atstck.controla.security.SessionVersionService;
+
 import de.atstck.controla.security.AuthRateLimiter;
 import de.atstck.controla.security.TotpSecretCipher;
 import de.atstck.controla.security.TotpService;
@@ -34,11 +36,12 @@ public class TwoFactorService {
     private final BCryptPasswordEncoder recoveryHasher = new BCryptPasswordEncoder();
     private final AuthRateLimiter limiter;
     private final MfaChallengeStore challenges;
+    private final SessionVersionService sessions;
     private final SecureRandom random = new SecureRandom();
 
     public TwoFactorService(UserRepository users, UserRecoveryCodeRepository recoveryCodes,
                            TotpService totp, TotpSecretCipher cipher, PasswordEncoder passwords,
-                           AuthRateLimiter limiter, MfaChallengeStore challenges) {
+                           AuthRateLimiter limiter, MfaChallengeStore challenges, SessionVersionService sessions) {
         this.users = users;
         this.recoveryCodes = recoveryCodes;
         this.totp = totp;
@@ -46,6 +49,7 @@ public class TwoFactorService {
         this.passwords = passwords;
         this.limiter = limiter;
         this.challenges = challenges;
+        this.sessions = sessions;
     }
 
     public String beginLogin(User user, SecretKey derivedKey, boolean cookieRequested) {
@@ -79,7 +83,10 @@ public class TwoFactorService {
         user.setTotpEnabledAt(now());
         users.save(user);
         challenges.invalidateUser(user.getId());
-        return replaceRecoveryCodes(user);
+        List<String> codes = replaceRecoveryCodes(user);
+        // Last: the session version update clears the persistence context (#211).
+        sessions.revokeAll(user.getUsername());
+        return codes;
     }
 
     @Transactional
@@ -175,6 +182,8 @@ public class TwoFactorService {
         users.save(user);
         recoveryCodes.deleteByUserId(user.getId());
         challenges.invalidateUser(user.getId());
+        // Disabling (by the user or an admin reset) ends every session (#211); last, it clears the persistence context.
+        sessions.revokeAll(user.getUsername());
     }
 
     private void requireEnabled(User user) {

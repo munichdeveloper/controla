@@ -56,7 +56,8 @@ class TwoFactorAuthenticationTest {
     @Configuration
     @EnableWebMvc
     @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtUtil.class, AuthCookieService.class,
-            CryptoService.class, TwoFactorService.class, TwoFactorController.class, AdminTwoFactorController.class})
+            CryptoService.class, TwoFactorService.class, TwoFactorController.class, AdminTwoFactorController.class,
+            SessionVersionService.class})
     static class Config {
         @Bean UserRepository users() { return mock(UserRepository.class); }
         @Bean UserRecoveryCodeRepository recoveryCodes() { return mock(UserRecoveryCodeRepository.class); }
@@ -108,6 +109,9 @@ class TwoFactorAuthenticationTest {
         limiter.succeeded("alice");
         limiter.succeeded("admin");
         keys.removeKey("alice-tenant");
+        // Fresh users start at session version 0: drop principals a previous test cached with a raised version.
+        details.evictSessionUser("alice");
+        details.evictSessionUser("admin");
         storedCodes.clear();
         alice = user(1L, "alice", "USER");
         admin = user(2L, "admin", "ADMIN");
@@ -117,6 +121,10 @@ class TwoFactorAuthenticationTest {
         when(users.findByUsernameForUpdate(anyString())).thenAnswer(inv -> users.findByUsername(inv.getArgument(0)));
         when(users.findByIdForUpdate(anyLong())).thenAnswer(inv -> Optional.ofNullable(rows.get(inv.getArgument(0))));
         when(users.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(users.incrementSessionVersion(anyString())).thenAnswer(inv -> users.findByUsername(inv.getArgument(0)).map(u -> {
+            u.setSessionVersion(u.getSessionVersion() + 1);
+            return 1;
+        }).orElse(0));
         when(recoveryRepository.save(any(UserRecoveryCode.class))).thenAnswer(inv -> {
             UserRecoveryCode code = inv.getArgument(0);
             if (!storedCodes.contains(code)) storedCodes.add(code);
@@ -358,6 +366,21 @@ class TwoFactorAuthenticationTest {
         mvc.perform(secondStep(token, enrollment.codes().get(1))).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + session(alice)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.twoFactorEnabled").value(false));
+    }
+
+    @Test
+    void enablingAndDisablingEndExistingSessions() throws Exception {
+        String beforeEnable = session(alice);
+        Enrollment enrollment = enroll();
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + beforeEnable))
+                .andExpect(status().isUnauthorized());
+        String beforeDisable = session(alice);
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + beforeDisable)).andExpect(status().isOk());
+        mvc.perform(authenticatedPost("/api/auth/2fa/disable", Map.of("password", PASSWORD, "code", code(enrollment.secret()))))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + beforeDisable))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + session(alice))).andExpect(status().isOk());
     }
 
     @Test

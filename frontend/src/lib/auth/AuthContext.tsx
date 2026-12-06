@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { login as apiLogin, register as apiRegister, logout as apiLogout, getCurrentUser, LoginResponse } from '@/lib/api';
+import { login as apiLogin, register as apiRegister, logout as apiLogout, logoutAll as apiLogoutAll, getCurrentUser, LoginResponse } from '@/lib/api';
 
 interface AuthContextType {
   user: LoginResponse | null;
@@ -12,6 +12,7 @@ interface AuthContextType {
   login: (username: string, password: string) => Promise<void>;
   register: (username: string, password: string, email: string) => Promise<void>;
   logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -63,6 +64,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.replace('/login');
   };
 
+  const logoutAll = async () => {
+    // Keep the current session and show the error if server-side revocation fails.
+    await apiLogoutAll();
+    queryClient.clear();
+    setUser(null);
+    router.replace('/login');
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -72,6 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         register,
         logout,
+        logoutAll,
       }}
     >
       {children}
