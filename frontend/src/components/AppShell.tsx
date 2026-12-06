@@ -16,6 +16,7 @@ import { FEATURES } from '@/lib/license/features';
 const allLinks = [
   { label: 'Instanzen', href: '/' },
   { label: 'Alerts', href: '/settings/alerts' },
+  { label: 'Sicherheit', href: '/settings/security', feature: FEATURES.SESSION_REVOCATION },
   // Hosted plans without scheduled backups hide the entry; CE keeps it as upgrade teaser.
   { label: 'Backups', href: '/settings/backups', feature: FEATURES.BACKUP_SCHEDULED },
 ] as const;
@@ -53,7 +54,7 @@ function Navigation() {
   const { isAuthenticated, user, logout } = useAuth();
   const { isPremium, isFeatureEnabled, showLockedFeatures } = useLicense();
   const pathname = usePathname();
-  const links = allLinks.filter((link) => !('feature' in link) || showLockedFeatures || isFeatureEnabled(link.feature));
+  const links = allLinks.filter((link) => !('feature' in link) || isFeatureEnabled(link.feature) || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED));
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);

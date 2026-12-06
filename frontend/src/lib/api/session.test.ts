@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createInstance, getCurrentUser, getInstances, login, logout } from './index';
+import { createInstance, getCurrentUser, getInstances, login, logout, logoutAll } from './index';
 
 const user = { username: 'admin', email: 'admin@example.com', role: 'ADMIN' };
 const storage = { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() };
@@ -93,6 +93,22 @@ describe('API requests', () => {
 });
 
 describe('session state', () => {
+  it('logoutAll sends a protected POST with cookies and the CSRF token', async () => {
+    stubEnvironment('XSRF-TOKEN=test-csrf-token');
+    const fetch = stubFetch(new Response(null, { status: 204 }));
+    await logoutAll();
+    expect(fetch.mock.calls[0][0]).toBe('/api/auth/logout-all');
+    expect(lastInit(fetch).method).toBe('POST');
+    expect(lastInit(fetch).credentials).toBe('include');
+    expect(lastInit(fetch).headers['X-XSRF-TOKEN']).toBe('test-csrf-token');
+  });
+
+  it('logoutAll surfaces errors so the UI can keep the session and offer a retry', async () => {
+    stubFetch(new Response('Abmelden fehlgeschlagen', { status: 503 }));
+    await expect(logoutAll()).rejects.toThrow('Abmelden fehlgeschlagen');
+    expect(location.href).toBe('/');
+  });
+
   it('getCurrentUser returns the user on 200', async () => {
     const fetch = stubFetch(Response.json(user));
     await expect(getCurrentUser()).resolves.toEqual(user);

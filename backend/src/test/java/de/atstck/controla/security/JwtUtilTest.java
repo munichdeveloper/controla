@@ -40,6 +40,18 @@ class JwtUtilTest {
         assertThat(jwt.extractUsername(token)).isEqualTo("alice");
         assertThat(jwt.extractTenantId(token)).isEqualTo("tenant-123");
         assertThat(jwt.validateToken(token, user)).isTrue();
+        assertThat(jwt.<Integer>extractClaim(token, claims -> claims.get("sv", Integer.class))).isZero();
+    }
+
+    @Test
+    void tokenContainsCurrentVersionAndRejectsOlderVersion() {
+        CustomUserDetails updated = new CustomUserDetails(
+                "alice", "unused", true, true, true, true, List.of(), "tenant-123", 4);
+        assertThat(jwt.validateToken(jwt.generateToken(user), updated)).isFalse();
+        String token = jwt.generateToken(updated);
+        assertThat(jwt.<Integer>extractClaim(token, claims -> claims.get("sv", Integer.class))).isEqualTo(4);
+        assertThat(jwt.validateToken(token, updated)).isTrue();
+        assertThat(jwt.validateToken(TOKEN_FROM_JJWT_0_12_3, updated)).isTrue();
     }
 
     @Test

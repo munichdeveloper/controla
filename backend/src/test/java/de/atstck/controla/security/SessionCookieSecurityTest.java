@@ -2,6 +2,11 @@ package de.atstck.controla.security;
 
 import com.jayway.jsonpath.JsonPath;
 import de.atstck.controla.auth.AuthController;
+import de.atstck.controla.auth.SessionController;
+import de.atstck.controla.passwordreset.PasswordResetServiceImpl;
+import de.atstck.controla.passwordreset.PasswordResetToken;
+import de.atstck.controla.passwordreset.PasswordResetTokenRepository;
+import de.atstck.controla.service.EmailService;
 import de.atstck.controla.passwordreset.PasswordResetService;
 import de.atstck.controla.user.User;
 import de.atstck.controla.user.UserRepository;
@@ -16,8 +21,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -31,12 +34,17 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -59,38 +67,56 @@ class SessionCookieSecurityTest {
     @Configuration
     @EnableWebMvc
     @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtUtil.class, AuthCookieService.class,
-            Probe.class})
+            SessionController.class, SessionVersionService.class, Probe.class})
     static class TestConfig {
         @Bean
-        CustomUserDetailsService userDetailsService() {
-            // Own encoder: injecting SecurityConfig's bean here would be a circular dependency.
-            String hash = new BCryptPasswordEncoder().encode(PASSWORD);
-            return new CustomUserDetailsService(null) {
-                @Override
-                public UserDetails loadUserByUsername(String username) {
-                    if (!"alice".equals(username)) throw new UsernameNotFoundException(username);
-                    return new CustomUserDetails("alice", hash, true, true, true, true, List.of(), "tenant-123");
-                }
-            };
+        CustomUserDetailsService userDetailsService(UserRepository repository) {
+            return new CustomUserDetailsService(repository);
         }
 
         @Bean
         UserRepository userRepository() {
             User alice = new User();
+            alice.setId(1L);
             alice.setUsername("alice");
+            alice.setPassword(new BCryptPasswordEncoder().encode(PASSWORD));
             alice.setEmail("alice@example.test");
             alice.setRole("USER");
+            alice.setTenantId("tenant-123");
             UserRepository repository = mock(UserRepository.class);
             when(repository.findByUsername("alice")).thenReturn(Optional.of(alice));
+            doAnswer(call -> {
+                alice.setSessionVersion(alice.getSessionVersion() + 1);
+                return 1;
+            }).when(repository).incrementSessionVersion("alice");
+            doAnswer(call -> {
+                alice.setPassword(call.getArgument(1));
+                alice.setSessionVersion(alice.getSessionVersion() + 1);
+                return 1;
+            }).when(repository).changePasswordAndIncrementSessionVersion(eq("alice"), anyString(), any(LocalDateTime.class));
             return repository;
+        }
+
+        @Bean
+        PasswordResetTokenRepository resetTokens(UserRepository users) {
+            PasswordResetTokenRepository tokens = mock(PasswordResetTokenRepository.class);
+            when(tokens.findByToken("test-reset-token")).thenReturn(Optional.of(new PasswordResetToken(
+                    "test-reset-token", users.findByUsername("alice").orElseThrow(), LocalDateTime.now().plusHours(1))));
+            return tokens;
+        }
+
+        @Bean
+        PasswordResetService passwordResetService(PasswordResetTokenRepository tokens, UserRepository users,
+                                                  PasswordEncoder encoder, SessionVersionService sessions) {
+            return new PasswordResetServiceImpl(tokens, users, mock(EmailService.class), encoder, sessions);
         }
 
         @Bean
         AuthController authController(org.springframework.security.authentication.AuthenticationManager manager,
                                       CustomUserDetailsService users, JwtUtil jwt, UserRepository repository,
-                                      PasswordEncoder encoder, AuthCookieService cookies) {
+                                      PasswordEncoder encoder, AuthCookieService cookies, PasswordResetService resets) {
             return new AuthController(manager, users, jwt, repository, encoder, mock(CryptoService.class),
-                    new UserKeyCache(), mock(PasswordResetService.class), cookies);
+                    new UserKeyCache(), resets, cookies);
         }
     }
 
@@ -111,11 +137,18 @@ class SessionCookieSecurityTest {
     @Autowired JwtUtil jwt;
     @Autowired CustomUserDetailsService users;
     @Autowired AuthCookieService cookies;
+    @Autowired UserRepository repository;
+    @Autowired PasswordResetTokenRepository resetTokens;
 
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
+        User alice = repository.findByUsername("alice").orElseThrow();
+        alice.setSessionVersion(0);
+        alice.setPassword(new BCryptPasswordEncoder().encode(PASSWORD));
+        resetTokens.findByToken("test-reset-token").orElseThrow().setUsed(false);
+        users.evictSessionUser("alice");
         Filter chain = context.getBean("springSecurityFilterChain", Filter.class);
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(chain).build();
     }
@@ -358,6 +391,91 @@ class SessionCookieSecurityTest {
         String setCookie = sessionSetCookie(result);
         assertThat(setCookie).startsWith(AuthCookieService.COOKIE_NAME + "=;")
                 .contains("Max-Age=0", "HttpOnly", "Path=/", "SameSite=Lax");
+    }
+
+    private Cookie csrfCookie(Cookie session) throws Exception {
+        return mvc.perform(get("/api/probe").cookie(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("XSRF-TOKEN");
+    }
+
+    @Test
+    void logoutAllRequiresAuthenticationAndCookieCsrfProtection() throws Exception {
+        mvc.perform(post("/api/auth/logout-all")).andExpect(status().isUnauthorized());
+        Cookie session = session(validToken());
+        mvc.perform(post("/api/auth/logout-all").cookie(session)).andExpect(status().isForbidden());
+        Cookie csrf = csrfCookie(session);
+        mvc.perform(post("/api/auth/logout-all").cookie(session, csrf).header("X-XSRF-TOKEN", "wrong"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/probe").cookie(session)).andExpect(status().isOk());
+    }
+
+    @Test
+    void logoutAllRevokesAllOldTokensAndNewLoginWorks() throws Exception {
+        Cookie deviceOne = cookieLogin().getResponse().getCookie(AuthCookieService.COOKIE_NAME);
+        String deviceTwo = validToken();
+        // Warm the cache before revoking, to exercise immediate cache invalidation.
+        Cookie csrf = csrfCookie(deviceOne);
+        mvc.perform(get("/api/probe").header("Authorization", "Bearer " + deviceTwo)).andExpect(status().isOk());
+        mvc.perform(post("/api/auth/logout-all").cookie(deviceOne, csrf).header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isNoContent())
+                .andExpect(result -> assertThat(sessionSetCookie(result)).contains("Max-Age=0"));
+
+        mvc.perform(get("/api/probe").cookie(deviceOne)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/probe").header("Authorization", "Bearer " + deviceTwo)).andExpect(status().isUnauthorized());
+        Cookie newSession = cookieLogin().getResponse().getCookie(AuthCookieService.COOKIE_NAME);
+        mvc.perform(get("/api/probe").cookie(newSession)).andExpect(status().isOk());
+        assertThat(jwt.<Integer>extractClaim(newSession.getValue(), claims -> claims.get("sv", Integer.class))).isEqualTo(1);
+    }
+
+    @Test
+    void passwordResetRevokesOldTokenAndLoginWithNewPasswordWorks() throws Exception {
+        Cookie oldSession = session(validToken());
+        csrfCookie(oldSession);
+        mvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"test-reset-token\",\"newPassword\":\"new-not-a-real-password\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/probe").cookie(oldSession)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(LOGIN))
+                .andExpect(status().isUnauthorized());
+        MvcResult login = mvc.perform(post("/api/auth/login").header(AuthCookieService.OPT_IN_HEADER, "true")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"alice\",\"password\":\"new-not-a-real-password\"}"))
+                .andExpect(status().isOk()).andReturn();
+        mvc.perform(get("/api/probe").cookie(login.getResponse().getCookie(AuthCookieService.COOKIE_NAME)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void unsuccessfulResetDoesNotRevokeSessions() throws Exception {
+        Cookie oldSession = session(validToken());
+        mvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"invalid-test-reset-token\",\"newPassword\":\"new-not-a-real-password\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/probe").cookie(oldSession)).andExpect(status().isOk());
+    }
+
+    @Test
+    void passwordChangeRequiresCurrentPasswordAndRevokesSessions() throws Exception {
+        Cookie oldSession = session(validToken());
+        Cookie csrf = csrfCookie(oldSession);
+        mvc.perform(post("/api/auth/change-password").cookie(oldSession, csrf).header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"wrong-test-password\",\"newPassword\":\"new-not-a-real-password\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/probe").cookie(oldSession)).andExpect(status().isOk());
+        mvc.perform(post("/api/auth/change-password").cookie(oldSession, csrf).header("X-XSRF-TOKEN", csrf.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"new-not-a-real-password\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/probe").cookie(oldSession)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void legacyTokenWithoutVersionStillWorksAfterRevocation() throws Exception {
+        Cookie legacy = session(JwtUtilTest.TOKEN_FROM_JJWT_0_12_3);
+        mvc.perform(post("/api/auth/logout-all").header("Authorization", "Bearer " + validToken()))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/probe").cookie(legacy)).andExpect(status().isOk());
     }
 
     private static String sessionSetCookie(MvcResult result) {
