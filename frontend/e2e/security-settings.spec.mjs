@@ -34,7 +34,7 @@ test('a failed logout-all keeps the session and offers a retry', async ({ page }
   api.failLogoutAll = true;
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Auf allen Geräten abmelden', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Abmelden fehlgeschlagen');
+  await expect(page.getByRole('alert').filter({ hasText: 'Abmelden fehlgeschlagen' })).toBeVisible();
   await expect(page).toHaveURL('/settings/security');
   expect((await page.context().cookies()).some(cookie => cookie.name === 'controla_session')).toBe(true);
   api.failLogoutAll = false;
