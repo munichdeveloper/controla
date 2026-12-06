@@ -92,6 +92,41 @@ from application logs. Complete the rotation procedure below before adding insta
 Check `/api/license` returns JSON,
 the app becomes healthy, and TLS is trusted. Container startup alone is insufficient.
 
+### Client IPs and authentication limits
+
+The image and Hostinger setup use the path browser → Traefik → Next.js `/api`
+rewrite → Spring Boot. With the secure backend default (`remoteAddr`), Spring sees
+the Next.js loopback address: the IP quota is shared by all visitors. Before
+production use, configure client-IP forwarding at the deployment boundary as well
+as the backend. Increasing the quota does not fix a shared proxy address.
+
+Keep Traefik's `forwardedHeaders.insecure` disabled. If another proxy precedes it,
+allow only that proxy's addresses through `forwardedHeaders.trustedIPs`; the public
+edge must discard untrusted incoming forwarding headers and supply the actual
+client address. Prevent direct public access to ports 3000 and 8081, so callers
+cannot bypass that edge. The Hostinger Compose file publishes neither port.
+Next.js rewrites alone are not a forwarding-header trust boundary.
+
+In Docker Manager's application service environment, enable
+`CONTROLA_AUTH_TRUST_FORWARDED_FOR=true` and set
+`CONTROLA_AUTH_FORWARDED_FOR_TRUSTED_HOPS` to match the header delivered to Spring.
+For deployment from a checkout, supply those same settings in the application
+service's `environment` block (adding values only to `.env` does not pass them
+through Compose). Leave `SERVER_FORWARD_HEADERS_STRATEGY=none` when using this
+resolver's hop setting so Spring does not first consume the header. The default
+hop count `1` selects the rightmost address. For example, a sanitized
+`X-Forwarded-For: <client>` uses `1`; if an inner proxy appends its peer and Spring
+receives `<client>, <edge-proxy>`, use `2`. Do not count proxies that only preserve
+the header. Never select an arbitrary leftmost prefix supplied by the browser.
+
+Verify the deployed chain with two independent client connections: rate-limit
+WARN logs must show their distinct client IPs, and a caller-supplied
+`X-Forwarded-For` prefix must not change the logged IP. Confirm that locking one
+test username/IP leaves another username and IP able to authenticate. These
+settings also apply to any production Docker deployment using same-origin `/api`
+rewrites; a backend reached directly without a trusted proxy should retain the
+default `remoteAddr` behavior.
+
 ### Set up admin email and rotate the bootstrap password
 
 There is currently no change-password action in the account UI. The bootstrap
