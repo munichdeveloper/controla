@@ -189,22 +189,23 @@ Next.js server → backend: `http://localhost:8081/api`
 - `localhost` works directly
 - No DNS or service discovery is needed
 
-### Client-side (Browser)
+### Client-side (Browser) and client IPs
 
-Browser → backend: `http://<server-ip-or-domain>:8081/api`
+The image defaults to `NEXT_PUBLIC_BACKEND_BASE_URL=/api`: the browser calls the
+same-origin Next.js server, whose rewrite forwards to the backend on port 8081.
+This also works in the standalone production build. Keep backend port 8081 private.
 
-- Port `8081` must be exposed
-- `NEXT_PUBLIC_BACKEND_BASE_URL` defines the URL
-- CORS is configured in the backend
+By default, authentication rate limits use `remoteAddr`; behind the rewrite this
+is the Next.js address and the IP quota is shared. For a public deployment,
+configure a trusted ingress that sanitizes client forwarding headers and enable
+the backend's forwarded-IP resolver with the matching hop count. Follow the
+[client-IP configuration](HOSTINGER.md#client-ips-and-authentication-limits) for
+the Docker/Hostinger proxy path. Enabling header trust without that ingress lets
+clients choose their own IP counters.
 
-### Why rewrites do not work in production
-
-Next.js rewrites work in development mode. In the `standalone` production build, rewrites are evaluated at build time but do not act as a runtime reverse proxy.
-
-**Alternatives:**
-- ✅ Direct communication (current approach)
-- ❌ Nginx reverse proxy (more complexity)
-- ❌ Traefik/Caddy (additional operational overhead for the Community Edition)
+If the browser calls the backend directly using a custom build-time
+`NEXT_PUBLIC_BACKEND_BASE_URL`, configure CORS and retain `remoteAddr` unless that
+backend is itself behind a trusted proxy.
 
 ## Commands
 
