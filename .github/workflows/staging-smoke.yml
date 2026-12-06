@@ -47,8 +47,8 @@ jobs:
     - run: npm ci
     - run: npx playwright install --with-deps chromium
     - name: Note missing staging account
-      if: env.STAGING_USERNAME == '' || env.STAGING_PASSWORD == ''
-      run: echo "::warning::STAGING_USERNAME/STAGING_PASSWORD not set; login test is skipped, only public checks run."
+      if: env.STAGING_PASSWORD == ''
+      run: echo "::warning::STAGING_PASSWORD not set; login test is skipped, only public checks run."
     - run: npm run test:staging
     - name: Show page state of failed tests
       if: failure()

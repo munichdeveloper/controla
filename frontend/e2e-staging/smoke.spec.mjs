@@ -1,8 +1,15 @@
 import { test, expect } from '@playwright/test';
 
-const username = process.env.STAGING_USERNAME;
+const username = process.env.STAGING_USERNAME || 'admin';
 const password = process.env.STAGING_PASSWORD;
 const signIn = page => page.getByRole('button', { name: 'Anmelden', exact: true });
+
+// Community Edition has a single fixed "admin" user and disables the username field;
+// Premium (Hosted Ops) logs in by e-mail. Only type a username where the form accepts one.
+async function fillUsername(page, value) {
+  const field = page.locator('#username');
+  if (await field.isEditable()) await field.fill(value);
+}
 
 // Every API call must succeed or be an expected auth rejection; a 5xx means the backend is broken.
 function watchServerErrors(page) {
@@ -27,7 +34,7 @@ test('login page loads and rejects a wrong password', async ({ page }) => {
   const errors = watchServerErrors(page);
   await page.goto('/login', { waitUntil: 'domcontentloaded' });
   await expect(signIn(page)).toBeEnabled();
-  await page.locator('#username').fill('staging-smoke-nobody');
+  await fillUsername(page, 'staging-smoke-nobody');
   await page.locator('#password').fill('definitely-not-the-password');
   const login = page.waitForResponse(r => r.url().includes('/api/auth/login'), { timeout: 20_000 });
   await signIn(page).click();
@@ -37,13 +44,13 @@ test('login page loads and rejects a wrong password', async ({ page }) => {
 });
 
 test.describe('with the staging account', () => {
-  test.skip(!username || !password, 'STAGING_USERNAME / STAGING_PASSWORD not set');
+  test.skip(!password, 'STAGING_PASSWORD not set');
 
   test('login, instance overview, reload and logout', async ({ page }) => {
     const errors = watchServerErrors(page);
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
     await expect(signIn(page)).toBeEnabled();
-    await page.locator('#username').fill(username);
+    await fillUsername(page, username);
     await page.locator('#password').fill(password);
     const instances = page.waitForResponse(r => new URL(r.url()).pathname === '/api/instances' && r.request().method() === 'GET', { timeout: 20_000 });
     await signIn(page).click();

@@ -15,7 +15,7 @@ Workflow `.github/workflows/staging-smoke.yml`: jede Nacht um 03:17 UTC, per Han
 
 ## Zugang
 
-Repo-Secrets `STAGING_USERNAME` und `STAGING_PASSWORD` (ein Konto auf Staging, am besten ein eigener Nutzer nur für den Test). Fehlen sie, läuft nur der öffentliche Teil, der Login-Test wird übersprungen und der Lauf zeigt eine Warnung.
+Repo-Secret `STAGING_PASSWORD`. Die Community Edition kennt nur den festen Nutzer `admin` (Benutzername-Feld gesperrt), also ist das dessen Passwort. `STAGING_USERNAME` ist optional und nur für Premium-Instanzen mit E-Mail-Login nötig. Fehlt das Passwort, läuft nur der öffentliche Teil, der Login-Test wird übersprungen und der Lauf zeigt eine Warnung.
 
 ## Lokal
 
