@@ -104,7 +104,7 @@ for (const [recipient, interval, expectedRecipient] of [
     for (const text of [
       'als Prüfung gekennzeichneten Prüf-Workflow', 'vorhandene Credential', 'im gewählten Intervall',
       'Jeder Prüflauf verbraucht eine Ausführung in n8n', types[0].description,
-      'Leer lassen: Die Testmail geht an die Absenderadresse aus deinem Workflow.',
+      'Leer lassen: Die Testmail geht an die Prüfadresse von Controla.',
     ]) await expect(dialog).toContainText(text);
     await expect(dialog.getByLabel('Prüfintervall')).toHaveValue('60');
     await dialog.getByLabel('Empfänger der Testmail').fill(recipient);

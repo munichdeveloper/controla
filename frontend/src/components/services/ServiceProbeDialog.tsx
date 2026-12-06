@@ -104,7 +104,7 @@ export function ServiceProbeDialog({ instanceId, action, onClose }: {
                 aria-describedby={`${id}-recipient-hint`} aria-invalid={!!validationError}
                 onChange={event => { setRecipient(event.target.value); setValidationError(null); }}
                 className="w-full rounded-lg border border-border bg-card p-2" />
-              <p id={`${id}-recipient-hint`} className="mt-1 text-xs text-muted">Leer lassen: Die Testmail geht an die Absenderadresse aus deinem Workflow.</p>
+              <p id={`${id}-recipient-hint`} className="mt-1 text-xs text-muted">Leer lassen: Die Testmail geht an die Prüfadresse von Controla.</p>
             </div>}
           </div>
         )}
