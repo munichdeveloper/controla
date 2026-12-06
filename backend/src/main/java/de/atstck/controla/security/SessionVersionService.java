@@ -9,7 +9,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.time.LocalDateTime;
 
-/** Shared revocation hook for logout-all, password changes and future 2FA enable/disable flows. */
+/** Shared revocation hook for logout-all, password changes and enabling or disabling 2FA. */
 @Service
 public class SessionVersionService {
     private final UserRepository users;

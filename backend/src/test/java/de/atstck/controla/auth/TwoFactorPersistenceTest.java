@@ -181,7 +181,7 @@ class TwoFactorPersistenceTest {
         context.registerBean(TotpSecretCipher.class, () -> new TotpSecretCipher(serverKey));
         context.registerBean(AuthRateLimiter.class, () -> new AuthRateLimiter(clock));
         context.registerBean(MfaChallengeStore.class, () -> new MfaChallengeStore(clock));
-        context.register(Persistence.class, TwoFactorService.class);
+        context.register(Persistence.class, TwoFactorService.class, SessionVersionService.class, CustomUserDetailsService.class);
         context.refresh();
         return context;
     }
