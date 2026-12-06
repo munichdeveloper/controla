@@ -29,4 +29,20 @@ class AuthRateLimiterTest {
         for (int i = 0; i < 5; i++) limiter.failed("alice");
         assertThatThrownBy(() -> limiter.checkAllowed("alice")).isInstanceOf(ResponseStatusException.class);
     }
+
+    @Test
+    void aFullTableNeverLocksOutUninvolvedUsers() {
+        MutableClock clock = new MutableClock(Instant.EPOCH);
+        AuthRateLimiter limiter = new AuthRateLimiter(clock);
+        for (int i = 0; i < 10_000; i++) limiter.failed("random-" + i);
+        assertThat(limiter.trackedUsers()).isEqualTo(10_000);
+
+        limiter.checkAllowed("alice");
+        limiter.failed("alice");
+        assertThat(limiter.trackedUsers()).isEqualTo(10_000);
+        for (int i = 10_000; i < 20_000; i++) limiter.failed("random-" + i);
+        limiter.checkAllowed("bob");
+        limiter.succeeded("bob");
+        assertThat(limiter.trackedUsers()).isLessThanOrEqualTo(10_000);
+    }
 }

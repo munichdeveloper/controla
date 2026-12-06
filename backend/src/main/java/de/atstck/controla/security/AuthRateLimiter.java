@@ -8,7 +8,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Shared per-user failure budget for password and second-factor verification. */
@@ -16,7 +17,8 @@ import java.util.Map;
 public class AuthRateLimiter {
     private static final Duration WINDOW = Duration.ofMinutes(15);
     private static final int MAX_TRACKED_USERS = 10_000;
-    private final Map<String, Failures> failures = new HashMap<>();
+    /** Insertion order = age: when the table is full, the oldest entry makes room, never a lock for everyone. */
+    private final Map<String, Failures> failures = new LinkedHashMap<>();
     private final Clock clock;
 
     @Autowired
@@ -31,20 +33,28 @@ public class AuthRateLimiter {
             state = null;
         }
         if (state != null && state.count >= 5) throw limited();
-        if (state == null && failures.size() >= MAX_TRACKED_USERS) {
-            failures.values().removeIf(f -> !clock.instant().isBefore(f.expiresAt));
-            if (failures.size() >= MAX_TRACKED_USERS) throw limited();
-        }
     }
 
     public synchronized void failed(String username) {
         checkAllowed(username);
+        if (!failures.containsKey(username) && failures.size() >= MAX_TRACKED_USERS) makeRoom();
         Failures state = failures.computeIfAbsent(username,
                 ignored -> new Failures(clock.instant().plus(WINDOW)));
         state.count++;
     }
 
     public synchronized void succeeded(String username) { failures.remove(username); }
+
+    /** Drops expired entries; if the table is still full, drops the oldest one. */
+    private void makeRoom() {
+        failures.values().removeIf(f -> !clock.instant().isBefore(f.expiresAt));
+        if (failures.size() < MAX_TRACKED_USERS) return;
+        Iterator<String> oldest = failures.keySet().iterator();
+        oldest.next();
+        oldest.remove();
+    }
+
+    int trackedUsers() { return failures.size(); }
 
     private ResponseStatusException limited() {
         return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many authentication attempts");

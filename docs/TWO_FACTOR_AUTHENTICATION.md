@@ -51,7 +51,7 @@ true`, the second step issues the existing HttpOnly cookie; otherwise it returns
 the existing body token without a session cookie.
 
 The shared `AuthRateLimiter` allows five failed password/second-factor attempts per
-username in fifteen minutes; subsequent attempts return 429 until the window expires.
+username in fifteen minutes; subsequent attempts return 429 until the window expires. At most 10,000 usernames are tracked; when the table is full, expired entries and then the oldest entry make room, so failures on other names never lock out everyone.
 Successful password verification for an MFA account does not reset that budget.
 The same budget protects enrollment, disable and recovery-code verification.
 Limiter state and pending challenges are process-local: multi-process deployments
