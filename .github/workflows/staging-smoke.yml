@@ -1,0 +1,62 @@
+name: Staging smoke
+
+# Playwright smoke tests against the deployed CE staging instance (Coolify).
+# Nothing is mocked; the tests only read and log in/out. See docs/STAGING_SMOKE.md.
+on:
+  schedule:
+    - cron: '17 3 * * *'   # nightly, after the evening deploys
+  workflow_dispatch:
+    inputs:
+      staging_url:
+        description: 'Base URL to test'
+        default: 'https://controla.test.digitalsmallbusiness.de'
+  pull_request:
+    paths:
+      - 'frontend/e2e-staging/**'
+      - 'frontend/playwright.staging.config.mjs'
+      - '.github/workflows/staging-smoke.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    # Fork PRs get no secrets and must not hit staging.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      STAGING_URL: ${{ inputs.staging_url || 'https://controla.test.digitalsmallbusiness.de' }}
+      STAGING_USERNAME: ${{ secrets.STAGING_USERNAME }}
+      STAGING_PASSWORD: ${{ secrets.STAGING_PASSWORD }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version-file: frontend/.nvmrc
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+    - run: npm install --global npm@11.9.0
+    - run: npm ci
+    - run: npx playwright install --with-deps chromium
+    - name: Note missing staging account
+      if: env.STAGING_USERNAME == '' || env.STAGING_PASSWORD == ''
+      run: echo "::warning::STAGING_USERNAME/STAGING_PASSWORD not set; login test is skipped, only public checks run."
+    - run: npm run test:staging
+    - name: Upload report and traces
+      if: failure()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: staging-smoke-failures
+        path: |
+          frontend/playwright-staging-report
+          frontend/test-results
+        retention-days: 7
+        if-no-files-found: ignore
