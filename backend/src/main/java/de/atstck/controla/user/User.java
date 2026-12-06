@@ -42,6 +42,28 @@ public class User {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId = "default";
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "totp_secret", columnDefinition = "TEXT")
+    private String totpSecret;
+
+    @Column(name = "totp_enabled", nullable = false)
+    private boolean totpEnabled;
+
+    @Column(name = "totp_enabled_at")
+    private LocalDateTime totpEnabledAt;
+
+    @Column(name = "totp_last_used_step")
+    private Long totpLastUsedStep;
+
+    public String getTotpSecret() { return totpSecret; }
+    public void setTotpSecret(String totpSecret) { this.totpSecret = totpSecret; }
+    public boolean isTotpEnabled() { return totpEnabled; }
+    public void setTotpEnabled(boolean totpEnabled) { this.totpEnabled = totpEnabled; }
+    public LocalDateTime getTotpEnabledAt() { return totpEnabledAt; }
+    public void setTotpEnabledAt(LocalDateTime totpEnabledAt) { this.totpEnabledAt = totpEnabledAt; }
+    public Long getTotpLastUsedStep() { return totpLastUsedStep; }
+    public void setTotpLastUsedStep(Long totpLastUsedStep) { this.totpLastUsedStep = totpLastUsedStep; }
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

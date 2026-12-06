@@ -62,7 +62,7 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login", "/api/auth/logout", "/api/auth/test", "/api/auth/request-password-reset", "/api/auth/reset-password", "/api/auth/validate-reset-token", "/actuator/health", "/h2-console/**", "/api/license").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout", "/api/auth/test", "/api/auth/request-password-reset", "/api/auth/reset-password", "/api/auth/validate-reset-token", "/actuator/health", "/h2-console/**", "/api/license").permitAll()
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
@@ -78,7 +78,7 @@ public class SecurityConfig {
 
     private static final Set<String> CSRF_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
     private static final Set<String> CSRF_EXEMPT_PATHS = Set.of(
-            "/api/auth/login", "/api/auth/logout", "/api/auth/request-password-reset",
+            "/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout", "/api/auth/request-password-reset",
             "/api/auth/reset-password", "/api/auth/validate-reset-token");
 
     /**

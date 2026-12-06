@@ -53,7 +53,7 @@ class SessionRevocationPersistenceTest {
     @BeforeAll
     static void migrateExistingInstallation() {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .target("9").load().migrate();
+                .target("10").load().migrate();
         JdbcTemplate jdbc = new JdbcTemplate(dataSource());
         jdbc.update("INSERT INTO users (username, password, email) VALUES (?, ?, ?)",
                 "pre-upgrade-user", "encoded-not-a-real-password", "pre-upgrade@example.test");
