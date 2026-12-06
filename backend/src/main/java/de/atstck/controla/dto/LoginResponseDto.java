@@ -8,6 +8,10 @@ public class LoginResponseDto {
     private String username;
     private String email;
     private String role;
+    private boolean twoFactorEnabled;
+
+    public boolean isTwoFactorEnabled() { return twoFactorEnabled; }
+    public void setTwoFactorEnabled(boolean twoFactorEnabled) { this.twoFactorEnabled = twoFactorEnabled; }
 
     public LoginResponseDto() {
     }
