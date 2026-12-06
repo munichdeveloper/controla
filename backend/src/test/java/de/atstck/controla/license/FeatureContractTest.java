@@ -11,7 +11,7 @@ class FeatureContractTest {
 
     @Test
     void communityContractHolds() {
-        assertThat(FeatureContract.verify(List.of(new CommunityFeatures()), "de.atstck.controla")).isEmpty();
+        assertThat(FeatureContract.verify(List.of(new CommunityFeatures(), new SessionFeatures()), "de.atstck.controla")).isEmpty();
     }
 
     @Test
@@ -27,6 +27,6 @@ class FeatureContractTest {
     void behaviorOnlyKeysNeedNoEndpoint() {
         FeatureProvider behavior = () -> List.of(FeatureDescriptor.premiumBehavior("alert.workflow_error"));
 
-        assertThat(FeatureContract.verify(List.of(new CommunityFeatures(), behavior), "de.atstck.controla")).isEmpty();
+        assertThat(FeatureContract.verify(List.of(new CommunityFeatures(), new SessionFeatures(), behavior), "de.atstck.controla")).isEmpty();
     }
 }

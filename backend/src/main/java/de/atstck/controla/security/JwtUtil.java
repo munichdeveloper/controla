@@ -53,15 +53,12 @@ public class JwtUtil {
                 .getPayload();
     }
 
-    private Boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
-    }
-
     public String generateToken(UserDetails userDetails) {
         Map<String, Object> claims = new HashMap<>();
         if (userDetails instanceof CustomUserDetails) {
             claims.put("tenantId", ((CustomUserDetails) userDetails).getTenantId());
         }
+        claims.put("sv", userDetails instanceof CustomUserDetails custom ? custom.getSessionVersion() : 0);
         return createToken(claims, userDetails.getUsername());
     }
 
@@ -76,7 +73,16 @@ public class JwtUtil {
     }
 
     public Boolean validateToken(String token, UserDetails userDetails) {
-        final String username = extractUsername(token);
-        return (username.equals(userDetails.getUsername()) && !isTokenExpired(token));
+        Claims claims = extractAllClaims(token);
+        if (!userDetails.getUsername().equals(claims.getSubject())
+                || claims.getExpiration() == null || claims.getExpiration().before(new Date())) {
+            return false;
+        }
+        // One-time rollout compatibility: tokens issued before session versioning have no sv claim.
+        // Accept those legacy tokens until their original expiry; only newly issued tokens are revocable.
+        if (!claims.containsKey("sv")) return true;
+        Integer version = claims.get("sv", Integer.class);
+        int currentVersion = userDetails instanceof CustomUserDetails custom ? custom.getSessionVersion() : 0;
+        return version != null && version == currentVersion;
     }
 }
