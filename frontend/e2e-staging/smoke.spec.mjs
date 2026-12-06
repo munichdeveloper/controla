@@ -25,11 +25,11 @@ test('backend answers the public license endpoint', async ({ request }) => {
 
 test('login page loads and rejects a wrong password', async ({ page }) => {
   const errors = watchServerErrors(page);
-  await page.goto('/login');
+  await page.goto('/login', { waitUntil: 'domcontentloaded' });
   await expect(signIn(page)).toBeEnabled();
   await page.locator('#username').fill('staging-smoke-nobody');
   await page.locator('#password').fill('definitely-not-the-password');
-  const login = page.waitForResponse(r => r.url().includes('/api/auth/login'));
+  const login = page.waitForResponse(r => r.url().includes('/api/auth/login'), { timeout: 20_000 });
   await signIn(page).click();
   expect([400, 401, 403]).toContain((await login).status());
   await expect(page.getByText('Ungültige Anmeldedaten', { exact: true })).toBeVisible();
@@ -41,11 +41,11 @@ test.describe('with the staging account', () => {
 
   test('login, instance overview, reload and logout', async ({ page }) => {
     const errors = watchServerErrors(page);
-    await page.goto('/login');
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
     await expect(signIn(page)).toBeEnabled();
     await page.locator('#username').fill(username);
     await page.locator('#password').fill(password);
-    const instances = page.waitForResponse(r => new URL(r.url()).pathname === '/api/instances' && r.request().method() === 'GET');
+    const instances = page.waitForResponse(r => new URL(r.url()).pathname === '/api/instances' && r.request().method() === 'GET', { timeout: 20_000 });
     await signIn(page).click();
     await expect(page.getByRole('heading', { name: 'Instanzübersicht', exact: true })).toBeVisible();
     expect((await instances).status()).toBe(200);

@@ -15,6 +15,9 @@ export default defineConfig({
     baseURL: process.env.STAGING_URL || 'https://controla.test.digitalsmallbusiness.de',
     locale: 'de-DE',
     timezoneId: 'Europe/Berlin',
+    // Bounded waits so a hang names the step that hung instead of only the test timeout.
+    actionTimeout: 15_000,
+    navigationTimeout: 30_000,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: {
