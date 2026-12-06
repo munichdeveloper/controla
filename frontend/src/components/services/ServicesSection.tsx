@@ -1,9 +1,14 @@
 'use client';
 
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getInstanceServices } from '@/lib/api';
+import { getInstanceServices, getServiceProbeTypes } from '@/lib/api';
 import type { ServiceCategory, ServiceProbe } from '@/lib/api';
+import { useLicense } from '@/lib/license/LicenseContext';
+import { FEATURES } from '@/lib/license/features';
 import { formatDate, formatRelativeTime } from '@/lib/utils';
+import { ServiceProbeDialog } from './ServiceProbeDialog';
+import type { ProbeAction } from './ServiceProbeDialog';
 
 const CATEGORIES: { category: ServiceCategory; label: string }[] = [
   { category: 'EMAIL', label: 'E-Mail' },
@@ -43,7 +48,18 @@ function ProbeStatus({ probe }: { probe: ServiceProbe | null }) {
 
 /** Mounted only while the feature-gated Dienste tab is active. */
 export function ServicesSection({ instanceId }: { instanceId: string }) {
+  const { isFeatureEnabled } = useLicense();
+  const probesEnabled = isFeatureEnabled(FEATURES.SERVICES_PROBES);
+  const [probeAction, setProbeAction] = useState<ProbeAction | null>(null);
   const queryClient = useQueryClient();
+  const { data: probeTypes, error: probeTypesError } = useQuery({
+    queryKey: ['serviceProbeTypes'],
+    queryFn: getServiceProbeTypes,
+    enabled: probesEnabled,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
   const queryKey = ['instanceServices', instanceId];
   const { data: catalog, isFetching, error: loadError } = useQuery({
     queryKey,
@@ -86,6 +102,9 @@ export function ServicesSection({ instanceId }: { instanceId: string }) {
           Der Dienstkatalog konnte nicht geladen werden: {error.message}
         </div>
       )}
+      {probesEnabled && probeTypesError && (
+        <p role="alert" className="mb-4 text-sm text-danger">Die verfügbaren Prüfungen konnten nicht geladen werden. Bitte versuche es später erneut.</p>
+      )}
       {!catalog && busy && <p role="status" className="text-sm text-muted">Dienste werden eingelesen…</p>}
       {catalog?.services.length === 0 && (
         <p className="text-sm text-muted">In den Workflows dieser Instanz wurden keine externen Dienste gefunden.</p>
@@ -111,6 +130,7 @@ export function ServicesSection({ instanceId }: { instanceId: string }) {
                     <tbody className="divide-y divide-border">
                       {services.map(service => {
                         const activeCount = service.usedBy.filter(workflow => workflow.workflowActive).length;
+                        const probeType = probeTypes?.find(type => type.credentialType === service.credentialType);
                         return (
                           <tr key={service.key} className="align-top">
                             <td className="p-3">
@@ -135,7 +155,29 @@ export function ServicesSection({ instanceId }: { instanceId: string }) {
                                 </ul>
                               </details>
                             </td>
-                            <td className="p-3"><ProbeStatus probe={service.probe} /></td>
+                            <td className="p-3">
+                              <ProbeStatus probe={service.probe} />
+                              {probesEnabled && (
+                                <div className="mt-2">
+                                  {service.probe ? (
+                                    <details>
+                                      <summary className="cursor-pointer text-sm text-muted hover:text-foreground">Überwachung</summary>
+                                      <button type="button" onClick={() => setProbeAction({ mode: 'remove', service })}
+                                        className="mt-2 rounded-md border border-border px-3 py-1.5 text-sm text-danger hover:bg-danger/5">
+                                        Überwachung beenden
+                                      </button>
+                                    </details>
+                                  ) : probeType ? (
+                                    <button type="button" onClick={() => setProbeAction({ mode: 'create', service, probeType })}
+                                      className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-background">
+                                      Überwachen
+                                    </button>
+                                  ) : probeTypes ? (
+                                    <p className="text-xs text-muted">Prüfung für diesen Dienst noch nicht verfügbar</p>
+                                  ) : null}
+                                </div>
+                              )}
+                            </td>
                           </tr>
                         );
                       })}
@@ -146,6 +188,9 @@ export function ServicesSection({ instanceId }: { instanceId: string }) {
             );
           })}
         </div>
+      )}
+      {probesEnabled && probeAction && (
+        <ServiceProbeDialog instanceId={instanceId} action={probeAction} onClose={() => setProbeAction(null)} />
       )}
     </div>
   );

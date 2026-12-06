@@ -273,6 +273,40 @@ export async function getInstanceServices(id: string, refresh = false): Promise<
   return fetchApi<ServiceCatalog>(`/instances/${encodeURIComponent(id)}/services${refresh ? '?refresh=true' : ''}`);
 }
 
+export interface ServiceProbeType {
+  credentialType: string;
+  label: string;
+  description: string;
+}
+
+export interface CreateServiceProbeRequest {
+  serviceKey: string;
+  intervalMinutes: 15 | 60 | 240;
+  recipient?: string;
+}
+
+export interface CreateServiceProbeResponse {
+  probeWorkflowId: string;
+  state: 'PENDING';
+}
+
+export async function getServiceProbeTypes(): Promise<ServiceProbeType[]> {
+  return fetchApi<ServiceProbeType[]>('/premium/services/probe-types');
+}
+
+export async function createServiceProbe(id: string, data: CreateServiceProbeRequest): Promise<CreateServiceProbeResponse> {
+  return fetchApi<CreateServiceProbeResponse>(`/premium/instances/${encodeURIComponent(id)}/services/probes`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteServiceProbe(id: string, serviceKey: string): Promise<void> {
+  return fetchApi<void>(`/premium/instances/${encodeURIComponent(id)}/services/probes/${encodeURIComponent(serviceKey)}`, {
+    method: 'DELETE',
+  });
+}
+
 export interface GetEventsParams {
   type?: string;
   limit?: number;

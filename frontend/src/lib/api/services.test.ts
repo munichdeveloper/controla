@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getInstanceServices } from './index';
+import { createServiceProbe, deleteServiceProbe, getInstanceServices, getServiceProbeTypes } from './index';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,5 +39,34 @@ describe('service catalog API', () => {
   it('preserves plain-text error responses from older endpoints', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Dienst nicht verfügbar', { status: 502 })));
     await expect(getInstanceServices('test-instance')).rejects.toMatchObject({ status: 502, message: 'Dienst nicht verfügbar' });
+  });
+});
+
+describe('premium service probes API', () => {
+  it('loads the supported credential types', async () => {
+    const types = [{ credentialType: 'smtp', label: 'SMTP', description: 'Sendet eine Testmail.' }];
+    const fetch = vi.fn().mockResolvedValue(Response.json(types));
+    vi.stubGlobal('fetch', fetch);
+    await expect(getServiceProbeTypes()).resolves.toEqual(types);
+    expect(fetch).toHaveBeenCalledWith('/api/premium/services/probe-types', expect.objectContaining({ credentials: 'include' }));
+  });
+
+  it.each([undefined, 'test@example.com'])('creates a probe with recipient %s', async recipient => {
+    const result = { probeWorkflowId: 'test-probe', state: 'PENDING' };
+    const fetch = vi.fn().mockResolvedValue(Response.json(result, { status: 201 }));
+    vi.stubGlobal('fetch', fetch);
+    const body = { serviceKey: 'EMAIL:smtp:test-service', intervalMinutes: 60 as const, ...(recipient ? { recipient } : {}) };
+    await expect(createServiceProbe('test/instance', body)).resolves.toEqual(result);
+    expect(fetch).toHaveBeenCalledWith('/api/premium/instances/test%2Finstance/services/probes', expect.objectContaining({
+      method: 'POST', body: JSON.stringify(body), credentials: 'include',
+    }));
+  });
+
+  it('URL-encodes the service key for removal and accepts an empty 204 response', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(deleteServiceProbe('test/instance', 'EMAIL:smtp:test/service')).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledWith('/api/premium/instances/test%2Finstance/services/probes/EMAIL%3Asmtp%3Atest%2Fservice',
+      expect.objectContaining({ method: 'DELETE', credentials: 'include' }));
   });
 });
