@@ -54,7 +54,7 @@ class InstanceApiKeyMigrationTest {
         Cipher legacy = Cipher.getInstance("AES/ECB/PKCS5Padding");
         legacy.init(Cipher.ENCRYPT_MODE, cryptoService.getMasterKey());
         String old = Base64.getEncoder().encodeToString(legacy.doFinal(
-                "dummy-api-key äöü".getBytes(StandardCharsets.UTF_8)));
+                "dummy-api-key".getBytes(StandardCharsets.UTF_8)));
         Instance convertible = instance(2L, old);
         String current = cryptoService.encrypt("dummy-current-api-key", cryptoService.getMasterKey());
         Instance alreadyMigrated = instance(3L, current);
@@ -63,7 +63,7 @@ class InstanceApiKeyMigrationTest {
 
         String rewritten = convertible.getApiKey();
         assertThat(rewritten).startsWith("v1:").isNotEqualTo(old);
-        assertThat(cryptoService.decrypt(rewritten, cryptoService.getMasterKey())).isEqualTo("dummy-api-key äöü");
+        assertThat(cryptoService.decrypt(rewritten, cryptoService.getMasterKey())).isEqualTo("dummy-api-key");
         assertThat(unreadable.getApiKey()).isEqualTo("not-a-decryptable-test-value");
         assertThat(alreadyMigrated.getApiKey()).isEqualTo(current);
         verify(transactions, times(2)).commit(any());
@@ -82,6 +82,65 @@ class InstanceApiKeyMigrationTest {
                 definition.getPropagationBehavior() == TransactionDefinition.PROPAGATION_REQUIRES_NEW));
         verify(transactions, times(4)).commit(any());
         verify(transactions, times(2)).rollback(any());
+    }
+
+    @Test
+    void doesNotRewriteValuesDecryptedWithWrongKeyOrNotPrintableAscii(CapturedOutput output) throws Exception {
+        // A foreign-key ciphertext that still yields valid PKCS5 padding under the master key.
+        java.security.SecureRandom random = new java.security.SecureRandom();
+        String wrongKeyCipher = null;
+        for (int attempt = 0; attempt < 1_000_000 && wrongKeyCipher == null; attempt++) {
+            byte[] otherKey = new byte[32];
+            byte[] plain = new byte[1 + random.nextInt(15)];
+            random.nextBytes(otherKey);
+            random.nextBytes(plain);
+            Cipher other = Cipher.getInstance("AES/ECB/PKCS5Padding");
+            other.init(Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(otherKey, "AES"));
+            byte[] encrypted = other.doFinal(plain);
+            Cipher mine = Cipher.getInstance("AES/ECB/PKCS5Padding");
+            mine.init(Cipher.DECRYPT_MODE, cryptoService.getMasterKey());
+            try {
+                byte[] garbage = mine.doFinal(encrypted);
+                if (!isPrintableAscii(garbage)) {
+                    wrongKeyCipher = Base64.getEncoder().encodeToString(encrypted);
+                }
+            } catch (javax.crypto.BadPaddingException e) {
+                // Expected for most attempts.
+            }
+        }
+        assertThat(wrongKeyCipher).isNotNull();
+        Instance wrongKey = instance(1L, wrongKeyCipher);
+        Cipher legacy = Cipher.getInstance("AES/ECB/PKCS5Padding");
+        legacy.init(Cipher.ENCRYPT_MODE, cryptoService.getMasterKey());
+        String nonAscii = Base64.getEncoder().encodeToString(legacy.doFinal(
+                "dummy-api-key äöü".getBytes(StandardCharsets.UTF_8)));
+        Instance valid = instance(2L, nonAscii);
+        String ascii = Base64.getEncoder().encodeToString(legacy.doFinal(
+                "dummy-api-key".getBytes(StandardCharsets.UTF_8)));
+        Instance plainAscii = instance(3L, ascii);
+
+        migration.run(null);
+
+        assertThat(wrongKey.getApiKey()).isEqualTo(wrongKeyCipher);
+        assertThat(valid.getApiKey()).isEqualTo(nonAscii);
+        assertThat(plainAscii.getApiKey()).startsWith("v1:");
+        assertThat(cryptoService.decrypt(plainAscii.getApiKey(), cryptoService.getMasterKey()))
+                .isEqualTo("dummy-api-key");
+        assertThat(output.getAll()).contains("API key migration failed: instanceId=1",
+                "API key migration failed: instanceId=2", "migrated=1, failed=2")
+                .doesNotContain(wrongKeyCipher, nonAscii, "dummy-api-key");
+    }
+
+    private static boolean isPrintableAscii(byte[] bytes) {
+        if (bytes.length == 0) {
+            return false;
+        }
+        for (byte b : bytes) {
+            if (b < 0x20 || b > 0x7E) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Test
