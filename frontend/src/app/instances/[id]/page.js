@@ -280,7 +280,7 @@ export default function InstanceDetailPage() {
       <div>
         <div className="mb-8">
           <Skeleton className="h-4 w-32 mb-4" />
-          <div className="flex justify-between items-start">
+          <div className="flex flex-wrap gap-3 justify-between items-start">
             <div>
               <Skeleton className="h-8 w-64 mb-2" />
               <Skeleton className="h-4 w-48" />
@@ -297,7 +297,7 @@ export default function InstanceDetailPage() {
         </div>
         <div className="bg-card rounded-xl border border-border p-8">
           <Skeleton className="h-6 w-48 mb-6" />
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i}>
                 <Skeleton className="h-4 w-24 mb-2" />
@@ -336,12 +336,12 @@ export default function InstanceDetailPage() {
         back={{ href: '/', label: 'Alle Instanzen' }}
         eyebrow="Instanz"
         title={
-          <span className="inline-flex flex-wrap items-center gap-3">
-            {instance.name}
+          <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-3">
+            <span className="min-w-0 break-all">{instance.name}</span>
             <CompanionIndicator externalId={instanceId} />
           </span>
         }
-        description={<span className="font-mono text-sm">{instance.baseUrl}</span>}
+        description={<span className="block min-w-0 break-all font-mono text-sm">{instance.baseUrl}</span>}
         actions={
           <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium ${getStatusColor(instance.status)}`}>
             <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
@@ -365,11 +365,11 @@ export default function InstanceDetailPage() {
       )}
 
       {/* Tabs */}
-      <div className="border-b border-border mb-8">
-        <nav className="-mb-px flex space-x-8">
+      <div className="mb-8 overflow-x-auto">
+        <nav aria-label="Instanzdetails" className="flex w-max min-w-full gap-4 border-b border-border sm:gap-8">
           <button
             onClick={() => setActiveTab('overview')}
-            className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+            className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
               activeTab === 'overview'
                 ? 'border-primary text-primary'
                 : 'border-transparent text-muted hover:text-foreground hover:border-border'
@@ -379,7 +379,7 @@ export default function InstanceDetailPage() {
           </button>
           <button
             onClick={() => setActiveTab('workflows')}
-            className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+            className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
               activeTab === 'workflows'
                 ? 'border-primary text-primary'
                 : 'border-transparent text-muted hover:text-foreground hover:border-border'
@@ -389,7 +389,7 @@ export default function InstanceDetailPage() {
           </button>
           <button
             onClick={() => setActiveTab('errors')}
-            className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+            className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
               activeTab === 'errors'
                 ? 'border-primary text-primary'
                 : 'border-transparent text-muted hover:text-foreground hover:border-border'
@@ -399,7 +399,7 @@ export default function InstanceDetailPage() {
           </button>
           <button
             onClick={() => setActiveTab('patterns')}
-            className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+            className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
               activeTab === 'patterns'
                 ? 'border-primary text-primary'
                 : 'border-transparent text-muted hover:text-foreground hover:border-border'
@@ -411,7 +411,7 @@ export default function InstanceDetailPage() {
           {diagnosticsEnabled && (
             <button
               onClick={() => setActiveTab('diagnostics')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+              className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                 activeTab === 'diagnostics'
                   ? 'border-primary text-primary'
                   : 'border-transparent text-muted hover:text-foreground hover:border-border'
@@ -424,7 +424,7 @@ export default function InstanceDetailPage() {
              <>
                {companionEnabled && <button
                  onClick={() => setActiveTab('companion')}
-                 className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+                 className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                    activeTab === 'companion'
                      ? 'border-primary text-primary'
                      : 'border-transparent text-muted hover:text-foreground hover:border-border'
@@ -434,7 +434,7 @@ export default function InstanceDetailPage() {
                </button>}
                <button
                  onClick={() => setActiveTab('incidents')}
-                 className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+                 className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                    activeTab === 'incidents'
                      ? 'border-primary text-primary'
                      : 'border-transparent text-muted hover:text-foreground hover:border-border'
@@ -444,7 +444,7 @@ export default function InstanceDetailPage() {
                </button>
                <button
                  onClick={() => setActiveTab('uptime')}
-                 className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+                 className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                    activeTab === 'uptime'
                      ? 'border-primary text-primary'
                      : 'border-transparent text-muted hover:text-foreground hover:border-border'
@@ -461,10 +461,10 @@ export default function InstanceDetailPage() {
       {activeTab === 'overview' && (
         <div className="bg-card rounded-xl border border-border p-8">
           <h3 className="text-lg font-semibold text-foreground mb-6">Basis-Informationen</h3>
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
             <div>
               <span className="font-mono text-xs text-muted uppercase tracking-wide">Version</span>
-              <div className="flex items-center mt-1">
+              <div className="flex flex-wrap items-center mt-1">
                 <p className="text-foreground font-medium text-lg">{instance.version}</p>
                 <VersionBadge
                   version={instance.version}
@@ -486,7 +486,7 @@ export default function InstanceDetailPage() {
                 href={instance.baseUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-primary font-medium text-lg mt-1 hover:underline block truncate"
+                className="text-primary font-medium text-lg mt-1 hover:underline block break-all"
               >
                 {instance.baseUrl}
               </a>
@@ -518,7 +518,7 @@ export default function InstanceDetailPage() {
 
       {activeTab === 'workflows' && (
         <div className="bg-card rounded-xl border border-border overflow-hidden">
-          <div className="p-4 border-b border-border flex justify-between items-center bg-background/50">
+          <div className="p-4 border-b border-border flex flex-wrap gap-3 justify-between items-center bg-background/50">
             <div className="flex items-center space-x-3">
               <h3 className="text-lg font-medium text-foreground">Workflows</h3>
               <input
@@ -548,7 +548,7 @@ export default function InstanceDetailPage() {
                 </button>
               )}
             </div>
-            <div className="flex items-center space-x-4">
+            <div className="flex flex-wrap items-center gap-4">
               {selectedWorkflows.length > 0 && (
                 <button
                   onClick={handleExportSelected}
@@ -613,6 +613,7 @@ export default function InstanceDetailPage() {
           ) : !filteredWorkflows || filteredWorkflows.length === 0 ? (
             <div className="p-12 text-center text-muted">Keine Workflows gefunden</div>
           ) : (
+            <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-border">
               <thead className="bg-background">
                 <tr>
@@ -714,12 +715,13 @@ export default function InstanceDetailPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       )}
 
       {activeTab === 'errors' && (
-        <div className="bg-card rounded-xl border border-border overflow-hidden">
+        <div className="bg-card rounded-xl border border-border overflow-x-auto">
           {eventsLoading ? (
             <div className="divide-y divide-border">
               {[1, 2, 3].map((i) => (
@@ -786,7 +788,7 @@ export default function InstanceDetailPage() {
 
       {activeTab === 'patterns' && (
         <div className="bg-card rounded-xl border border-border overflow-hidden">
-          <div className="p-4 border-b border-border flex justify-between items-center bg-background/50">
+          <div className="p-4 border-b border-border flex flex-wrap gap-3 justify-between items-center bg-background/50">
             <h3 className="text-lg font-medium text-foreground">Häufigste Fehler</h3>
             <div className="flex space-x-2">
               {['1d', '14d', '1m', '6m', '12m'].map((range) => (
@@ -824,6 +826,7 @@ export default function InstanceDetailPage() {
           ) : !patterns || patterns.length === 0 ? (
             <div className="p-12 text-center text-muted">Keine Fehlermuster gefunden</div>
           ) : (
+            <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-border">
               <thead className="bg-background">
                 <tr>
@@ -873,6 +876,7 @@ export default function InstanceDetailPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       )}
@@ -907,6 +911,7 @@ export default function InstanceDetailPage() {
           ) : sortedIncidents.length === 0 ? (
             <div className="p-12 text-center text-muted">Keine Incidents gefunden</div>
           ) : (
+            <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-border">
               <thead className="bg-background">
                 <tr>
@@ -960,6 +965,7 @@ export default function InstanceDetailPage() {
                 })}
               </tbody>
             </table>
+            </div>
           )}
         </div>
       )}

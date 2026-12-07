@@ -11,7 +11,7 @@ export function ServicesTab({ active, onClick }: { active: boolean; onClick: () 
     <button
       type="button"
       onClick={onClick}
-      className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+      className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
         active
           ? 'border-primary text-primary'
           : 'border-transparent text-muted hover:text-foreground hover:border-border'
