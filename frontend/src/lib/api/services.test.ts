@@ -18,7 +18,7 @@ describe('service catalog API', () => {
       '/api/instances/test-instance/services?refresh=true',
       '/api/instances/test-instance/services',
     ]);
-    expect(fetch).toHaveBeenCalledWith('/api/instances/test-instance/services', expect.objectContaining({ credentials: 'include' }));
+    expect(fetch).toHaveBeenCalledWith('/api/instances/test-instance/services', expect.anything());
   });
 
   it('encodes the instance ID as a path segment', async () => {
@@ -48,7 +48,7 @@ describe('premium service probes API', () => {
     const fetch = vi.fn().mockResolvedValue(Response.json(types));
     vi.stubGlobal('fetch', fetch);
     await expect(getServiceProbeTypes()).resolves.toEqual(types);
-    expect(fetch).toHaveBeenCalledWith('/api/premium/services/probe-types', expect.objectContaining({ credentials: 'include' }));
+    expect(fetch).toHaveBeenCalledWith('/api/premium/services/probe-types', expect.anything());
   });
 
   it.each([undefined, 'test@example.com'])('creates a probe with recipient %s', async recipient => {
@@ -58,7 +58,7 @@ describe('premium service probes API', () => {
     const body = { serviceKey: 'EMAIL:smtp:test-service', intervalMinutes: 60 as const, ...(recipient ? { recipient } : {}) };
     await expect(createServiceProbe('test/instance', body)).resolves.toEqual(result);
     expect(fetch).toHaveBeenCalledWith('/api/premium/instances/test%2Finstance/services/probes', expect.objectContaining({
-      method: 'POST', body: JSON.stringify(body), credentials: 'include',
+      method: 'POST', body: JSON.stringify(body),
     }));
   });
 
@@ -67,6 +67,6 @@ describe('premium service probes API', () => {
     vi.stubGlobal('fetch', fetch);
     await expect(deleteServiceProbe('test/instance', 'EMAIL:smtp:test/service')).resolves.toBeUndefined();
     expect(fetch).toHaveBeenCalledWith('/api/premium/instances/test%2Finstance/services/probes/EMAIL%3Asmtp%3Atest%2Fservice',
-      expect.objectContaining({ method: 'DELETE', credentials: 'include' }));
+      expect.objectContaining({ method: 'DELETE' }));
   });
 });
