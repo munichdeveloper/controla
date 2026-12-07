@@ -157,12 +157,19 @@ async function authRequest<T>(path: string, body?: object, cookieLogin = false):
 
   if (!response.ok) {
     const text = await response.text();
-    let json;
-    try { json = JSON.parse(text); } catch { /* Older endpoints return plain text. */ }
-    const message = [json?.message, json?.detail, json?.error].find(value => typeof value === 'string')
-      || text || `Anmeldung fehlgeschlagen (${response.status})`;
-    const code = response.status === 401 && /invalid or expired mfa login/i.test(message)
-      ? 'mfa_expired' : json?.code;
+    let json: { message?: unknown; detail?: unknown; error?: unknown; code?: unknown } | undefined;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed !== null && typeof parsed === 'object') json = parsed;
+    } catch { /* Older endpoints return plain text. */ }
+    const messages = [json?.message, json?.detail, json?.error]
+      .filter((value): value is string => typeof value === 'string' && value.length > 0);
+    const message = messages[0] || text || `Anmeldung fehlgeschlagen (${response.status})`;
+    // A problem response may also carry a generic message such as "Unauthorized".
+    // Inspect its detail too, so an expired challenge always returns to password entry.
+    const expired = path === '/auth/login/2fa' && response.status === 401
+      && [...messages, text].some(value => /invalid or expired mfa login/i.test(value));
+    const code = expired ? 'mfa_expired' : typeof json?.code === 'string' ? json.code : undefined;
     throw new ApiError(message, response.status, code);
   }
 

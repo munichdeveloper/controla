@@ -66,11 +66,22 @@ describe('two-factor authentication API', () => {
     expect(location.href).toBe('/settings/security');
   });
 
-  it('recognizes an expired challenge from a problem response', async () => {
-    fetch.mockResolvedValue(Response.json({ detail: 'Invalid or expired MFA login' }, { status: 401 }));
+  it.each([
+    { detail: 'Invalid or expired MFA login' },
+    { message: 'Unauthorized', detail: 'Invalid or expired MFA login' },
+    { code: 'mfa_expired', message: 'test-expired-challenge' },
+  ])('recognizes an expired challenge from a problem response: %j', async body => {
+    fetch.mockResolvedValue(Response.json(body, { status: 401 }));
     await expect(loginTwoFactor('test-mfa-token', '123456')).rejects.toEqual(
       expect.objectContaining({ status: 401, code: 'mfa_expired' }),
     );
+  });
+
+  it('recognizes an expired challenge from a plain-text response', async () => {
+    fetch.mockResolvedValue(new Response('Invalid or expired MFA login', { status: 401 }));
+    await expect(loginTwoFactor('test-mfa-token', '123456')).rejects.toMatchObject({
+      status: 401, code: 'mfa_expired',
+    });
   });
 
   it('keeps plain text login errors and their HTTP status', async () => {

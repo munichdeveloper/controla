@@ -4,7 +4,7 @@
  * means the UI must not render the control.
  */
 export const FEATURES = {
-  /** Community release containing V10 (#212): /api/auth/2fa/* and /api/auth/login/2fa.
+  /** CE 1.5.0, containing V10 (#212): /api/auth/2fa/* and /api/auth/login/2fa.
    * Premium advertises this only after implementing the same authentication flow. */
   TWO_FACTOR: 'auth.two_factor',
   /** CE release containing V11: POST /api/auth/logout-all and /api/auth/change-password.

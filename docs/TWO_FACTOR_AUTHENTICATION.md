@@ -4,8 +4,8 @@ The backend advertises `auth.two_factor` through `GET /api/license`. All plans,
 including CE, support the endpoints below. The shared frontend offers enrollment,
 recovery-code management and disabling at `/settings/security` when this key is
 advertised. The security navigation entry is available when either
-`auth.two_factor` or `auth.session_revocation` is supported. CE backends containing
-V10 (#212) provide the 2FA endpoints; Premium must implement the same contract
+`auth.two_factor` or `auth.session_revocation` is supported. CE 1.5.0 contains
+V10 (#212) and provides the 2FA endpoints; Premium must implement the same contract
 before advertising the key. The admin reset remains API-only.
 
 The QR code is encoded locally with `qrcode` and rendered as an SVG; provisioning
