@@ -32,6 +32,11 @@ jobs:
           docker build frontend \
             --build-arg NEXT_PUBLIC_BACKEND_BASE_URL=https://backend.controla.dev/api \
             --tag "$IMAGE:sha-$GITHUB_SHA" --tag "$IMAGE:premium"
+      - name: Test-Image bauen (Testinstanz gegen Kitly-Test)
+        run: |
+          docker build frontend \
+            --build-arg NEXT_PUBLIC_BACKEND_BASE_URL=https://controla-api-test.srv2127002.hstgr.cloud/api \
+            --tag "$IMAGE:premium-test"
       - name: Image veröffentlichen
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -39,6 +44,7 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:sha-$GITHUB_SHA"
           docker push "$IMAGE:premium"
+          docker push "$IMAGE:premium-test"
       - name: Deploy in Coolify anstoßen
         env:
           COOLIFY_DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK }}
