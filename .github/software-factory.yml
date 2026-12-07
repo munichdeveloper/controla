@@ -141,6 +141,8 @@ merge:
     enabled: true
     mode: enforce
     autoMergeUpTo: medium
+    # Johannes 2026-12-07 (SF #466): from high up, a model checks for objections; none found -> merge without approval.
+    objectionCheckFrom: high
     # Like merge.review: the assessor calls a real model while planning is deterministic (llm.provider mock);
     # with provider llm it refuses and every PR counted as critical. The broker asks Claude first, OpenAI second.
     assessor:
