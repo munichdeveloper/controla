@@ -69,6 +69,17 @@ class CryptoServiceTest {
     }
 
     @Test
+    void legacyDecodingIsStrictAboutInvalidUtf8() throws Exception {
+        Cipher legacy = Cipher.getInstance("AES/ECB/PKCS5Padding");
+        legacy.init(Cipher.ENCRYPT_MODE, service.getMasterKey());
+        String invalid = Base64.getEncoder().encodeToString(legacy.doFinal(new byte[]{(byte) 0xC3, 0x28, (byte) 0xFF}));
+
+        assertThatThrownBy(() -> service.decrypt(invalid, service.getMasterKey()))
+                .isInstanceOf(RuntimeException.class)
+                .hasCauseInstanceOf(java.nio.charset.CharacterCodingException.class);
+    }
+
+    @Test
     void rejectsTamperedIvCiphertextAndTag() {
         SecretKey key = service.getMasterKey();
         String encrypted = service.encrypt("dummy-api-key", key);
