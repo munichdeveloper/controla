@@ -4,6 +4,7 @@ import de.atstck.controla.dto.*;
 import de.atstck.controla.passwordreset.PasswordResetService;
 import de.atstck.controla.security.AuthCookieService;
 import de.atstck.controla.security.AuthRateLimiter;
+import de.atstck.controla.security.AuthClientIpResolver;
 import de.atstck.controla.security.CryptoService;
 import de.atstck.controla.security.CustomUserDetailsService;
 import de.atstck.controla.security.JwtUtil;
@@ -13,6 +14,7 @@ import de.atstck.controla.user.UserRepository;
 import de.atstck.controla.license.CommunityFeatures;
 import de.atstck.controla.license.RequiresFeature;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -31,6 +34,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import javax.crypto.SecretKey;
 import java.util.UUID;
@@ -53,6 +58,7 @@ public class AuthController {
     private final AuthCookieService authCookieService;
     private final TwoFactorService twoFactorService;
     private final AuthRateLimiter authRateLimiter;
+    private final AuthClientIpResolver clientIpResolver;
 
     public AuthController(
             AuthenticationManager authenticationManager,
@@ -68,7 +74,6 @@ public class AuthController {
                 cryptoService, userKeyCache, passwordResetService, authCookieService, null, new AuthRateLimiter());
     }
 
-    @Autowired
     public AuthController(
             AuthenticationManager authenticationManager,
             CustomUserDetailsService userDetailsService,
@@ -81,6 +86,25 @@ public class AuthController {
             AuthCookieService authCookieService,
             TwoFactorService twoFactorService,
             AuthRateLimiter authRateLimiter) {
+        this(authenticationManager, userDetailsService, jwtUtil, userRepository, passwordEncoder,
+                cryptoService, userKeyCache, passwordResetService, authCookieService, twoFactorService,
+                authRateLimiter, new AuthClientIpResolver(false, "none"));
+    }
+
+    @Autowired
+    public AuthController(
+            AuthenticationManager authenticationManager,
+            CustomUserDetailsService userDetailsService,
+            JwtUtil jwtUtil,
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            CryptoService cryptoService,
+            UserKeyCache userKeyCache,
+            PasswordResetService passwordResetService,
+            AuthCookieService authCookieService,
+            TwoFactorService twoFactorService,
+            AuthRateLimiter authRateLimiter,
+            AuthClientIpResolver clientIpResolver) {
         this.authenticationManager = authenticationManager;
         this.userDetailsService = userDetailsService;
         this.jwtUtil = jwtUtil;
@@ -92,23 +116,30 @@ public class AuthController {
         this.authCookieService = authCookieService;
         this.twoFactorService = twoFactorService;
         this.authRateLimiter = authRateLimiter;
+        this.clientIpResolver = clientIpResolver;
     }
 
     /**
      * POST /api/auth/login
      * Login mit Username und Passwort
      */
+    public ResponseEntity<?> login(LoginRequestDto request, String sessionCookieOptIn) {
+        return login(request, sessionCookieOptIn, currentRequest());
+    }
+
     @PostMapping("/login")
     public ResponseEntity<?> login(
             @RequestBody LoginRequestDto request,
-            @RequestHeader(value = AuthCookieService.OPT_IN_HEADER, required = false) String sessionCookieOptIn) {
+            @RequestHeader(value = AuthCookieService.OPT_IN_HEADER, required = false) String sessionCookieOptIn,
+            HttpServletRequest servletRequest) {
+        String ip = clientIpResolver.resolve(servletRequest);
+        authRateLimiter.checkAllowed(request.getUsername(), ip);
         log.info("Login attempt for user: {}", request.getUsername());
 
         if (request.getUsername() == null || request.getUsername().isBlank()
                 || request.getUsername().length() > 255 || request.getPassword() == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Ungültige Anmeldedaten");
         }
-        authRateLimiter.checkAllowed(request.getUsername());
 
         try {
             // Authenticate user
@@ -130,11 +161,15 @@ public class AuthController {
                 return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                         .body(new MfaRequired(true, challenge));
             }
+            ResponseEntity<?> response = successfulLogin(user, key, cookieRequested);
             authRateLimiter.succeeded(user.getUsername());
-            return successfulLogin(user, key, cookieRequested);
+            return response;
 
+        } catch (AuthenticationServiceException e) {
+            log.error("Authentication service unavailable", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Login fehlgeschlagen");
         } catch (AuthenticationException e) {
-            authRateLimiter.failed(request.getUsername());
+            authRateLimiter.failed(request.getUsername(), ip);
             log.warn("Bad credentials for user: {}", request.getUsername());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Ungültige Anmeldedaten");
         } catch (ResponseStatusException e) {
@@ -258,14 +293,25 @@ public class AuthController {
      * POST /api/auth/request-password-reset
      * Fordert einen Password-Reset an (sendet E-Mail)
      */
-    @PostMapping("/request-password-reset")
     public ResponseEntity<?> requestPasswordReset(@RequestBody PasswordResetRequestDto request) {
+        return requestPasswordReset(request, currentRequest());
+    }
+
+    @PostMapping("/request-password-reset")
+    public ResponseEntity<?> requestPasswordReset(@RequestBody PasswordResetRequestDto request,
+                                                  HttpServletRequest servletRequest) {
+        authRateLimiter.requestPasswordReset(request.getEmail(), clientIpResolver.resolve(servletRequest));
         log.info("Password reset requested for email: {}", request.getEmail());
 
         // Service-Methode gibt immer erfolgreich zurück (Timing-Attack-Schutz)
         passwordResetService.requestPasswordReset(request.getEmail());
 
         return ResponseEntity.ok("Falls die E-Mail-Adresse in unserem System existiert, wurde eine E-Mail zum Zurücksetzen des Passworts gesendet.");
+    }
+
+    private static HttpServletRequest currentRequest() {
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+                ? attributes.getRequest() : null;
     }
 
     /**
