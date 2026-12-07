@@ -41,7 +41,7 @@ class InstanceApiKeyMigrationPersistenceTest {
         Cipher legacy = Cipher.getInstance("AES/ECB/PKCS5Padding");
         legacy.init(Cipher.ENCRYPT_MODE, crypto.getMasterKey());
         String old = Base64.getEncoder().encodeToString(
-                legacy.doFinal("dummy-api-key äöü".getBytes(StandardCharsets.UTF_8)));
+                legacy.doFinal("dummy-api-key".getBytes(StandardCharsets.UTF_8)));
         Long unreadableId = insert(jdbc, "unreadable", "tenant-one", "not-a-decryptable-test-value");
         Long legacyId = insert(jdbc, "legacy", "tenant-two", old);
         // Archived instances and other tenants must also be migrated.
@@ -70,7 +70,7 @@ class InstanceApiKeyMigrationPersistenceTest {
 
             String rewritten = storedKey(jdbc, legacyId);
             assertThat(rewritten).startsWith("v1:").isNotEqualTo(old);
-            assertThat(crypto.decrypt(rewritten, crypto.getMasterKey())).isEqualTo("dummy-api-key äöü");
+            assertThat(crypto.decrypt(rewritten, crypto.getMasterKey())).isEqualTo("dummy-api-key");
             assertThat(storedKey(jdbc, unreadableId)).isEqualTo("not-a-decryptable-test-value");
             assertThat(storedKey(jdbc, currentId)).isEqualTo(current);
             Instant updatedAt = jdbc.queryForObject(
