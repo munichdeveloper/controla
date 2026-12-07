@@ -11,6 +11,8 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.security.spec.KeySpec;
@@ -82,7 +84,7 @@ public class CryptoService {
             if (!encryptedData.startsWith(FORMAT_PREFIX)) {
                 Cipher legacy = Cipher.getInstance("AES/ECB/PKCS5Padding");
                 legacy.init(Cipher.DECRYPT_MODE, key);
-                return new String(legacy.doFinal(Base64.getDecoder().decode(encryptedData)), StandardCharsets.UTF_8);
+                return decodeStrictUtf8(legacy.doFinal(Base64.getDecoder().decode(encryptedData)));
             }
             byte[] payload = Base64.getDecoder().decode(encryptedData.substring(FORMAT_PREFIX.length()));
             if (payload.length < IV_LENGTH + TAG_LENGTH / 8) {
@@ -100,5 +102,13 @@ public class CryptoService {
         } catch (Exception e) {
             throw new RuntimeException("Error decrypting data", e);
         }
+    }
+
+    /** Decodes UTF-8 and throws on malformed input instead of substituting replacement characters. */
+    static String decodeStrictUtf8(byte[] bytes) throws CharacterCodingException {
+        return StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes)).toString();
     }
 }

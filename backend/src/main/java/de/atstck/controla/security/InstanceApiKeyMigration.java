@@ -44,6 +44,10 @@ public class InstanceApiKeyMigration implements ApplicationRunner {
                         return false;
                     }
                     String plaintext = cryptoService.decrypt(instance.getApiKey(), cryptoService.getMasterKey());
+                    if (!isPrintableAscii(plaintext)) {
+                        // Wrong master key that happened to yield valid padding: keep the old value.
+                        throw new IllegalStateException("Decrypted value is not a plausible API key");
+                    }
                     instance.setApiKey(cryptoService.encrypt(plaintext, cryptoService.getMasterKey()));
                     return true;
                 }));
@@ -57,5 +61,10 @@ public class InstanceApiKeyMigration implements ApplicationRunner {
             }
         }
         logger.info("API key migration completed: migrated={}, failed={}", migrated, failed);
+    }
+
+    /** n8n API keys consist solely of printable ASCII characters (0x20-0x7E). */
+    private static boolean isPrintableAscii(String value) {
+        return !value.isEmpty() && value.chars().allMatch(c -> c >= 0x20 && c <= 0x7E);
     }
 }
