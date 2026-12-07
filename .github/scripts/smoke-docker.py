@@ -3,6 +3,7 @@
 
 import json
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -29,6 +30,14 @@ def wait_for(check, description, timeout=120):
     raise RuntimeError(f"Timed out waiting for {description}")
 
 
+def initial_admin_password(logs, configured):
+    """Bootstrap password from the logs (older images) or the configured value."""
+    match = re.search(r"Password: ([^\r\n]+)", logs)
+    if match:
+        return match.group(1).strip()
+    return configured if "Admin user created" in logs else None
+
+
 def main():
     root = Path(__file__).resolve().parents[2]
     image = sys.argv[1] if len(sys.argv) > 1 else "controla:ci"
@@ -37,6 +46,7 @@ def main():
     assert docker("run", "--rm", "--entrypoint", "node", image, "--version") == f"v{node_version}"
     assert docker("run", "--rm", "--entrypoint", "npm", image, "--version") == npm_version
 
+    admin_password = secrets.token_urlsafe(24)
     prefix = f"controla-smoke-{uuid.uuid4().hex[:10]}"
     network, database, app = prefix, f"{prefix}-db", f"{prefix}-app"
     try:
@@ -50,7 +60,10 @@ def main():
                "--env", f"SPRING_DATASOURCE_URL=jdbc:postgresql://{database}:5432/controla",
                "--env", "SPRING_DATASOURCE_USERNAME=controla", "--env", "SPRING_DATASOURCE_PASSWORD=smoke-fixture-only",
                "--env", "MAIL_HOST=localhost", "--env", "MAIL_PORT=2525",
-               "--env", "MAIL_USERNAME=smoke", "--env", "MAIL_PASSWORD=smoke", image)
+               "--env", "MAIL_USERNAME=smoke", "--env", "MAIL_PASSWORD=smoke",
+               "--env", "JWT_SECRET=" + secrets.token_hex(32),
+               "--env", "CONTROLA_SECURITY_MASTER_KEY=" + secrets.token_hex(32),
+               "--env", "CONTROLA_ADMIN_PASSWORD=" + admin_password, image)
         base = "http://" + docker("port", app, "3000/tcp").splitlines()[0]
 
         def request(path, data=None, token=None):
@@ -67,11 +80,8 @@ def main():
 
         # The application creates these credentials only in this disposable database.
         # Keep the generated password and JWT out of CI output.
-        def initial_password():
-            match = re.search(r"Password: ([^\r\n]+)", docker("logs", app))
-            return match.group(1).strip() if match else None
-
-        password = wait_for(initial_password, "admin initialization")
+        password = wait_for(lambda: initial_admin_password(docker("logs", app), admin_password),
+                            "admin initialization")
         login = json.loads(request("/api/auth/login", {"username": "admin", "password": password}))
         token = login["token"]
         assert token and login["username"] == "admin"
