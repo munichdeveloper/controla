@@ -114,9 +114,12 @@ describe('two-factor security settings', () => {
 
   it('keeps the codes available when clipboard access fails', async () => {
     await enable();
+    fireEvent.click(screen.getByRole('button', { name: 'Kopieren', exact: true }));
+    expect(await screen.findByText('Recovery-Codes kopiert.')).toBeTruthy();
     writeText.mockRejectedValue(new Error('test-clipboard-unavailable'));
     fireEvent.click(screen.getByRole('button', { name: 'Kopieren', exact: true }));
     expect((await screen.findByRole('alert')).textContent).toContain('Kopieren fehlgeschlagen');
+    expect(screen.queryByText('Recovery-Codes kopiert.')).toBeNull();
     expect(screen.getByRole('list', { name: 'Recovery-Codes' }).children).toHaveLength(10);
     expect(logout).not.toHaveBeenCalled();
   });

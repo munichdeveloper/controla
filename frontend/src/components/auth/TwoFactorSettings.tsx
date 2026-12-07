@@ -43,6 +43,7 @@ export function RecoveryCodesDisplay({ codes, requiresLogin, onDone }: {
 
   const copy = async () => {
     setError('');
+    setMessage('');
     try {
       await navigator.clipboard.writeText(text);
       setMessage('Recovery-Codes kopiert.');
@@ -53,6 +54,7 @@ export function RecoveryCodesDisplay({ codes, requiresLogin, onDone }: {
 
   const download = () => {
     setError('');
+    setMessage('');
     try {
       const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
       const link = document.createElement('a');
