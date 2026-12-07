@@ -21,6 +21,11 @@ vi.mock('@/lib/api', async importOriginal => ({
 }));
 
 const user = { username: 'admin', email: 'admin@example.com', role: 'ADMIN', twoFactorEnabled: true, token: 'test-token' };
+const licenseState = {
+  license: { edition: 'Community Edition', maxInstances: 3, features: { 'auth.two_factor': true } },
+  loading: false, error: false, isPremium: false, showLockedFeatures: true, maxInstances: 3,
+  isFeatureEnabled: (key: string) => key === 'auth.two_factor',
+};
 
 function AuthState() {
   const { user, isAuthenticated } = useAuth();
@@ -54,11 +59,7 @@ beforeEach(() => {
   vi.mocked(getCurrentUser).mockResolvedValue(null);
   vi.mocked(login).mockResolvedValue(user);
   vi.mocked(loginTwoFactor).mockResolvedValue(user);
-  vi.mocked(useLicense).mockReturnValue({
-    license: { edition: 'Community Edition', maxInstances: 3, features: { 'auth.two_factor': true } },
-    loading: false, error: false, isPremium: false, showLockedFeatures: true, maxInstances: 3,
-    isFeatureEnabled: key => key === 'auth.two_factor',
-  });
+  vi.mocked(useLicense).mockReturnValue(licenseState);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -124,11 +125,16 @@ describe('login and MFA interaction', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('shows rate limiting on the password step', async () => {
-    vi.mocked(login).mockRejectedValue(new ApiError('test-error', 429));
+  it.each([
+    [401, 'Benutzername oder Passwort ist ungültig'],
+    [429, 'Zu viele Anmeldeversuche'],
+    [503, 'gerade nicht verfügbar'],
+  ])('shows HTTP %i on the password step', async (status, text) => {
+    vi.mocked(login).mockRejectedValue(new ApiError('test-error', status as number));
     openLogin();
     await passwordStep();
-    expect((await screen.findByRole('alert')).textContent).toContain('Zu viele Anmeldeversuche');
+    expect((await screen.findByRole('alert')).textContent).toContain(text);
+    expect(screen.getByTestId('auth-state').textContent).toBe('signed out');
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -156,7 +162,7 @@ describe('login and MFA interaction', () => {
   });
 
   it('hides the second-step controls when the backend does not advertise the feature', async () => {
-    vi.mocked(useLicense).mockReturnValue({ ...useLicense(), license: { edition: 'Community Edition', maxInstances: 3, features: {} }, isFeatureEnabled: () => false });
+    vi.mocked(useLicense).mockReturnValue({ ...licenseState, license: { edition: 'Community Edition', maxInstances: 3, features: {} }, isFeatureEnabled: () => false });
     vi.mocked(login).mockResolvedValue({ mfaRequired: true, mfaToken: 'test-mfa-token' });
     openLogin();
     await passwordStep();
