@@ -8,7 +8,7 @@ advertised. The security navigation entry is available when either
 V10 (#212) and provides the 2FA endpoints; Premium must implement the same contract
 before advertising the key. The admin reset remains API-only.
 
-The QR code is encoded locally with `qrcode` and rendered as an SVG; provisioning
+The QR code is encoded locally (`frontend/src/lib/qr.ts`, no dependency) and rendered as an SVG; provisioning
 data is never sent to a QR service. Secrets, pending MFA tokens and recovery codes
 remain in component memory. Codes are shown only after activation or regeneration,
 with clipboard and text-file export. Because activation and disabling revoke all

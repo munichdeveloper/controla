@@ -38,7 +38,7 @@ export function DiagnosticReportPanel({ externalId }: { externalId: string }) {
 
   return (
     <div className={CARD}>
-      <div className="flex items-start justify-between gap-4 mb-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
         <div>
           <h3 className={`${CARD_TITLE} mb-1`}>Diagnosebericht</h3>
           {report && (
@@ -47,7 +47,7 @@ export function DiagnosticReportPanel({ externalId }: { externalId: string }) {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {report && <StatusBadge status={report.overallStatus} />}
           <button
             onClick={() => queryClient.invalidateQueries({ queryKey: ['diagnostics', externalId] })}

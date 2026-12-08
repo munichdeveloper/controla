@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { create as createQrCode } from 'qrcode';
 import { disableTwoFactor, enableTwoFactor, regenerateRecoveryCodes, setupTwoFactor, type TwoFactorSetup } from '@/lib/api';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { authErrorMessage } from '@/lib/auth/errors';
+import { recoveryCodesText, submitTwoFactorAction } from '@/lib/auth/flows';
+import { encodeQr } from '@/lib/qr';
 
 const buttonClass = 'rounded-lg border border-border px-4 py-2 font-medium hover:bg-soft disabled:opacity-50';
 const inputClass = 'mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40';
@@ -14,14 +15,12 @@ const inputClass = 'mt-1 block w-full rounded-lg border border-border bg-backgro
 export function OtpQrCode({ uri }: { uri: string }) {
   let qr: { size: number; path: string } | null = null;
   try {
-    const { modules } = createQrCode(uri, { errorCorrectionLevel: 'M' });
+    const modules = encodeQr(uri);
     const path: string[] = [];
-    for (let y = 0; y < modules.size; y++) {
-      for (let x = 0; x < modules.size; x++) {
-        if (modules.data[y * modules.size + x]) path.push(`M${x + 4} ${y + 4}h1v1h-1z`);
-      }
-    }
-    qr = { size: modules.size + 8, path: path.join('') };
+    modules.forEach((row, y) => row.forEach((dark, x) => {
+      if (dark) path.push(`M${x + 4} ${y + 4}h1v1h-1z`);
+    }));
+    qr = { size: modules.length + 8, path: path.join('') };
   } catch { /* Manual enrollment remains available if QR encoding fails. */ }
 
   if (!qr) return <p role="alert">Der QR-Code konnte nicht erstellt werden. Bitte gib das Secret manuell in deiner Authenticator-App ein.</p>;
@@ -39,7 +38,7 @@ export function RecoveryCodesDisplay({ codes, requiresLogin, onDone }: {
 }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const text = codes.join('\n') + '\n';
+  const text = recoveryCodesText(codes);
 
   const copy = async () => {
     setError('');
@@ -127,26 +126,20 @@ export function TwoFactorSettings() {
     if (pending) return;
     setPending(true);
     setError('');
-    try {
-      if (setup) {
-        const result = await enableTwoFactor(code.trim());
-        setCodes(result.recoveryCodes);
-        setEnabledOverride(true);
-        setRequiresLogin(true);
-      } else if (action === 'regenerate') {
-        const result = await regenerateRecoveryCodes(code.trim());
-        setCodes(result.recoveryCodes);
-      } else if (action === 'disable') {
-        await disableTwoFactor(password, code.trim());
-        setEnabledOverride(false);
-        setRequiresLogin(true);
-      }
+    const mode = setup ? 'enable' : action;
+    if (!mode) { setPending(false); return; }
+    const result = await submitTwoFactorAction({ mode, code, password },
+      { enable: enableTwoFactor, regenerate: regenerateRecoveryCodes, disable: disableTwoFactor });
+    if (result.kind === 'error') {
+      setError(result.message);
+    } else {
+      if (result.kind === 'enabled') setEnabledOverride(true);
+      if (result.kind === 'disabled') setEnabledOverride(false);
+      if (result.kind !== 'regenerated') setRequiresLogin(true);
+      if (result.kind !== 'disabled') setCodes(result.recoveryCodes);
       clearForm();
-    } catch (err) {
-      setError(authErrorMessage(err, action === 'disable' ? 'disable' : 'code'));
-    } finally {
-      setPending(false);
     }
+    setPending(false);
   };
 
   return <section className="mb-6 max-w-2xl rounded-xl border border-border bg-card p-6" aria-labelledby="two-factor-title">

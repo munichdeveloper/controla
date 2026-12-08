@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
-import { ApiError } from '@/lib/api';
 import { FEATURES } from '@/lib/license/features';
-import { authErrorMessage, MFA_EXPIRED_MESSAGE, MFA_LIFETIME_MS } from '@/lib/auth/errors';
+import { MFA_EXPIRED_MESSAGE } from '@/lib/auth/errors';
+import { submitLoginStep, type MfaChallenge } from '@/lib/auth/flows';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { editionLabel } from '@/lib/license/edition';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Brand } from '@/components/Brand';
+import { MfaCodeStep } from '@/components/auth/MfaCodeStep';
 import { Skeleton } from '@/components/Skeleton';
 import { ApiConnectionToast } from '@/components/ApiConnectionToast';
 
@@ -18,7 +19,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [challenge, setChallenge] = useState<{ token: string; expiresAt: number } | null>(null);
+  const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState(false);
   const { login, loginTwoFactor } = useAuth();
@@ -54,38 +55,30 @@ export default function LoginPage() {
 
     setError('');
     setLoading(true);
-
     try {
-      if (challenge) {
-        if (Date.now() >= challenge.expiresAt) {
+      const result = await submitLoginStep({
+        challenge, username, password, code,
+        twoFactorAvailable: license?.features[FEATURES.TWO_FACTOR] === true,
+      }, { login, loginTwoFactor });
+      switch (result.kind) {
+        case 'done':
           resetChallenge();
-          setError(MFA_EXPIRED_MESSAGE);
-          return;
-        }
-        await loginTwoFactor(challenge.token, code.trim());
-        resetChallenge();
-      } else {
-        const startedAt = Date.now();
-        const response = await login(username, password);
-        setPassword('');
-        if (response?.mfaRequired) {
-          if (license?.features[FEATURES.TWO_FACTOR] !== true) {
-            setError('Die Zwei-Faktor-Anmeldung ist mit diesem Server noch nicht verfügbar.');
-            return;
-          }
+          router.push('/');
+          break;
+        case 'challenge':
+          setPassword('');
           setCode('');
           setRecovery(false);
-          setChallenge({ token: response.mfaToken, expiresAt: startedAt + MFA_LIFETIME_MS });
-          return;
-        }
-      }
-      router.push('/');
-    } catch (err: unknown) {
-      if (challenge && (Date.now() >= challenge.expiresAt || (err instanceof ApiError && err.code === 'mfa_expired'))) {
-        resetChallenge();
-        setError(MFA_EXPIRED_MESSAGE);
-      } else {
-        setError(authErrorMessage(err, challenge ? 'code' : 'login'));
+          setChallenge(result.challenge);
+          break;
+        case 'expired':
+          resetChallenge();
+          setError(MFA_EXPIRED_MESSAGE);
+          break;
+        case 'error':
+          if (result.clearPassword) setPassword('');
+          setError(result.message);
+          break;
       }
     } finally {
       setLoading(false);
@@ -125,31 +118,10 @@ export default function LoginPage() {
                 </div>
               )}
 
-              {challenge ? <>
-                <p className="text-sm text-muted">
-                  {recovery ? 'Gib einen deiner unbenutzten Recovery-Codes ein.' : 'Gib den sechsstelligen Code aus deiner Authenticator-App ein.'}
-                </p>
-                <div>
-                  <label htmlFor="mfa-code" className="block text-sm font-medium text-muted mb-1">
-                    {recovery ? 'Recovery-Code' : '6-stelliger Code'}
-                  </label>
-                  <input key={recovery ? 'recovery' : 'totp'} id="mfa-code" name="code" type="text" required autoFocus
-                    autoComplete="one-time-code" inputMode={recovery ? 'text' : 'numeric'}
-                    pattern={recovery ? '[0-9a-f]{32}' : '[0-9]{6}'} maxLength={recovery ? 32 : 6}
-                    value={code} onChange={e => setCode(e.target.value)} spellCheck={false} autoCapitalize="none"
-                    className="mt-1 block w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40" />
-                </div>
-                <a href="#mfa-code" className="block text-sm text-primary" onClick={e => {
-                  e.preventDefault();
-                  if (loading) return;
-                  setRecovery(!recovery);
-                  setCode('');
-                  setError('');
-                }}>{recovery ? 'Authenticator-Code verwenden' : 'Recovery-Code verwenden'}</a>
-                <button type="button" className="text-sm text-primary" onClick={() => { resetChallenge(); setError(''); }}>
-                  Zurück zur Anmeldung
-                </button>
-              </> : <>
+              {challenge ? <MfaCodeStep recovery={recovery} code={code} disabled={loading}
+                onCodeChange={setCode} onBack={() => { resetChallenge(); setError(''); }}
+                onToggleRecovery={() => { setRecovery(!recovery); setCode(''); setError(''); }} />
+              : <>
                 <div>
                   <label htmlFor="username" className="block text-sm font-medium text-muted mb-1">
                     {licenseLoading ? <Skeleton className="h-4 w-24" /> : (isPremium ? 'E-Mail' : 'Benutzername')}
