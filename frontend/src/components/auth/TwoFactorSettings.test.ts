@@ -90,8 +90,8 @@ describe('login second step', () => {
 
   it('asks for a six-digit code with a numeric keypad and offers the recovery code link', () => {
     const html = render(false);
-    expect(html).toContain('autocomplete="one-time-code"');
-    expect(html).toContain('inputmode="numeric"');
+    expect(html).toContain('autoComplete="one-time-code"');
+    expect(html).toContain('inputMode="numeric"');
     expect(html).toContain('>6-stelliger Code<');
     expect(html).toContain('>Recovery-Code verwenden<');
     expect(html).toContain('Zurück zur Anmeldung');
@@ -99,8 +99,8 @@ describe('login second step', () => {
 
   it('switches to a text field for recovery codes', () => {
     const html = render(true);
-    expect(html).toContain('inputmode="text"');
-    expect(html).toContain('autocomplete="one-time-code"');
+    expect(html).toContain('inputMode="text"');
+    expect(html).toContain('autoComplete="one-time-code"');
     expect(html).toContain('>Recovery-Code<');
     expect(html).toContain('>Authenticator-Code verwenden<');
   });
