@@ -358,6 +358,16 @@ For production deployment:
    CONTROLA_SECURITY_MASTER_KEY=<32-char-random-string>
    ```
 
+   New encrypted values use `v1:` followed by Base64 of a random 12-byte IV and
+   AES-GCM ciphertext with a 128-bit authentication tag; the prefix is authenticated
+   as additional data and plaintext uses UTF-8. At startup, instance API keys in the
+   legacy AES-ECB format are automatically re-encrypted, one transaction per instance.
+   Already migrated values are skipped; unreadable values remain unchanged and produce
+   a warning with the instance ID, followed by totals for migrated and failed values.
+   Keep the existing master key and back up the database before upgrading; older
+   versions that cannot read `v1:` cannot read migrated values. Values stored only by
+   the Premium Edition are not automatically migrated; legacy reads remain supported.
+
 2. **Set up HTTPS:**
    - Reverse proxy (Nginx/Traefik) in front of the container
    - SSL certificate (Let's Encrypt)

@@ -115,7 +115,8 @@ class AuthThrottlingTest {
 
     @Test
     void authenticationInfrastructureErrorsDoNotConsumeFailureBudget() throws Exception {
-        when(manager.authenticate(any())).thenThrow(new InternalAuthenticationServiceException("Test service unavailable"));
+        doThrow(new InternalAuthenticationServiceException("Test service unavailable"))
+                .when(manager).authenticate(any());
         for (int i = 0; i < 6; i++) mvc.perform(login("alice", "not-a-real-password", "192.0.2.1"))
                 .andExpect(status().isInternalServerError());
         verify(manager, times(6)).authenticate(any());
