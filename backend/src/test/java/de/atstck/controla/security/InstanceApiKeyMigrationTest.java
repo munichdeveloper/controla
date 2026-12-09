@@ -131,6 +131,34 @@ class InstanceApiKeyMigrationTest {
                 .doesNotContain(wrongKeyCipher, nonAscii, "dummy-api-key");
     }
 
+    @Test
+    void reEncryptsKeysEncryptedWithFormerDefaultMasterKey(CapturedOutput output) throws Exception {
+        CryptoService formerDefault = new CryptoService();
+        ReflectionTestUtils.setField(formerDefault, "masterKeyString", InstanceApiKeyMigration.LEGACY_DEFAULT_MASTER_KEY);
+        formerDefault.init();
+        // Old ECB format and the newer v1 format, both under the former default master key.
+        Cipher legacy = Cipher.getInstance("AES/ECB/PKCS5Padding");
+        legacy.init(Cipher.ENCRYPT_MODE, formerDefault.getMasterKey());
+        String oldEcb = Base64.getEncoder().encodeToString(legacy.doFinal(
+                "dummy-ecb-api-key".getBytes(StandardCharsets.UTF_8)));
+        String oldV1 = formerDefault.encrypt("dummy-v1-api-key", formerDefault.getMasterKey());
+        Instance ecb = instance(1L, oldEcb);
+        Instance v1 = instance(2L, oldV1);
+        String current = cryptoService.encrypt("dummy-current-api-key", cryptoService.getMasterKey());
+        Instance alreadyCurrent = instance(3L, current);
+
+        migration.run(null);
+
+        assertThat(ecb.getApiKey()).startsWith("v1:").isNotEqualTo(oldEcb);
+        assertThat(cryptoService.decrypt(ecb.getApiKey(), cryptoService.getMasterKey())).isEqualTo("dummy-ecb-api-key");
+        assertThat(v1.getApiKey()).isNotEqualTo(oldV1);
+        assertThat(cryptoService.decrypt(v1.getApiKey(), cryptoService.getMasterKey())).isEqualTo("dummy-v1-api-key");
+        assertThat(alreadyCurrent.getApiKey()).isEqualTo(current);
+        assertThat(output.getAll()).contains("former default master key: count=2", "failed=0")
+                .doesNotContain("dummy-ecb-api-key", "dummy-v1-api-key", oldEcb, oldV1,
+                        InstanceApiKeyMigration.LEGACY_DEFAULT_MASTER_KEY);
+    }
+
     private static boolean isPrintableAscii(byte[] bytes) {
         if (bytes.length == 0) {
             return false;

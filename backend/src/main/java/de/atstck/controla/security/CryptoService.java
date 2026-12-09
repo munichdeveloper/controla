@@ -36,10 +36,16 @@ public class CryptoService {
 
     @PostConstruct
     public void init() {
-        // Derive a stable key from the configured master key string
-        // We use a fixed salt here because the master key itself is the secret
+        this.masterKey = deriveMasterKey(masterKeyString);
+    }
+
+    /**
+     * Derives a stable key from a master key string.
+     * We use a fixed salt here because the master key itself is the secret.
+     */
+    public SecretKey deriveMasterKey(String masterKeyValue) {
         String salt = Base64.getEncoder().encodeToString("FixedSaltForMasterKey".getBytes());
-        this.masterKey = deriveKey(masterKeyString, salt);
+        return deriveKey(masterKeyValue, salt);
     }
 
     public SecretKey getMasterKey() {

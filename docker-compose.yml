@@ -39,8 +39,8 @@ services:
       SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/controla}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-controla_user}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-controla_secure_password}
-      CONTROLA_SECURITY_MASTER_KEY: ${CONTROLA_SECURITY_MASTER_KEY:-change-me-to-a-very-secure-random-string-32-chars}
-      JWT_SECRET: ${JWT_SECRET:-controla-secret-key-min-32-chars-required-for-security}
+      CONTROLA_SECURITY_MASTER_KEY: ${CONTROLA_SECURITY_MASTER_KEY:?required}
+      JWT_SECRET: ${JWT_SECRET:?required}
       JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
       # Optional SMTP / Mail configuration
       MAIL_HOST: ${MAIL_HOST:-}
