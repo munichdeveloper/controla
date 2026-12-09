@@ -42,6 +42,8 @@ services:
       CONTROLA_SECURITY_MASTER_KEY: ${CONTROLA_SECURITY_MASTER_KEY:?required}
       JWT_SECRET: ${JWT_SECRET:?required}
       JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      # Optional start password for the initial admin user (min. 12 characters); empty = random password in a file
+      CONTROLA_ADMIN_PASSWORD: ${CONTROLA_ADMIN_PASSWORD:-}
       # Optional SMTP / Mail configuration
       MAIL_HOST: ${MAIL_HOST:-}
       MAIL_PORT: ${MAIL_PORT:-587}

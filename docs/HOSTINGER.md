@@ -63,6 +63,7 @@ Choose a unique project name in Docker Manager and set these environment values:
 | `POSTGRES_PASSWORD` | Unique random password |
 | `CONTROLA_SECURITY_MASTER_KEY` | Unique persistent secret, at least 32 characters |
 | `JWT_SECRET` | Another unique persistent secret, at least 32 characters |
+| `CONTROLA_ADMIN_PASSWORD` | Optional start password for `admin`, at least 12 characters (used only while no `admin` exists); if empty, a random password is written to `/tmp/controla-initial-admin-password` in the container |
 | `CONTROLA_IMAGE` | Optional version, commit-specific `sha-<full commit>` tag or immutable `@sha256:...` digest; defaults to `ghcr.io/munichdeveloper/controla:main` |
 
 Compose rejects missing required values. Frontend URL and allowed origins derive
@@ -87,8 +88,10 @@ docker compose --env-file .env.hostinger -f docker-compose.hostinger.yml config 
 docker compose --env-file .env.hostinger -f docker-compose.hostinger.yml up -d
 ```
 
-Open `https://<CONTROLA_HOST>/login`. Retrieve the initial `admin` password privately
-from application logs. Complete the rotation procedure below before adding instances.
+Open `https://<CONTROLA_HOST>/login`. Sign in as `admin` with `CONTROLA_ADMIN_PASSWORD`. If you left it empty,
+read the generated password from the file `/tmp/controla-initial-admin-password` in the app container
+(`docker compose exec controla cat /tmp/controla-initial-admin-password`; readable by its owner only).
+The password is never written to the logs; the log only names the file. Complete the rotation procedure below before adding instances.
 Check `/api/license` returns JSON,
 the app becomes healthy, and TLS is trusted. Container startup alone is insufficient.
 
