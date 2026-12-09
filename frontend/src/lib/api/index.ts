@@ -156,6 +156,14 @@ async function authRequest<T>(path: string, body?: object, cookieLogin = false):
   });
 
   if (!response.ok) {
+    if (cookieLogin && response.status === 429) {
+      const retryAfter = response.headers.get('Retry-After');
+      const seconds = retryAfter && /^\d+$/.test(retryAfter)
+        ? Number(retryAfter)
+        : retryAfter ? (Date.parse(retryAfter) - Date.now()) / 1000 : NaN;
+      const minutes = Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds / 60)) : 15;
+      throw new ApiError(`Zu viele Versuche. Bitte in ${minutes} Minuten erneut versuchen.`, 429);
+    }
     const text = await response.text();
     let json: { message?: unknown; detail?: unknown; error?: unknown; code?: unknown } | undefined;
     try {

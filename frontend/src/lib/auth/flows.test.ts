@@ -76,6 +76,13 @@ describe('login step', () => {
     expect(result.kind === 'error' && result.message).toContain(text);
   });
 
+  it('keeps the wait time of a throttled login in the password step', async () => {
+    const d = deps();
+    d.login.mockRejectedValue(new ApiError('Zu viele Versuche. Bitte in 15 Minuten erneut versuchen.', 429));
+    const result = await submitLoginStep(base, d);
+    expect(result.kind === 'error' && result.message).toBe('Zu viele Versuche. Bitte in 15 Minuten erneut versuchen.');
+  });
+
   it('reports network failures in the password step', async () => {
     const d = deps();
     d.login.mockRejectedValue(new TypeError('Failed to fetch'));

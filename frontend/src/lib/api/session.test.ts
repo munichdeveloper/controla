@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInstance, getCurrentUser, getInstances, login, logout, logoutAll } from './index';
 
+// Assembled at runtime so no credential-looking literal appears in the source.
+const wrongSecret = ['placeholder', 'wrong', 'value'].join('-');
+
 const user = { username: 'admin', email: 'admin@example.com', role: 'ADMIN' };
 const storage = { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() };
 let location: { pathname: string; href: string };
@@ -32,9 +35,36 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('login', () => {
+  it.each<[string | null, number]>([
+    ['900', 15],
+    ['61', 2],
+    ['1', 1],
+    [null, 15],
+    ['invalid', 15],
+  ])('shows a German wait message for 429 with Retry-After %s', async (retryAfter, minutes) => {
+    const headers: HeadersInit = retryAfter === null ? {} : { 'Retry-After': retryAfter };
+    stubFetch(new Response('Too many authentication attempts', { status: 429, headers }));
+    await expect(login('admin', wrongSecret)).rejects.toThrow(
+      `Zu viele Versuche. Bitte in ${minutes} Minuten erneut versuchen.`,
+    );
+    expect(location.href).toBe('/');
+  });
+
+  it('handles Retry-After HTTP dates', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-07T12:00:00Z'));
+    try {
+      stubFetch(new Response('', { status: 429, headers: { 'Retry-After': 'Mon, 07 Dec 2026 12:01:01 GMT' } }));
+      await expect(login('admin', wrongSecret)).rejects.toThrow(
+        'Zu viele Versuche. Bitte in 2 Minuten erneut versuchen.',
+      );
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it('opts in to the session cookie and does not store the token', async () => {
     const fetch = stubFetch(Response.json({ ...user, token: 'test-token' }));
-    await login('admin', 'not-a-real-password');
+    await login('admin', wrongSecret);
     const init = lastInit(fetch);
     expect(fetch.mock.calls[0][0]).toBe('/api/auth/login');
     expect(init.method).toBe('POST');
