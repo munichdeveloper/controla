@@ -8,9 +8,10 @@ import SecuritySettingsPage from './page';
 vi.mock('@/lib/license/LicenseContext', () => ({ useLicense: vi.fn() }));
 vi.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ logoutAll: vi.fn() }) }));
 
-function render(enabled: boolean, loading = false) {
+function render(enabled: boolean, loading = false, twoFactor = false) {
   vi.mocked(useLicense).mockReturnValue({
-    license: null, loading, error: false, isFeatureEnabled: key => enabled && key === FEATURES.SESSION_REVOCATION,
+    license: null, loading, error: false,
+    isFeatureEnabled: key => (enabled && key === FEATURES.SESSION_REVOCATION) || (twoFactor && key === FEATURES.TWO_FACTOR),
     isPremium: false, showLockedFeatures: true, maxInstances: 3,
   });
   return renderToStaticMarkup(createElement(SecuritySettingsPage));
@@ -31,5 +32,16 @@ describe('security settings feature contract', () => {
 
   it('does not offer the action while the license is loading', () => {
     expect(render(true, true)).not.toContain('<button');
+  });
+
+  it('offers two-factor settings independently of session revocation', () => {
+    const html = render(false, false, true);
+    expect(html).toContain('Zwei-Faktor-Anmeldung inaktiv');
+    expect(html).toContain('Einrichten');
+    expect(html).not.toContain('Auf allen Geräten abmelden</button>');
+  });
+
+  it('does not offer two-factor enrollment while the license is loading', () => {
+    expect(render(false, true, true)).not.toContain('Einrichten');
   });
 });

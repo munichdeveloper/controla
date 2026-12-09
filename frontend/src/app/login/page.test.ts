@@ -1,4 +1,4 @@
-import { createElement } from 'react';
+import { createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLicense } from '@/lib/license/LicenseContext';
@@ -8,20 +8,22 @@ vi.mock('@/lib/license/LicenseContext', () => ({ useLicense: vi.fn() }));
 vi.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ login: vi.fn() }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('next/link', () => ({
-  default: ({ children, ...props }: any) => createElement('a', props, children),
+  default: ({ children, ...props }: ComponentProps<'a'>) => createElement('a', props, children),
 }));
 vi.mock('@/components/Skeleton', () => ({ Skeleton: () => createElement('div') }));
 
+const licenseState = {
+  license: null,
+  loading: true,
+  error: false,
+  isFeatureEnabled: () => false,
+  isPremium: false,
+  showLockedFeatures: true,
+  maxInstances: 3,
+};
+
 beforeEach(() => {
-  vi.mocked(useLicense).mockReturnValue({
-    license: null,
-    loading: true,
-    error: false,
-    isFeatureEnabled: () => false,
-    isPremium: false,
-    showLockedFeatures: true,
-    maxInstances: 3,
-  });
+  vi.mocked(useLicense).mockReturnValue(licenseState);
 });
 
 describe('login HTML before hydration', () => {
@@ -35,7 +37,7 @@ describe('login HTML before hydration', () => {
   });
 
   it('keeps credentials outside a form after a license failure', () => {
-    vi.mocked(useLicense).mockReturnValue({ ...useLicense(), loading: false, error: true });
+    vi.mocked(useLicense).mockReturnValue({ ...licenseState, loading: false, error: true });
     const html = renderToStaticMarkup(createElement(LoginPage));
 
     expect(html).not.toContain('<form');
@@ -46,7 +48,7 @@ describe('login HTML before hydration', () => {
 
   it('enables a POST form after the license loads, avoiding credentials in a GET URL', () => {
     vi.mocked(useLicense).mockReturnValue({
-      ...useLicense(),
+      ...licenseState,
       loading: false,
       license: { edition: 'Community Edition', maxInstances: 3, features: {} },
     });
