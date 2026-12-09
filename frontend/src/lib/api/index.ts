@@ -156,7 +156,7 @@ async function authRequest<T>(path: string, body?: object, cookieLogin = false):
   });
 
   if (!response.ok) {
-    if (response.status === 429) {
+    if (cookieLogin && response.status === 429) {
       const retryAfter = response.headers.get('Retry-After');
       const seconds = retryAfter && /^\d+$/.test(retryAfter)
         ? Number(retryAfter)
