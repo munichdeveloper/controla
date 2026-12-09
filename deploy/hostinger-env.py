@@ -22,7 +22,8 @@ def main():
     values = {"CONTROLA_HOST": hostname, "COMPOSE_PROJECT_NAME": args.project,
               "POSTGRES_PASSWORD": secrets.token_hex(32),
               "CONTROLA_SECURITY_MASTER_KEY": secrets.token_hex(32),
-              "JWT_SECRET": secrets.token_hex(32)}
+              "JWT_SECRET": secrets.token_hex(32),
+              "CONTROLA_ADMIN_PASSWORD": secrets.token_urlsafe(24)}
     # Exclusive creation: never rotate keys or replace an existing installation.
     try:
         fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

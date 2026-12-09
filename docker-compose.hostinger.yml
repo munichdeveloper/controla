@@ -35,6 +35,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       CONTROLA_SECURITY_MASTER_KEY: ${CONTROLA_SECURITY_MASTER_KEY:?required}
       JWT_SECRET: ${JWT_SECRET:?required}
+      # Optional; empty = random password written to a file in the container
+      CONTROLA_ADMIN_PASSWORD: ${CONTROLA_ADMIN_PASSWORD:-}
       FRONTEND_URL: https://${CONTROLA_HOST:?Set the public hostname without scheme or path}
       CORS_ALLOWED_ORIGINS: https://${CONTROLA_HOST:?Set the public hostname without scheme or path}
       MAIL_HOST: ${MAIL_HOST:-}
