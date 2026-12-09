@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
+import { TwoFactorSettings } from '@/components/auth/TwoFactorSettings';
 
 export default function SecuritySettingsPage() {
   const { logoutAll } = useAuth();
@@ -29,6 +30,9 @@ export default function SecuritySettingsPage() {
   return (
     <div>
       <PageHeader eyebrow="Einstellungen" title="Sicherheit" description="Verwalte die Sicherheit deines Kontos." />
+      {loading ? <p className="mb-6 text-muted">Zwei-Faktor-Einstellungen werden geladen…</p>
+        : isFeatureEnabled(FEATURES.TWO_FACTOR) ? <TwoFactorSettings />
+        : <p className="mb-6 text-muted">Die Zwei-Faktor-Anmeldung ist mit diesem Server noch nicht verfügbar.</p>}
       <section className="max-w-2xl rounded-xl border border-border bg-card p-6" aria-labelledby="sessions-title">
         <h2 id="sessions-title" className="text-lg font-semibold">Sitzungen</h2>
         {loading ? <p className="mt-2 text-muted">Einstellungen werden geladen…</p> : enabled ? <>
