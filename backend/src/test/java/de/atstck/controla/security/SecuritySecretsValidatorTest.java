@@ -10,8 +10,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SecuritySecretsValidatorTest {
     private static final String JWT = "a".repeat(32);
     private static final String MASTER = "b".repeat(32);
-    private static final String OLD_JWT = "controla-secret-key-min-32-chars-required-for-security";
-    private static final String OLD_MASTER = "change-me-to-a-very-secure-random-string-32-chars";
+    private static final String OLD_JWT = SecuritySecretsValidator.LEGACY_JWT_SECRET;
+    private static final String OLD_MASTER = InstanceApiKeyMigration.LEGACY_DEFAULT_MASTER_KEY;
 
     @Test
     void acceptsValidDistinctValues() {
