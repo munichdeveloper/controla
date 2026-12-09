@@ -43,7 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "cors.allowed-origins=http://localhost:3000",
         "controla.auth.cookie.secure=false",
-        "controla.security.master-key=not-a-real-master-key",
+        "controla.security.master-key=not-a-real-master-key-for-tests-only",
         "jwt.secret=not-a-real-jwt-signing-key-for-tests-only",
         "jwt.expiration=3600000"
 })
