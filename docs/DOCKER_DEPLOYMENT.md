@@ -83,6 +83,7 @@ A complete template for Docker Compose is available in [`.env.example`](../.env.
 | `CONTROLA_SECURITY_MASTER_KEY` | No | `change-me-to-a-very-secure-random-string-32-chars` | Master key for encryption |
 | `JWT_SECRET` | No | `controla-secret-key-min-32-chars-required-for-security` | JWT signing secret |
 | `JWT_EXPIRATION` | No | `86400000` | JWT lifetime in milliseconds |
+| `CONTROLA_ADMIN_PASSWORD` | No | - | Start password for the initial `admin` user (at least 12 characters; shorter values abort startup). Ignored if `admin` already exists. If empty, a random password (24 characters, `SecureRandom`) is written to `/tmp/controla-initial-admin-password` in the container (owner-readable only; path configurable via `CONTROLA_ADMIN_PASSWORD_FILE`). The password is never logged. |
 | `FRONTEND_URL` | No | `http://localhost:3000` | Public frontend URL used in password-reset links |
 
 ### Frontend (Next.js)
@@ -252,7 +253,7 @@ curl http://localhost:3000
 # Login test (backend API)
 curl -X POST http://localhost:8081/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"admin123"}'
+  -d '{"username":"admin","password":"<CONTROLA_ADMIN_PASSWORD>"}'
 ```
 
 ## Troubleshooting
@@ -356,7 +357,12 @@ For production deployment:
    POSTGRES_PASSWORD=<strong-password>
    CORE_API_TOKEN=<secret-token>
    CONTROLA_SECURITY_MASTER_KEY=<32-char-random-string>
+   CONTROLA_ADMIN_PASSWORD=<at-least-12-chars>
    ```
+
+   The initial `admin` password comes from `CONTROLA_ADMIN_PASSWORD`, or, if unset, from the
+   file `/tmp/controla-initial-admin-password` in the container (`docker compose exec controla cat ...`).
+   It is not written to the logs. Change it after the first login and remove the file.
 
    New encrypted values use `v1:` followed by Base64 of a random 12-byte IV and
    AES-GCM ciphertext with a 128-bit authentication tag; the prefix is authenticated
