@@ -331,7 +331,7 @@ class TwoFactorAuthenticationTest {
         mvc.perform(secondStep(token, "invalid-code")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("username", "alice", "password", "wrong-test-password"))))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isTooManyRequests()).andExpect(header().string("Retry-After", "900"));
         mvc.perform(secondStep(token, code(enrollment.secret()))).andExpect(status().isTooManyRequests());
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("username", "alice", "password", PASSWORD))))
