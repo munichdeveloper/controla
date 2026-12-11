@@ -25,6 +25,7 @@ class N8nApiClientTriageTest {
     private final N8nApiClient client = client();
     private final ObjectMapper mapper = new ObjectMapper();
     private static final Instant CUTOFF = Instant.parse("2026-11-17T12:00:00Z");
+    private static final String CRASHED_COUNTS_URL = "https://n8n.example/api/v1/executions?status=crashed&includeData=false&limit=100";
     private static final String COUNTS_URL = "https://n8n.example/api/v1/executions?status=error&includeData=false&limit=100";
 
     @Test
@@ -34,6 +35,8 @@ class N8nApiClientTriageTest {
         expect(COUNTS_URL + "&cursor=page2", Map.of("data", List.of(
                 execution("1", "wf1", CUTOFF.plusSeconds(60)), execution("3", "wf1", CUTOFF.plusSeconds(30)),
                 execution("4", "wf1", CUTOFF)), "nextCursor", "page3"));
+
+        expect(CRASHED_COUNTS_URL, Map.of("data", List.of()));
 
         assertThat(client.fetchExecutionFailureCounts("https://n8n.example/", "key", CUTOFF))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("wf1", 2, "wf2", 1));
@@ -73,6 +76,7 @@ class N8nApiClientTriageTest {
                 "id", "1", "workflowId", "wf1", "retryOf", "42", "startedAt", CUTOFF.plusSeconds(60).toString(),
                 "workflowName", "PRIVATE workflow", "data", Map.of("resultData", Map.of("error", Map.of(
                         "message", "PRIVATE message", "httpCode", "429", "node", Map.of("type", "n8n-nodes-base.httpRequest"))))))));
+        expect("https://n8n.example/api/v1/executions?status=crashed&includeData=true&limit=50", Map.of("data", List.of()));
         EventDto event = client.fetchExecutionErrors("https://n8n.example", "key", 50, CUTOFF).get(0);
         server.verify();
         return event;
