@@ -82,23 +82,29 @@ class N8nApiClientSummariesTest {
                 "https://n8n.example.com", "key", 250, NOW.minusSeconds(86400));
 
         assertThat(events).hasSize(1);
-        verify(restTemplate, org.mockito.Mockito.times(1))
+        // one request per status (error, crashed); neither pages further
+        verify(restTemplate, org.mockito.Mockito.times(2))
                 .exchange(contains("/api/v1/executions"), eq(HttpMethod.GET), any(HttpEntity.class), eq(Map.class), anyMap());
     }
 
     @Test
     void limitIsReachedWithoutLoadingMoreThanNeeded() {
         stubWorkflows();
-        List<Object> page = new ArrayList<>();
-        for (int i = 0; i < 100; i++) {
-            page.add(execution(i, NOW.minusSeconds(60)));
-        }
-        stubExecutions(Map.of("data", page, "nextCursor", "next"));
+        java.util.concurrent.atomic.AtomicInteger ids = new java.util.concurrent.atomic.AtomicInteger();
+        when(restTemplate.exchange(contains("/api/v1/executions"), eq(HttpMethod.GET), any(HttpEntity.class),
+                eq(Map.class), anyMap())).thenAnswer(inv -> {
+            List<Object> page = new ArrayList<>();
+            for (int i = 0; i < 100; i++) {
+                page.add(execution(ids.incrementAndGet(), NOW.minusSeconds(60)));
+            }
+            return ResponseEntity.ok(Map.of("data", page, "nextCursor", "next"));
+        });
 
         List<EventDto> events = client.fetchExecutionErrorSummaries(
                 "https://n8n.example.com", "key", 250, NOW.minusSeconds(86400));
 
         assertThat(events).hasSize(250);
+        assertThat(events).extracting(EventDto::getId).doesNotHaveDuplicates();
     }
 
     @Test
