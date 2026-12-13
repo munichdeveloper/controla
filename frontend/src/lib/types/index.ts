@@ -122,6 +122,16 @@ export interface VersionInfo {
   version: string;
 }
 
+export interface SystemVersionInfo {
+  currentVersion: string | null;
+  latestVersion: string | null;
+  updateAvailable: boolean | null;
+  releaseUrl: string | null;
+  publishedAt: string | null;
+  checkedAt: string | null;
+  checkEnabled: boolean | null;
+}
+
 // Companion API Types
 export interface CompanionConfig {
   host: string;
