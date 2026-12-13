@@ -96,6 +96,23 @@ own values before updating. Stored instance API keys are taken over automaticall
 (re-encrypted with the new master key at startup). Because the JWT secret changes,
 all users have to sign in again.
 
+### Update check
+
+The backend knows its own version (from the build info) and tells signed-in users via
+`GET /api/system/version` whether a newer Community release exists. To do so the **server**
+(never the browser) asks `https://api.github.com/repos/munichdeveloper/controla/releases/latest`;
+the result is cached for 12 hours, so the server contacts api.github.com about twice a day
+(after a failed attempt it retries at most once per hour and keeps the last known result).
+Only the request itself is sent (no instance data, no identifiers); GitHub sees the server's IP address.
+A failing check never affects the application.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CONTROLA_UPDATE_CHECK_ENABLED` | `true` | Set to `false` for air-gapped or privacy-sensitive installs: no outbound call is made, the endpoint then only reports the current version (`checkEnabled: false`). |
+| `CONTROLA_UPDATE_CHECK_REPOSITORY` | `munichdeveloper/controla` | GitHub repository (`owner/name`) whose latest release is compared with the running version. |
+
+Equivalent properties: `controla.update-check.enabled` and `controla.update-check.repository`.
+
 ### Frontend (Next.js)
 
 | Variable | Required | Default | Description |
