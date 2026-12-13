@@ -40,4 +40,7 @@ export const FEATURES = {
   ALERT_CONTAINER_EVENTS: 'alert.container_events',
 } as const;
 
+/** Community: GET /api/system/version (CE backend reports own + latest release version). */
+export const SYSTEM_UPDATE_CHECK = 'system.update_check';
+
 export type FeatureKey = (typeof FEATURES)[keyof typeof FEATURES];

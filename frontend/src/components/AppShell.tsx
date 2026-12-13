@@ -11,7 +11,8 @@ import { editionLabel, HOSTED_OFFER_NAME } from '@/lib/license/edition';
 import { getVersion } from '@/lib/api';
 import { Brand } from '@/components/Brand';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { FEATURES } from '@/lib/license/features';
+import { FEATURES, SYSTEM_UPDATE_CHECK } from '@/lib/license/features';
+import { UpdateHint, useSystemVersion } from '@/components/UpdateHint';
 
 const allLinks = [
   { label: 'Instanzen', href: '/' },
@@ -152,8 +153,10 @@ function Navigation() {
 
 function Footer() {
   const { isAuthenticated } = useAuth();
-  const { isPremium } = useLicense();
+  const { isPremium, isFeatureEnabled } = useLicense();
   const pathname = usePathname();
+  const systemVersion = useSystemVersion();
+  const ceVersionEnabled = !isPremium && isFeatureEnabled(SYSTEM_UPDATE_CHECK);
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
@@ -170,8 +173,20 @@ function Footer() {
     }
   }, [isAuthenticated, isPremium]);
 
-  if (!isAuthenticated || !isPremium || isAuthRoute(pathname)) {
+  if (!isAuthenticated || (!isPremium && !ceVersionEnabled) || isAuthRoute(pathname)) {
     return null;
+  }
+
+  if (!isPremium) {
+    if (!systemVersion?.currentVersion) return null;
+    return (
+      <footer className="mt-auto border-t border-border py-5">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 text-xs text-muted sm:px-8">
+          <span>Controla</span>
+          <span className="font-mono">v{systemVersion.currentVersion}</span>
+        </div>
+      </footer>
+    );
   }
 
   return (
@@ -211,6 +226,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Zum Inhalt springen
               </a>
               <Navigation />
+              <UpdateHint />
               <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-5 py-10 sm:px-8">
                 {children}
               </main>

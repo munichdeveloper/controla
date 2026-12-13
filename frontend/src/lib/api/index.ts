@@ -26,6 +26,7 @@ import {
   DiagnosticSnapshot,
   DiagnosticSnapshotSummary,
   ContainerAlertSettings,
+  SystemVersionInfo,
 } from '../types';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_BASE_URL || '/api';
@@ -534,6 +535,10 @@ export interface VersionInfo {
 
 export async function getVersion(): Promise<VersionInfo> {
   return fetchApi<VersionInfo>('/version');
+}
+
+export async function getSystemVersion(): Promise<SystemVersionInfo> {
+  return fetchApi<SystemVersionInfo>('/system/version');
 }
 
 // Companion API (Premium)
