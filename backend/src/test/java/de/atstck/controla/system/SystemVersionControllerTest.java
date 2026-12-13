@@ -87,6 +87,7 @@ class SystemVersionControllerTest {
         LicenseController controller = new LicenseController(license,
                 new FeatureRegistry(List.of(new CommunityFeatures(), new SystemFeatures()), license));
 
-        assertThat((Map<?, ?>) controller.getLicenseInfo().get("features")).containsEntry("system.update_check", true);
+        Map<?, ?> features = (Map<?, ?>) controller.getLicenseInfo().get("features");
+        assertThat(features.get("system.update_check")).isEqualTo(true);
     }
 }
