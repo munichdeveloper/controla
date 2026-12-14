@@ -101,15 +101,19 @@ export function MaintenanceWindowsView({ windows, loading, canEdit, error, pendi
   );
 }
 
+/** Without the feature key nothing is rendered and no endpoint is called. */
 export function MaintenanceWindows({ externalId, canEdit }: { externalId: string; canEdit: boolean }) {
   const { isFeatureEnabled } = useLicense();
-  const enabled = isFeatureEnabled(FEATURES.MAINTENANCE_WINDOWS);
+  if (!isFeatureEnabled(FEATURES.MAINTENANCE_WINDOWS)) return null;
+  return <MaintenanceWindowsLoader externalId={externalId} canEdit={canEdit} />;
+}
+
+function MaintenanceWindowsLoader({ externalId, canEdit }: { externalId: string; canEdit: boolean }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState('');
   const { data, isLoading } = useQuery({
     queryKey: ['maintenanceWindows', externalId],
     queryFn: () => getMaintenanceWindows(externalId),
-    enabled,
   });
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['maintenanceWindows', externalId] });
@@ -125,8 +129,6 @@ export function MaintenanceWindows({ externalId, canEdit }: { externalId: string
     onSuccess: () => { setError(''); refresh(); },
     onError: (e: Error) => setError(e.message),
   });
-
-  if (!enabled) return null;
 
   return (
     <MaintenanceWindowsView

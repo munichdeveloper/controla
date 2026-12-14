@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createMaintenanceWindow, deleteMaintenanceWindow, getCurrentMaintenance, getMaintenanceWindows,
@@ -61,6 +62,13 @@ describe('maintenance badge', () => {
 describe('maintenance windows section', () => {
   it('renders nothing without the feature key', () => {
     expect(renderToStaticMarkup(createElement(MaintenanceWindows, { externalId: 'a', canEdit: true }))).toBe('');
+  });
+
+  it('renders the section when the feature key is reported', () => {
+    enabledFeatures = [FEATURES.MAINTENANCE_WINDOWS];
+    const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
+      createElement(MaintenanceWindows, { externalId: 'a', canEdit: true })));
+    expect(html).toContain('Wartungsfenster');
   });
 
   it('lists windows and shows form and delete only for editors', () => {
