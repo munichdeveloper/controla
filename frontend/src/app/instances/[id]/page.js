@@ -28,6 +28,9 @@ import { ServicesSection } from '@/components/services/ServicesSection';
 import { ServicesTab } from '@/components/services/ServicesTab';
 import { DiagnosticSnapshotDialog } from '@/components/diagnostics/DiagnosticSnapshotDialog';
 import { FEATURES } from '@/lib/license/features';
+import { useAuth } from '@/lib/auth/AuthContext';
+import { MaintenanceWindows } from '@/components/maintenance/MaintenanceWindows';
+import { useCurrentMaintenance, maintenanceDetail } from '@/components/maintenance/maintenance';
 
 function VersionBadge({ version, latestVersion }) {
   const updateState = getVersionUpdateState(version, latestVersion);
@@ -131,6 +134,10 @@ export default function InstanceDetailPage() {
   const snapshotsEnabled = isFeatureEnabled(FEATURES.COMPANION_DIAG_SNAPSHOTS);
   const [openSnapshotId, setOpenSnapshotId] = useState(null);
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  // Same gate as the other write actions on this page: any signed-in user may edit the instance.
+  const canEdit = !!user;
+  const maintenance = useCurrentMaintenance()[instanceId];
   const fileInputRef = useRef(null);
 
   const { data: instance, isLoading: instanceLoading, error: instanceError } = useQuery({
@@ -343,12 +350,23 @@ export default function InstanceDetailPage() {
         }
         description={<span className="block min-w-0 break-all font-mono text-sm">{instance.baseUrl}</span>}
         actions={
-          <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium ${getStatusColor(instance.status)}`}>
-            <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-            {STATUS_TEXT[instance.status] || instance.status}
-          </span>
+          maintenance && instance.status !== 'locked' ? (
+            <span title={maintenanceDetail(maintenance)} className="inline-flex items-center gap-2 rounded-full border border-warning/30 bg-warning/10 px-3 py-1.5 text-sm font-medium text-warning">
+              <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+              Wartung
+            </span>
+          ) : (
+            <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium ${getStatusColor(instance.status)}`}>
+              <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+              {STATUS_TEXT[instance.status] || instance.status}
+            </span>
+          )
         }
       />
+
+      {maintenance && instance.status !== 'locked' && (
+        <p role="status" className="mb-4 text-sm text-warning">{maintenanceDetail(maintenance)}</p>
+      )}
 
       {instance.status === 'locked' && (
         <div className="mb-6 bg-warning/5 border border-warning/20 rounded-xl p-4 flex items-center">
@@ -1007,6 +1025,10 @@ export default function InstanceDetailPage() {
              </div>
            )}
          </div>
+       )}
+
+       {activeTab === 'overview' && (
+         <MaintenanceWindows externalId={instanceId} canEdit={canEdit} />
        )}
 
        {companionEnabled && activeTab === 'companion' && (
