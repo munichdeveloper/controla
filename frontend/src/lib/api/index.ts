@@ -307,6 +307,50 @@ export async function deleteServiceProbe(id: string, serviceKey: string): Promis
   });
 }
 
+export type MaintenanceWindowState = 'PLANNED' | 'ACTIVE' | 'ENDED';
+
+export interface MaintenanceWindow {
+  id: number | string;
+  startsAt: string;
+  endsAt: string;
+  reason?: string | null;
+  state: MaintenanceWindowState;
+}
+
+export interface CreateMaintenanceWindowRequest {
+  startsAt: string;
+  endsAt: string;
+  reason?: string;
+}
+
+export interface CurrentMaintenance {
+  instanceId: string;
+  source: 'WINDOW' | 'UPDATE';
+  until?: string | null;
+  reason?: string | null;
+}
+
+export async function getMaintenanceWindows(externalId: string): Promise<MaintenanceWindow[]> {
+  return fetchApi<MaintenanceWindow[]>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`);
+}
+
+export async function createMaintenanceWindow(externalId: string, data: CreateMaintenanceWindowRequest): Promise<MaintenanceWindow> {
+  return fetchApi<MaintenanceWindow>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteMaintenanceWindow(externalId: string, id: number | string): Promise<void> {
+  return fetchApi<void>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows/${encodeURIComponent(String(id))}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getCurrentMaintenance(): Promise<CurrentMaintenance[]> {
+  return fetchApi<CurrentMaintenance[]>('/premium/maintenance/current');
+}
+
 export interface GetEventsParams {
   type?: string;
   limit?: number;

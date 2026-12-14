@@ -5,6 +5,8 @@ import { getInstances, createInstance, updateInstance, exportInstanceWorkflows, 
 import { summarizeErrorPatterns, formatErrorCount, pickLatestError } from '@/lib/dashboard/errorSummary';
 import { formatRelativeTime, getVersionUpdateState } from '@/lib/utils';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { MaintenanceBadge } from '@/components/maintenance/MaintenanceBadge';
+import { useCurrentMaintenance } from '@/components/maintenance/maintenance';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { editionLabel } from '@/lib/license/edition';
 import { useRouter } from 'next/navigation';
@@ -141,7 +143,8 @@ const STATUS_LABELS = {
   locked: { label: 'Gesperrt', tone: 'text-warning', dot: 'bg-warning' },
 };
 
-function StatusLabel({ status }) {
+function StatusLabel({ status, maintenance }) {
+  if (maintenance && status !== 'locked') return <MaintenanceBadge maintenance={maintenance} />;
   const s = STATUS_LABELS[status] || { label: 'Unbekannt', tone: 'text-muted', dot: 'bg-muted' };
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${s.tone}`}>
@@ -305,6 +308,7 @@ function LatestErrorPanel({ latestError, event, loading }) {
 
 export default function Dashboard() {
   const { user, logout, isAuthenticated, isLoading: authLoading } = useAuth();
+  const maintenanceByInstance = useCurrentMaintenance();
   const { license, maxInstances, isPremium, loading: licenseLoading, error: licenseError, isFeatureEnabled } = useLicense();
   const router = useRouter();
   const [showAddModal, setShowAddModal] = useState(false);
@@ -563,7 +567,7 @@ export default function Dashboard() {
               </thead>
               <tbody>
                 {list.map((instance) => {
-                  const offline = instance.status === 'offline';
+                  const offline = instance.status === 'offline' && !maintenanceByInstance[instance.id];
                   return (
                     <tr
                       key={instance.id}
@@ -584,7 +588,7 @@ export default function Dashboard() {
                         </span>
                       </th>
                       <td className="whitespace-nowrap px-4 py-4">
-                        <StatusLabel status={instance.status} />
+                        <StatusLabel status={instance.status} maintenance={maintenanceByInstance[instance.id]} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-4">
                         <span className="font-mono text-xs text-muted">{instance.version || '–'}</span>
@@ -609,13 +613,13 @@ export default function Dashboard() {
 
             <ul className="divide-y divide-border md:hidden">
               {list.map((instance) => (
-                <li key={instance.id} className={`flex items-start justify-between gap-3 p-4 ${instance.status === 'offline' ? 'bg-danger/5' : ''}`}>
+                <li key={instance.id} className={`flex items-start justify-between gap-3 p-4 ${instance.status === 'offline' && !maintenanceByInstance[instance.id] ? 'bg-danger/5' : ''}`}>
                   <div className="min-w-0">
                     <Link href={`/instances/${instance.id}`} className="font-medium text-foreground hover:text-primary">
                       {instance.name}
                     </Link>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                      <StatusLabel status={instance.status} />
+                      <StatusLabel status={instance.status} maintenance={maintenanceByInstance[instance.id]} />
                       <span className="font-mono text-muted">n8n {instance.version || '–'}</span>
                       <span className="text-muted">{formatRelativeTime(instance.lastSeenAt)}</span>
                       <span className="text-muted">Fehler 24 h: {formatErrorCount(errorSummaries[instance.id])}</span>
