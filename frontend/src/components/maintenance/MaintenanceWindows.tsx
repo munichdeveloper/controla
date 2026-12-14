@@ -15,7 +15,7 @@ export function MaintenanceWindowsView({ windows, loading, canEdit, error, pendi
   canEdit: boolean;
   error?: string;
   pending?: boolean;
-  onCreate?: (values: { startsAt: string; endsAt: string; reason?: string }) => void;
+  onCreate?: (values: { startsAt: string; endsAt: string; reason?: string }) => Promise<unknown> | void;
   onDelete?: (window: MaintenanceWindow) => void;
 }) {
   const [startsAt, setStartsAt] = useState('');
@@ -30,8 +30,9 @@ export function MaintenanceWindowsView({ windows, loading, canEdit, error, pendi
     if (!start || !end) { setFormError('Bitte Start und Ende angeben.'); return; }
     if (new Date(end) <= new Date(start)) { setFormError('Das Ende muss nach dem Start liegen.'); return; }
     setFormError('');
-    onCreate?.({ startsAt: start, endsAt: end, reason: reason.trim() || undefined });
-    setStartsAt(''); setEndsAt(''); setReason('');
+    // Keep the input when the backend rejects it (400/409), so it can be corrected.
+    Promise.resolve(onCreate?.({ startsAt: start, endsAt: end, reason: reason.trim() || undefined }))
+      .then(() => { setStartsAt(''); setEndsAt(''); setReason(''); }, () => {});
   };
 
   const shownError = formError || error;
@@ -134,7 +135,7 @@ function MaintenanceWindowsLoader({ externalId, canEdit }: { externalId: string;
     <MaintenanceWindowsView
       windows={data} loading={isLoading} canEdit={canEdit} error={error}
       pending={create.isPending || remove.isPending}
-      onCreate={(values) => { setError(''); create.mutate(values); }}
+      onCreate={(values) => { setError(''); return create.mutateAsync(values); }}
       onDelete={(w) => {
         const text = w.state === 'ACTIVE' ? 'Aktives Wartungsfenster jetzt beenden?' : 'Wartungsfenster wirklich löschen?';
         if (window.confirm(text)) { setError(''); remove.mutate(w); }
