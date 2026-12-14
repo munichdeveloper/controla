@@ -38,6 +38,10 @@ export const FEATURES = {
   COMPANION_DIAG_SNAPSHOTS: 'companion.diagnostics.snapshots',
   /** Premium: alerts for container events (OOM, crash loop, unhealthy) */
   ALERT_CONTAINER_EVENTS: 'alert.container_events',
+  /** Premium (Solo and up): GET/POST /api/premium/instances/{externalId}/maintenance-windows,
+   * DELETE /api/premium/instances/{externalId}/maintenance-windows/{id},
+   * GET /api/premium/maintenance/current. CE never reports this key. */
+  MAINTENANCE_WINDOWS: 'maintenance.windows',
 } as const;
 
 /** Community: GET /api/system/version (CE backend reports own + latest release version). */
