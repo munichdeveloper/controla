@@ -55,6 +55,9 @@ workers:
   test:
     enabled: false
   coding:
+    # Johannes 2026-12-15 (SF #736, harness #34): the worker reaches npm / Maven Central through the Harness
+    # registry proxy and builds and tests like CI.
+    registries: true
     enabled: true
     agents:
       - agent: claude
