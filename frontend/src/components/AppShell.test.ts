@@ -7,6 +7,7 @@ describe('isAuthRoute', () => {
     expect(isAuthRoute('/forgot-password')).toBe(true);
     expect(isAuthRoute('/reset-password')).toBe(true);
     expect(isAuthRoute('/reset-password/abc')).toBe(true);
+    expect(isAuthRoute('/settings/alerts/confirm')).toBe(true);
   });
 
   it('keeps the app chrome everywhere else', () => {
