@@ -6,6 +6,7 @@ import {
   Event,
   MetricsResponse,
   AlertSettings,
+  AlertEmailConfirmation,
   BackupSettings,
   LicenseInfo,
   InstanceIncidentDto,
@@ -492,6 +493,17 @@ export async function updateAlertSettings(settings: AlertSettings): Promise<Aler
   return fetchApi<AlertSettings>('/alerts/settings', {
     method: 'PUT',
     body: JSON.stringify(settings),
+  });
+}
+
+export async function resendAlertEmailVerification(): Promise<void> {
+  await fetchApi<unknown>('/alerts/email/resend', { method: 'POST' });
+}
+
+export async function confirmAlertEmail(token: string): Promise<AlertEmailConfirmation> {
+  return fetchApi<AlertEmailConfirmation>('/alerts/email/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
   });
 }
 

@@ -58,6 +58,16 @@ export interface MetricsResponse {
   points: MetricPoint[];
 }
 
+export interface AlertEmailChannel {
+  address: string;
+  verified?: boolean;
+  verificationSentAt?: string | null;
+}
+
+export interface AlertEmailConfirmation {
+  address: string;
+}
+
 export interface AlertSettings {
   email: string;
   enabled: boolean;

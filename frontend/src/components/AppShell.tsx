@@ -24,7 +24,7 @@ const allLinks = [
 
 // Auth pages render their own centered layout without the app chrome,
 // even when a still-valid token marks the user as signed in.
-const AUTH_ROUTES = ['/login', '/forgot-password', '/reset-password'];
+const AUTH_ROUTES = ['/login', '/forgot-password', '/reset-password', '/settings/alerts/confirm'];
 
 export function isAuthRoute(pathname: string | null) {
   if (!pathname) return false;
