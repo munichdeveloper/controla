@@ -57,7 +57,9 @@ workers:
   coding:
     # Johannes 2026-12-15 (SF #736, harness #34): the worker reaches npm / Maven Central through the Harness
     # registry proxy and builds and tests like CI.
-    registries: true
+    # 2026-12-16: paused until the harness accepts the ~520-character job tokens (dev-agent-harness #36); the registry
+    # proxy refused them and every run stopped after 13 s (controla #277/#278).
+    registries: false
     enabled: true
     agents:
       - agent: claude
