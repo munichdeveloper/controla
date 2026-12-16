@@ -153,6 +153,26 @@ merge:
 deploy:
   enabled: false
 
+# Acceptance agent (Johannes 2026-12-13/16, SF #602/#716/#717): daily acceptance of merged tasks, weekly bug hunt with the
+# source code and weekly UI review on the test instance. Login values are secrets of software-factory's production environment.
+acceptance:
+  url: https://controla.test.digitalsmallbusiness.de
+  login:
+    usernameEnv: SF_ACCEPTANCE_1120548532_USERNAME
+    passwordEnv: SF_ACCEPTANCE_1120548532_PASSWORD
+  maxTasksPerDay: 5
+  notes: "Test instance used only by the agent; it may create, change and delete data there, nothing is reset. Invented data only, never real company or personal data. The login is the instance's only account, the administrator 'admin' (the community edition allows no other logins). Never change its password, e-mail or 2FA, never use 'log out all sessions', never delete or disable it: the owner may use the same account."
+  roles:
+    - kind: bug-hunt
+      weekday: wednesday
+      maxMinutes: 30
+      maxCostUsd: 5
+      notes: "The login is the administrator 'admin'. Check what is reachable without login or with a broken or expired session, and whether admin-only endpoints are protected. Do not test by changing the admin's own password, e-mail or 2FA."
+    - kind: ui-review
+      weekday: friday
+      maxMinutes: 30
+      maxCostUsd: 3
+
 # Model router (Johannes, 2026-11-19, SF 0.16.0): TypeSafe Jev picks model and effort per call from these candidates.
 # Without the broker's OpenRouter key, or on low confidence, the configured models run and Slack reports it.
 router:
