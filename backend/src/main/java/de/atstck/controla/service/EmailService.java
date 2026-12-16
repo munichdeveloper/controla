@@ -53,6 +53,32 @@ public class EmailService {
     }
 
     /**
+     * Sendet die Bestätigungsmail für die Alarm-E-Mail-Adresse (Double-Opt-in).
+     */
+    public void sendAlertEmailVerificationEmail(String toEmail, String confirmUrl, int validityHours) {
+        try {
+            String html = "<!DOCTYPE html>" +
+                    "<html lang=\"de\"><head><meta charset=\"UTF-8\"></head><body>" +
+                    "<h2>Alarm-E-Mail-Adresse bestätigen</h2>" +
+                    "<p>Hallo,</p>" +
+                    "<p>diese Adresse wurde in Controla als Empfänger für Alarm-Benachrichtigungen eingetragen. " +
+                    "Bitte bestätigen Sie die Adresse, damit Controla Alarme an sie senden darf.</p>" +
+                    "<p><a href=\"" + confirmUrl + "\">Adresse bestätigen</a></p>" +
+                    "<p>Oder kopieren Sie diesen Link in Ihren Browser:<br>" + confirmUrl + "</p>" +
+                    "<p>Dieser Link ist " + validityHours + " Stunden gültig.</p>" +
+                    "<p>Falls Sie diese Adresse nicht eingetragen haben, können Sie diese E-Mail ignorieren. " +
+                    "Es werden dann keine Alarme an Sie gesendet.</p>" +
+                    "<p>Mit freundlichen Grüßen,<br>Ihr Controla Team</p>" +
+                    "</body></html>";
+            sendHtmlEmail(toEmail, "Controla: Alarm-E-Mail-Adresse bestätigen", html);
+            log.info("Alert email verification sent");
+        } catch (Exception e) {
+            log.error("Failed to send alert email verification", e);
+            throw new RuntimeException("Fehler beim Senden der E-Mail", e);
+        }
+    }
+
+    /**
      * Lädt das E-Mail-Template und ersetzt Platzhalter
      */
     private String loadEmailTemplate(String username, String resetUrl) {
