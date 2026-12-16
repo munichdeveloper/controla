@@ -55,11 +55,6 @@ workers:
   test:
     enabled: false
   coding:
-    # Johannes 2026-12-15 (SF #736, harness #34): the worker reaches npm / Maven Central through the Harness
-    # registry proxy and builds and tests like CI.
-    # 2026-12-16: paused until the harness accepts the ~520-character job tokens (dev-agent-harness #36); the registry
-    # proxy refused them and every run stopped after 13 s (controla #277/#278).
-    registries: false
     enabled: true
     agents:
       - agent: claude
@@ -163,13 +158,21 @@ acceptance:
     usernameEnv: SF_ACCEPTANCE_1120548532_USERNAME
     passwordEnv: SF_ACCEPTANCE_1120548532_PASSWORD
   maxTasksPerDay: 5
-  notes: "Test instance used only by the agent; it may create, change and delete data there, nothing is reset. Invented data only, never real company or personal data. The login is the instance's only account, the administrator 'admin' (the community edition allows no other logins). Never change its password, e-mail or 2FA, never use 'log out all sessions', never delete or disable it: the owner may use the same account."
+  notes: "Test instance used only by the agent; it may create, change and delete
+    data there, nothing is reset. Invented data only, never real company or
+    personal data. The login is the instance's only account, the administrator
+    'admin' (the community edition allows no other logins). Never change its
+    password, e-mail or 2FA, never use 'log out all sessions', never delete or
+    disable it: the owner may use the same account."
   roles:
     - kind: bug-hunt
       weekday: wednesday
       maxMinutes: 30
       maxCostUsd: 5
-      notes: "The login is the administrator 'admin'. Check what is reachable without login or with a broken or expired session, and whether admin-only endpoints are protected. Do not test by changing the admin's own password, e-mail or 2FA."
+      notes: "The login is the administrator 'admin'. Check what is reachable without
+        login or with a broken or expired session, and whether admin-only
+        endpoints are protected. Do not test by changing the admin's own
+        password, e-mail or 2FA."
     - kind: ui-review
       weekday: friday
       maxMinutes: 30
