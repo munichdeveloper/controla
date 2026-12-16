@@ -14,7 +14,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** V12 against a real PostgreSQL: existing addresses count as confirmed and the entity matches the schema. */
+/** V12 against a real PostgreSQL (on premium/backend the migration before V12 is V9): existing addresses count as confirmed and the entity matches the schema. */
 @Testcontainers
 class AlertEmailVerificationMigrationTest {
 
@@ -25,7 +25,7 @@ class AlertEmailVerificationMigrationTest {
     void migrationMarksExistingAddressesAsConfirmed() {
         var dataSource = new DriverManagerDataSource(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        Flyway.configure().dataSource(dataSource).target("11").load().migrate();
+        Flyway.configure().dataSource(dataSource).target("9").load().migrate();
         var jdbc = new JdbcTemplate(dataSource);
         jdbc.update("INSERT INTO alert_settings (email, enabled, tenant_id) VALUES (?, TRUE, ?)",
                 "existing@example.test", "tenant-existing");
