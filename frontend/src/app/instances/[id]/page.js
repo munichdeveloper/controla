@@ -70,6 +70,27 @@ function LockedState() {
   );
 }
 
+function LoadError({ title, error, onRetry, retrying }) {
+  return (
+    <div className="p-6" role="alert">
+      <div className="bg-danger/5 border border-danger/20 rounded-lg p-4">
+        <h4 className="text-danger font-semibold mb-1">{title}</h4>
+        <p className="text-danger text-sm mb-3">
+          {error?.message || 'Instanz nicht erreichbar.'}
+        </p>
+        <button
+          type="button"
+          onClick={onRetry}
+          disabled={retrying}
+          className="px-3 py-1.5 text-sm rounded-lg border border-danger/30 text-danger hover:bg-danger/10 disabled:opacity-50"
+        >
+          {retrying ? 'Lädt…' : 'Erneut versuchen'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function isNotFoundError(error) {
   if (!error) return false;
   if (error instanceof ApiError) return error.status === 404;
@@ -151,7 +172,7 @@ export default function InstanceDetailPage() {
     enabled: backupsEnabled && !!instanceId,
   });
 
-  const { data: workflows, isLoading: workflowsLoading } = useQuery({
+  const { data: workflows, isLoading: workflowsLoading, error: workflowsError, refetch: refetchWorkflows, isFetching: workflowsFetching } = useQuery({
     queryKey: ['workflows', instanceId],
     queryFn: () => getInstanceWorkflows(instanceId),
     enabled: activeTab === 'workflows',
@@ -270,13 +291,13 @@ export default function InstanceDetailPage() {
     }
   };
 
-  const { data: events, isLoading: eventsLoading } = useQuery({
+  const { data: events, isLoading: eventsLoading, error: eventsError, refetch: refetchEvents, isFetching: eventsFetching } = useQuery({
     queryKey: ['events', instanceId],
     queryFn: () => getInstanceEvents(instanceId, { type: 'WORKFLOW_ERROR', limit: 50 }),
     enabled: activeTab === 'errors',
   });
 
-  const { data: patterns, isLoading: patternsLoading } = useQuery({
+  const { data: patterns, isLoading: patternsLoading, error: patternsError, refetch: refetchPatterns, isFetching: patternsFetching } = useQuery({
     queryKey: ['patterns', instanceId, patternRange],
     queryFn: () => getInstanceErrorPatterns(instanceId, patternRange),
     enabled: activeTab === 'patterns',
@@ -628,6 +649,8 @@ export default function InstanceDetailPage() {
             </div>
           ) : instance.status === 'locked' ? (
             <LockedState />
+          ) : workflowsError ? (
+            <LoadError title="Workflows konnten nicht geladen werden" error={workflowsError} onRetry={() => refetchWorkflows()} retrying={workflowsFetching} />
           ) : !filteredWorkflows || filteredWorkflows.length === 0 ? (
             <div className="p-12 text-center text-muted">Keine Workflows gefunden</div>
           ) : (
@@ -759,6 +782,8 @@ export default function InstanceDetailPage() {
             </div>
           ) : instance.status === 'locked' ? (
             <LockedState />
+          ) : eventsError ? (
+            <LoadError title="Fehler konnten nicht geladen werden" error={eventsError} onRetry={() => refetchEvents()} retrying={eventsFetching} />
           ) : !events || events.length === 0 ? (
             <div className="p-12 text-center text-muted">Keine Fehler gefunden</div>
           ) : (
@@ -841,6 +866,8 @@ export default function InstanceDetailPage() {
             </div>
           ) : instance.status === 'locked' ? (
             <LockedState />
+          ) : patternsError ? (
+            <LoadError title="Fehlermuster konnten nicht geladen werden" error={patternsError} onRetry={() => refetchPatterns()} retrying={patternsFetching} />
           ) : !patterns || patterns.length === 0 ? (
             <div className="p-12 text-center text-muted">Keine Fehlermuster gefunden</div>
           ) : (
