@@ -22,7 +22,7 @@ export async function mockApi(page, options = {}) {
       'backup.scheduled': premium,
     },
     instances: [{ ...demo }],
-    alerts: { channels: { email: { address: 'alerts@example.com' } }, events: { instanceOffline: true, workflowError: false, invalidApiKey: false } },
+    alerts: { channels: { email: { address: 'alerts@example.com', verified: true, verificationSentAt: '2026-11-04T10:00:00Z' } }, events: { instanceOffline: true, workflowError: false, invalidApiKey: false } },
     backups: { enabled: true, googleDriveFolderId: 'test-folder', intervalHours: 24 },
     calls: [], errors: [], failSave: false, failInstances: false,
   };
@@ -55,6 +55,12 @@ export async function mockApi(page, options = {}) {
       return route.fulfill({ status: 204 });
     }
     if (path === '/auth/validate-reset-token') return reply({}, url.searchParams.get('token') === 'valid-token' ? 200 : 400);
+    if (path === '/alerts/email/confirm') {
+      if (request.postDataJSON().token === 'unauthorized-token') return text('Nicht autorisiert', 401);
+      return request.postDataJSON().token === 'valid-token'
+        ? reply({ address: 'j***@example.com' })
+        : reply({ message: 'Der Link ist ungültig oder abgelaufen.' }, 400);
+    }
     if (path === '/auth/reset-password') return reply({ message: 'ok' });
     if (path === '/auth/request-password-reset') return reply({ message: 'ok' });
     if (!username) return text('Session expired', 401);
@@ -107,9 +113,16 @@ export async function mockApi(page, options = {}) {
       if (method === 'PUT') {
         if (state.failSave) return text('Simulierter Speicherfehler', 503);
         state.alerts = request.postDataJSON();
-        if (state.alerts.channels.email) state.alerts.channels.email.address = state.alerts.channels.email.address.toLowerCase();
+        if (state.alerts.channels.email) {
+          state.alerts.channels.email.address = state.alerts.channels.email.address.toLowerCase();
+          state.alerts.channels.email.verified = false;
+          state.alerts.channels.email.verificationSentAt = new Date().toISOString();
+        }
       }
       return reply(state.alerts);
+    }
+    if (path === '/alerts/email/resend' && method === 'POST') {
+      return state.resendLimited ? reply({ message: 'Bitte warte 60 Sekunden.' }, 429) : reply({});
     }
     if (path === '/backups/settings') {
       if (method === 'PUT') {
