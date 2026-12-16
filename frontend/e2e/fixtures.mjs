@@ -56,6 +56,7 @@ export async function mockApi(page, options = {}) {
     }
     if (path === '/auth/validate-reset-token') return reply({}, url.searchParams.get('token') === 'valid-token' ? 200 : 400);
     if (path === '/alerts/email/confirm') {
+      if (request.postDataJSON().token === 'unauthorized-token') return text('Nicht autorisiert', 401);
       return request.postDataJSON().token === 'valid-token'
         ? reply({ address: 'j***@example.com' })
         : reply({ message: 'Der Link ist ungültig oder abgelaufen.' }, 400);

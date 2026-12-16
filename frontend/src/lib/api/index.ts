@@ -86,7 +86,7 @@ function redirectToLogin(): void {
   }
 }
 
-async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
+async function fetchApi<T>(path: string, options?: RequestInit, redirectOnUnauthorized = true): Promise<T> {
   const response = await apiFetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers: {
@@ -95,7 +95,7 @@ async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
     },
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 && redirectOnUnauthorized) {
     redirectToLogin();
     throw new Error('Session expired');
   }
@@ -504,7 +504,7 @@ export async function confirmAlertEmail(token: string): Promise<AlertEmailConfir
   return fetchApi<AlertEmailConfirmation>('/alerts/email/confirm', {
     method: 'POST',
     body: JSON.stringify({ token }),
-  });
+  }, false); // public page: a 401 must not redirect to the login
 }
 
 // Backup API

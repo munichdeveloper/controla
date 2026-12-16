@@ -37,6 +37,13 @@ test('confirmation page shows the error for an invalid token', async ({ page }) 
   await expect(page.getByText(/neue Bestätigungsmail an/)).toBeVisible();
 });
 
+test('confirmation page stays on the page when the backend answers 401', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/settings/alerts/confirm?token=unauthorized-token');
+  await expect(page.getByRole('alert').filter({ hasText: 'Nicht autorisiert' })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/alerts\/confirm/);
+});
+
 test('confirmation page without token sends no request', async ({ page }) => {
   const api = await mockApi(page);
   await page.goto('/settings/alerts/confirm');
