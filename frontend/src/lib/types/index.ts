@@ -74,6 +74,7 @@ export interface AlertSettings {
   notifyOnInstanceOffline: boolean;
   notifyOnWorkflowError: boolean;
   notifyOnInvalidApiKey: boolean;
+  channels?: { email?: AlertEmailChannel };
 }
 
 export interface BackupFailedInstance {
