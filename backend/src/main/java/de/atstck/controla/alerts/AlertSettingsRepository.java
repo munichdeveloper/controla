@@ -8,5 +8,7 @@ import java.util.Optional;
 @Repository
 public interface AlertSettingsRepository extends JpaRepository<AlertSettings, Long> {
     Optional<AlertSettings> findByTenantId(String tenantId);
+
+    Optional<AlertSettings> findByEmailVerificationTokenHash(String emailVerificationTokenHash);
 }
 
