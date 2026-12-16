@@ -3,6 +3,8 @@ ARG NPM_VERSION=11.9.0
 
 # --- Stufe 1: Backend bauen ---
 FROM maven:3.9-eclipse-temurin-17 AS backend-builder
+# Retry Maven Central downloads on 429/5xx (same settings as .github/workflows/test.yml).
+ENV MAVEN_OPTS="-Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000 -Daether.connector.http.retryHandler.serviceUnavailable=429,500,502,503,504"
 WORKDIR /build/backend
 COPY backend/pom.xml ./pom.xml
 COPY backend/src ./src
