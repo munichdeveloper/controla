@@ -37,6 +37,10 @@ public class DefaultInstanceAlertHandler implements InstanceAlertHandler {
         var settingsOptional = alertSettingsRepository.findByTenantId(instance.getTenantId());
         settingsOptional.ifPresent(settings -> {
             if (settings.isEnabled() && settings.isNotifyOnInstanceOffline()) {
+                if (!settings.isEmailVerified()) {
+                    logUnverified("Offline", instance, settings);
+                    return;
+                }
                 logger.info("Offline alert enabled, sending email: tenantId={}, instanceId={}, instanceName={}",
                         instance.getTenantId(), instance.getExternalId(), instance.getName());
                 sendEmail(settings.getEmail(), "n8n Instanz Offline: " + instance.getName(),
@@ -59,6 +63,10 @@ public class DefaultInstanceAlertHandler implements InstanceAlertHandler {
         var settingsOptional = alertSettingsRepository.findByTenantId(instance.getTenantId());
         settingsOptional.ifPresent(settings -> {
             if (settings.isEnabled() && settings.isNotifyOnInstanceOffline()) {
+                if (!settings.isEmailVerified()) {
+                    logUnverified("Online", instance, settings);
+                    return;
+                }
                 logger.info("Online alert enabled, sending email: tenantId={}, instanceId={}, instanceName={}",
                         instance.getTenantId(), instance.getExternalId(), instance.getName());
                 sendEmail(settings.getEmail(), "n8n Instanz wieder Online: " + instance.getName(),
@@ -80,6 +88,11 @@ public class DefaultInstanceAlertHandler implements InstanceAlertHandler {
         // Premium implementation will override this.
         logger.info("Workflow error received (CE no-op handler): tenantId={}, instanceId={}, instanceName={}, workflowName={}",
                 instance.getTenantId(), instance.getExternalId(), instance.getName(), workflowName);
+    }
+
+    private void logUnverified(String kind, Instance instance, AlertSettings settings) {
+        logger.info("{} alert skipped: alert email address not confirmed yet: tenantId={}, instanceId={}, address={}",
+                kind, instance.getTenantId(), instance.getExternalId(), AlertSettingsService.maskEmail(settings.getEmail()));
     }
 
     private void sendEmail(String to, String subject, String text) {

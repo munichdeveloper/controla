@@ -4,22 +4,94 @@ import de.atstck.controla.dto.AlertSettingsDto;
 import de.atstck.controla.security.TenantContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.type.TypeReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Map;
 
 @Service
 public class AlertSettingsService {
 
+    private static final Logger log = LoggerFactory.getLogger(AlertSettingsService.class);
+
+    static final int TOKEN_BYTES = 32;
+    static final Duration TOKEN_VALIDITY = Duration.ofHours(AlertEmailVerificationSender.VALIDITY_HOURS);
+    static final Duration RESEND_INTERVAL = Duration.ofSeconds(60);
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     private final AlertSettingsRepository alertSettingsRepository;
     private final de.atstck.controla.license.LicenseService licenseService;
+    private final AlertEmailVerificationSender verificationSender;
+    private final String frontendUrl;
+    private final Clock clock;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public AlertSettingsService(AlertSettingsRepository alertSettingsRepository, de.atstck.controla.license.LicenseService licenseService) {
+    @Autowired
+    public AlertSettingsService(AlertSettingsRepository alertSettingsRepository,
+                                de.atstck.controla.license.LicenseService licenseService,
+                                AlertEmailVerificationSender verificationSender,
+                                @Value("${app.frontend-url:http://localhost:3000}") String frontendUrl) {
+        this(alertSettingsRepository, licenseService, verificationSender, frontendUrl, Clock.systemUTC());
+    }
+
+    AlertSettingsService(AlertSettingsRepository alertSettingsRepository,
+                         de.atstck.controla.license.LicenseService licenseService,
+                         AlertEmailVerificationSender verificationSender,
+                         String frontendUrl,
+                         Clock clock) {
         this.alertSettingsRepository = alertSettingsRepository;
         this.licenseService = licenseService;
+        this.verificationSender = verificationSender;
+        this.frontendUrl = frontendUrl;
+        this.clock = clock;
+    }
+
+    /** Thrown when confirming with an unknown, expired or already used token. */
+    public static class InvalidVerificationTokenException extends RuntimeException {
+        public InvalidVerificationTokenException() {
+            super("Der Bestätigungslink ist ungültig oder abgelaufen.");
+        }
+    }
+
+    /** Thrown when a new confirmation mail is requested too soon. */
+    public static class ResendTooFrequentException extends RuntimeException {
+        public ResendTooFrequentException() {
+            super("Bitte warten Sie mindestens 60 Sekunden, bevor Sie die Bestätigungsmail erneut anfordern.");
+        }
+    }
+
+    /** Thrown when no confirmation is pending (no address or already confirmed). */
+    public static class VerificationNotPendingException extends RuntimeException {
+        public VerificationNotPendingException(String message) {
+            super(message);
+        }
+    }
+
+    /** Thrown when the confirmation mail could not be sent. */
+    public static class VerificationMailFailedException extends RuntimeException {
+        public VerificationMailFailedException() {
+            super("Die Bestätigungsmail konnte nicht gesendet werden. Bitte versuchen Sie es später erneut.");
+        }
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.now(clock);
     }
 
     @Transactional(readOnly = true)
@@ -69,12 +141,22 @@ public class AlertSettingsService {
 
         // Map Channels
         Map<String, Map<String, Object>> channels = dto.getChannels();
+        boolean newAddress = false;
         if (channels != null) {
             // Email Channel (Legacy/CE support)
             if (channels.containsKey("email")) {
                 Map<String, Object> emailConfig = channels.get("email");
+                Object rawAddress = emailConfig != null ? emailConfig.get("address") : null;
+                String address = rawAddress instanceof String str ? str.trim() : null;
+                if (address == null || address.isEmpty()) {
+                    throw new IllegalStateException("Bitte geben Sie eine E-Mail-Adresse an.");
+                }
                 settings.setEnabled(true);
-                settings.setEmail((String) emailConfig.get("address"));
+                if (!sameAddress(settings.getEmail(), address)) {
+                    settings.setEmail(address);
+                    settings.setEmailVerifiedAt(null);
+                    newAddress = true;
+                }
             } else {
                 settings.setEnabled(false);
             }
@@ -95,8 +177,118 @@ public class AlertSettingsService {
             }
         }
 
+        String token = null;
+        if (newAddress) {
+            // Must happen before save so token hash and expiry are persisted with the new address.
+            token = issueToken(settings);
+        }
         AlertSettings saved = alertSettingsRepository.save(settings);
+        if (newAddress) {
+            // A mail failure must not fail saving the settings; sentAt stays null then.
+            sendVerification(saved, token);
+            saved = alertSettingsRepository.save(saved);
+        }
         return mapToDto(saved);
+    }
+
+    /**
+     * Creates a new confirmation token for the current address (old ones become invalid) and sends it again.
+     */
+    @Transactional(noRollbackFor = VerificationMailFailedException.class)
+    public void resendVerification() {
+        AlertSettings settings = alertSettingsRepository.findByTenantId(getTenantId())
+                .orElseThrow(() -> new VerificationNotPendingException("Es ist keine E-Mail-Adresse hinterlegt."));
+        if (settings.getEmail() == null || settings.getEmail().isBlank() || !settings.isEnabled()) {
+            throw new VerificationNotPendingException("Es ist keine E-Mail-Adresse hinterlegt.");
+        }
+        if (settings.isEmailVerified()) {
+            throw new VerificationNotPendingException("Die E-Mail-Adresse ist bereits bestätigt.");
+        }
+        LocalDateTime lastSent = settings.getEmailVerificationSentAt();
+        if (lastSent != null && lastSent.plus(RESEND_INTERVAL).isAfter(now())) {
+            throw new ResendTooFrequentException();
+        }
+        String token = issueToken(settings);
+        boolean sent = sendVerification(settings, token);
+        alertSettingsRepository.save(settings);
+        if (!sent) {
+            throw new VerificationMailFailedException();
+        }
+    }
+
+    /** Stores a fresh token's hash (invalidating older ones) and returns the plain token. */
+    private String issueToken(AlertSettings settings) {
+        byte[] bytes = new byte[TOKEN_BYTES];
+        RANDOM.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        settings.setEmailVerificationTokenHash(hashToken(token));
+        settings.setEmailVerificationExpiresAt(now().plus(TOKEN_VALIDITY));
+        settings.setEmailVerificationSentAt(null);
+        return token;
+    }
+
+    private boolean sendVerification(AlertSettings settings, String token) {
+        String base = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
+        String confirmUrl = base + "/settings/alerts/confirm?token=" + token;
+        try {
+            verificationSender.send(settings.getEmail(), confirmUrl);
+            settings.setEmailVerificationSentAt(now());
+            return true;
+        } catch (Exception e) {
+            log.error("Failed to send alert email verification: tenantId={}, address={}",
+                    settings.getTenantId(), maskEmail(settings.getEmail()), e);
+            settings.setEmailVerificationSentAt(null);
+            return false;
+        }
+    }
+
+    /**
+     * Confirms the address belonging to the token. Does not reveal why a token is rejected.
+     *
+     * @return the confirmed address, masked
+     */
+    @Transactional
+    public String confirmEmail(String token) {
+        if (token == null || token.isBlank()) {
+            throw new InvalidVerificationTokenException();
+        }
+        AlertSettings settings = alertSettingsRepository
+                .findByEmailVerificationTokenHash(hashToken(token.trim()))
+                .orElseThrow(InvalidVerificationTokenException::new);
+        LocalDateTime expiresAt = settings.getEmailVerificationExpiresAt();
+        if (expiresAt == null || !expiresAt.isAfter(now()) || settings.isEmailVerified()) {
+            throw new InvalidVerificationTokenException();
+        }
+        settings.setEmailVerifiedAt(now());
+        settings.setEmailVerificationTokenHash(null);
+        settings.setEmailVerificationExpiresAt(null);
+        alertSettingsRepository.save(settings);
+        return maskEmail(settings.getEmail());
+    }
+
+    static String maskEmail(String email) {
+        if (email == null) {
+            return "";
+        }
+        int at = email.indexOf('@');
+        if (at <= 0) {
+            return "***";
+        }
+        return email.charAt(0) + "***" + email.substring(at);
+    }
+
+    static boolean sameAddress(String current, String candidate) {
+        return current != null && candidate != null
+                && current.trim().equalsIgnoreCase(candidate.trim());
+    }
+
+    static String hashToken(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private String getTenantId() {
@@ -121,6 +313,9 @@ public class AlertSettingsService {
         if (entity.isEnabled() && entity.getEmail() != null) {
             Map<String, Object> emailConfig = new HashMap<>();
             emailConfig.put("address", entity.getEmail());
+            emailConfig.put("verified", entity.isEmailVerified());
+            LocalDateTime sentAt = entity.getEmailVerificationSentAt();
+            emailConfig.put("verificationSentAt", sentAt != null ? sentAt.toInstant(ZoneOffset.UTC).toString() : null);
             channels.put("email", emailConfig);
         }
 
