@@ -160,6 +160,8 @@ acceptance:
     usernameEnv: SF_ACCEPTANCE_1120548532_USERNAME
     passwordEnv: SF_ACCEPTANCE_1120548532_PASSWORD
   maxTasksPerDay: 5
+  # Coolify deploys the test instance under this GitHub deployment environment (SF #785), not 'production'.
+  deploymentEnvironment: controla:main-dj8r8uho4zxptmbtcwgfkxtz
   notes: "Test instance used only by the agent; it may create, change and delete
     data there, nothing is reset. Invented data only, never real company or
     personal data. The login is the instance's only account, the administrator
