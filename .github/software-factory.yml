@@ -56,6 +56,8 @@ workers:
     enabled: false
   coding:
     enabled: true
+    # Johannes 2026-12-16: package registries through the harness proxy, back on after the token fix (harness #36, SF 0.39.3).
+    registries: true
     agents:
       - agent: claude
         model: claude-sonnet-5-5
@@ -160,6 +162,8 @@ acceptance:
   maxTasksPerDay: 5
   # Coolify deploys the test instance under this GitHub deployment environment (SF #785), not 'production'.
   deploymentEnvironment: controla:main-dj8r8uho4zxptmbtcwgfkxtz
+  # Johannes 2026-12-17 (SF #796, #821): security findings go to this private repository, never to public issues.
+  privateRepository: munichdeveloper/controla-security
   notes: "Test instance used only by the agent; it may create, change and delete
     data there, nothing is reset. Invented data only, never real company or
     personal data. The login is the instance's only account, the administrator
@@ -179,6 +183,18 @@ acceptance:
       weekday: friday
       maxMinutes: 30
       maxCostUsd: 3
+    # Johannes 2026-12-17 (SF #821-#824): weekly pentest of the test instance only, findings private (CWE + CVSS).
+    - kind: pentest
+      target: test
+      weekday: tuesday
+      maxMinutes: 60
+      maxCostUsd: 8
+      model: claude-opus-5-5
+      reasoningEffort: high
+      notes: "Register a throwaway USER account per run via the public registration
+        for cross-account checks (IDOR, privilege escalation); never touch the
+        'admin' account's password, e-mail or 2FA, never 'log out all sessions',
+        never delete or disable it. No denial of service, no load tests."
 
 # Model router (Johannes, 2026-11-19, SF 0.16.0): TypeSafe Jev picks model and effort per call from these candidates.
 # Without the broker's OpenRouter key, or on low confidence, the configured models run and Slack reports it.
