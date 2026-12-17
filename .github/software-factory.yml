@@ -56,8 +56,6 @@ workers:
     enabled: false
   coding:
     enabled: true
-    # Johannes 2026-12-16: package registries through the harness proxy, back on after the token fix (harness #36, SF 0.39.3).
-    registries: true
     agents:
       - agent: claude
         model: claude-sonnet-5-5
