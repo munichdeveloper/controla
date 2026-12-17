@@ -196,6 +196,21 @@ acceptance:
         'admin' account's password, e-mail or 2FA, never 'log out all sessions',
         never delete or disable it. No denial of service, no load tests."
 
+# Documentation check (Johannes 2026-12-16/17, SF #801/#808): the handbook in the private documentation repository is
+# compared with this code; drift or missing documents become sf:doku issues there. Johannes merges the doc PRs himself.
+docs:
+  onMerge: true
+  nightly: true
+  maxCostUsd: 3
+  assets:
+    - id: handbuch
+      kind: manual
+      path: docs
+      repository: munichdeveloper/n8n-instance-manager-doc
+      audience: "Betreiber einer n8n-Instanz, die Controla einrichten und nutzen;
+        deutsch wie das bestehende Handbuch."
+      covers: ["backend/src/main/**", "frontend/src/**", "docker-compose*.yml", "deploy/**"]
+
 # Model router (Johannes, 2026-11-19, SF 0.16.0): TypeSafe Jev picks model and effort per call from these candidates.
 # Without the broker's OpenRouter key, or on low confidence, the configured models run and Slack reports it.
 router:
