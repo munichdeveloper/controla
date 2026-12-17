@@ -3,13 +3,20 @@ name: Test
 on:
   workflow_dispatch:
   push:
-    branches: [ "**" ]
+    branches: [ "main" ]
   pull_request: 
     branches: [ "**" ]
 
 permissions:
   contents: read
   packages: read
+
+env:
+  # Retry Maven Central downloads on 429/5xx with a wait (also set in .mvn/maven.config and the Dockerfile).
+  MAVEN_OPTS: >-
+    -Daether.connector.http.retryHandler.count=5
+    -Daether.connector.http.retryHandler.interval=10000
+    -Daether.connector.http.retryHandler.serviceUnavailable=429,500,502,503,504
 
 jobs:
   test-backend:
