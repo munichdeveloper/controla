@@ -20,7 +20,7 @@ test('app header fits a 768 px viewport without overflow or wrapped badge', asyn
   expect(box.x + box.width).toBeLessThanOrEqual(768);
   await expectNoPageOverflow(page, 768);
   // The edition badge is hidden below xl, so it cannot wrap at this width.
-  await expect(page.getByText('Community Edition', { exact: true })).toBeHidden();
+  await expect(page.getByRole('banner').getByText('Community Edition', { exact: true })).toBeHidden();
 });
 
 test('edition badge stays on one line on wide viewports', async ({ page }) => {
@@ -29,7 +29,7 @@ test('edition badge stays on one line on wide viewports', async ({ page }) => {
   await seedSession(page);
   await page.goto('/');
 
-  const badge = page.getByText('Community Edition', { exact: true });
+  const badge = page.getByRole('banner').getByText('Community Edition', { exact: true });
   await expect(badge).toBeVisible();
   const box = await badge.boundingBox();
   expect(box.height).toBeLessThan(32);
