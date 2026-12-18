@@ -36,6 +36,9 @@ export const FEATURES = {
    * DELETE /api/premium/instances/{externalId}/maintenance-windows/{id},
    * GET /api/premium/maintenance/current. CE never reports this key. */
   MAINTENANCE_WINDOWS: 'maintenance.windows',
+  /** Premium: POST /api/premium/workflow-copies/preflight and /plan (preflight and dry run of copying
+   * workflows to another instance of the same tenant). CE never reports this key. */
+  WORKFLOW_COPY: 'workflow.copy',
 } as const;
 
 export type FeatureKey = (typeof FEATURES)[keyof typeof FEATURES];

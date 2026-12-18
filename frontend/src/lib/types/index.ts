@@ -348,3 +348,76 @@ export interface ContainerAlertSettings {
   containerCrashLoop: boolean;
   containerUnhealthy: boolean;
 }
+
+// Workflow copy (Premium, feature key workflow.copy): POST /api/premium/workflow-copies/{preflight,plan}
+export type WorkflowCopyCheckStatus = 'OK' | 'WARN' | 'BLOCK';
+
+export interface WorkflowCopyCheck {
+  key: string;
+  status: WorkflowCopyCheckStatus;
+  message: string;
+}
+
+export interface WorkflowCopyPreflight {
+  ok: boolean;
+  source: { instanceId: string; name: string; version: string };
+  target: { instanceId: string; name: string; version: string; workflowCount: number };
+  checks: WorkflowCopyCheck[];
+}
+
+export interface WorkflowCopyPlanRequest {
+  sourceInstanceId: string;
+  targetInstanceId: string;
+  workflowIds: string[];
+  includeDependencies: boolean;
+}
+
+export interface WorkflowCopyPlanWorkflow {
+  sourceId: string;
+  name: string;
+  active: boolean;
+  action: string;
+  reason: string;
+  note: string | null;
+}
+
+export interface WorkflowCopyPlanCredential {
+  sourceId: string;
+  name: string;
+  type: string;
+  action: string;
+  targetId: string | null;
+}
+
+export interface WorkflowCopyPlanPackage {
+  name: string;
+  sourceVersion: string;
+  targetVersion: string | null;
+  action: string;
+}
+
+export interface WorkflowCopyPlanTag {
+  name: string;
+  action: string;
+}
+
+export interface WorkflowCopyPlanFolder {
+  path: string;
+  action: string;
+}
+
+export interface WorkflowCopyPlanWarning {
+  code: string;
+  message: string;
+  workflowId?: string | null;
+}
+
+/** communityPackages, tags and folders may be missing while the backend does not deliver them yet. */
+export interface WorkflowCopyPlan {
+  workflows: WorkflowCopyPlanWorkflow[];
+  credentials: WorkflowCopyPlanCredential[];
+  communityPackages?: WorkflowCopyPlanPackage[];
+  tags?: WorkflowCopyPlanTag[];
+  folders?: WorkflowCopyPlanFolder[];
+  warnings: WorkflowCopyPlanWarning[];
+}
