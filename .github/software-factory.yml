@@ -56,6 +56,8 @@ workers:
     enabled: false
   coding:
     enabled: true
+    # Johannes 2026-12-16: package registries through the harness proxy (harness #36, SF 0.39.3); restored after rollout dropped it (sf-manager #171).
+    registries: true
     agents:
       - agent: claude
         model: claude-sonnet-5-5
@@ -120,6 +122,8 @@ notifications:
 merge:
   enabled: true
   includeFactoryPRs: true
+  # Johannes 2026-12-17 (SF #834): sf:automerge PRs onto premium/backend are merged like those on main.
+  additionalBaseBranches: [ premium/backend ]
   adoptLabel: sf:automerge
   method: squash
   updateBranch: true
