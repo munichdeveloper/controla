@@ -1,0 +1,164 @@
+name: Premium backend decision
+
+# Every merged main PR that changes backend/ needs a decision whether it goes to
+# premium/backend (docs/premium-backend-branch.md, "Decide per PR"):
+#   premium-backend:wanted   -> promoted automatically (Premium backend promote)
+#   premium-backend:ce-only  -> stays in the Community Edition
+# Missing decisions are listed in one tracking issue once they are older than a day.
+# Runs on pull_request_target and never checks out or runs code from the PR.
+on:
+  pull_request_target:
+    types: [closed, labeled]
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: premium-backend-decision-${{ github.event.pull_request.number || 'daily' }}
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  WANTED: premium-backend:wanted
+  CE_ONLY: premium-backend:ce-only
+  PROMOTED: premium-backend:promoted
+  TRACKING_TITLE: 'Premium backend: decision missing'
+
+jobs:
+  decide:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.merged &&
+      (github.event.action == 'closed' || github.event.label.name == 'premium-backend:wanted')
+    runs-on: ubuntu-latest
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      MERGED_AT: ${{ github.event.pull_request.merged_at }}
+      ACTION: ${{ github.event.action }}
+    steps:
+      - name: Start date (first commit of this workflow on main)
+        run: |
+          # Only PRs merged after this workflow reached main need a decision; older ones were sorted by hand (PR #300).
+          since=$(gh api --paginate "repos/$GH_REPO/commits?sha=main&path=.github/workflows/premium-backend-decision.yml&per_page=100" \
+            --jq '.[].commit.committer.date' | sort | head -1)
+          # pull_request_target and schedule run the workflow from main, so it is always there; fall back to now.
+          [ -n "$since" ] || since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "SINCE=$since" >> "$GITHUB_ENV"
+
+      - name: Ensure labels exist
+        run: |
+          gh label create "$WANTED" --color 1d76db \
+            --description "Merged main PR that should be promoted to premium/backend" 2>/dev/null || true
+          gh label create "$CE_ONLY" --color c5def5 \
+            --description "Merged main PR that stays Community Edition only" 2>/dev/null || true
+
+      - name: Promote or ask for a decision
+        run: |
+          set -euo pipefail
+          if [[ "$MERGED_AT" < "$SINCE" ]]; then
+            echo "Merged before $SINCE, no decision needed"; exit 0
+          fi
+          files=$(gh api "repos/$GH_REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')
+          if ! grep -q '^backend/' <<<"$files"; then
+            echo "No backend/ change, nothing to decide"; exit 0
+          fi
+          labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
+          if grep -qx "$PROMOTED" <<<"$labels"; then
+            echo "Already promoted"; exit 0
+          fi
+          if grep -qx "$WANTED" <<<"$labels"; then
+            # Only maintainers decide: whoever set the label last must have write access or more,
+            # whether it was set before the merge or afterwards.
+            actor=$(gh api --paginate "repos/$GH_REPO/issues/$PR/events?per_page=100" \
+              --jq ".[] | select(.event == \"labeled\" and .label.name == \"$WANTED\") | .actor.login" | tail -1)
+            perm=$(gh api "repos/$GH_REPO/collaborators/${actor:-none}/permission" --jq .permission 2>/dev/null || echo none)
+            case "$perm" in admin|maintain|write) ;; *)
+              echo "::warning::$WANTED was set by ${actor:-unknown} ($perm), who may not request a promotion"
+              gh pr comment "$PR" --body "\`$WANTED\` was set by ${actor:-an unknown account} (permission: $perm). Only people with write access can request a promotion, so nothing was started. A maintainer can remove the label and set it again."
+              exit 0 ;;
+            esac
+            # An open promotion PR for this source PR already exists (label set on merge and again later).
+            if gh pr list --base premium/backend --state open --label premium-backend:promotion \
+                --json title --jq '.[].title' | grep -qE "#$PR([^0-9]|$)"; then
+              echo "An open promotion PR already covers #$PR"; exit 0
+            fi
+            frontend=false
+            if grep -q '^frontend/' <<<"$files"; then frontend=true; fi
+            gh workflow run premium-backend-promote.yml --ref main \
+              -f prs="$PR" -f allow_frontend="$frontend"
+            echo "Started Premium backend promote for #$PR (allow_frontend=$frontend)"
+            exit 0
+          fi
+          if grep -qx "$CE_ONLY" <<<"$labels" || [ "$ACTION" != closed ]; then
+            exit 0
+          fi
+          gh pr comment "$PR" --body "This PR changes \`backend/\`. Should it go to \`premium/backend\`?
+
+          - \`$WANTED\`: the Premium backend promote workflow opens the promotion PR automatically.
+          - \`$CE_ONLY\`: it stays in the Community Edition.
+
+          Without a label it is listed in the issue \"$TRACKING_TITLE\" after one day (docs/premium-backend-branch.md)."
+
+  remind:
+    if: github.event_name != 'pull_request_target'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start date (first commit of this workflow on main)
+        run: |
+          # Only PRs merged after this workflow reached main need a decision; older ones were sorted by hand (PR #300).
+          since=$(gh api --paginate "repos/$GH_REPO/commits?sha=main&path=.github/workflows/premium-backend-decision.yml&per_page=100" \
+            --jq '.[].commit.committer.date' | sort | head -1)
+          # pull_request_target and schedule run the workflow from main, so it is always there; fall back to now.
+          [ -n "$since" ] || since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "SINCE=$since" >> "$GITHUB_ENV"
+
+      - name: List PRs without decision
+        run: |
+          set -euo pipefail
+          cutoff=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
+          : > open.md
+          prs=$(gh pr list --base main --state merged --limit 200 \
+            --search "merged:>=${SINCE:0:10} -label:\"$WANTED\" -label:\"$CE_ONLY\" -label:\"$PROMOTED\"" \
+            --json number,mergedAt --jq ".[] | select(.mergedAt < \"$cutoff\") | .number")
+          for pr in $prs; do
+            if gh api "repos/$GH_REPO/pulls/$pr/files?per_page=100" --paginate --jq '.[].filename' | grep -q '^backend/'; then
+              title=$(gh pr view "$pr" --json title --jq .title)
+              echo "- [ ] #$pr $title" >> open.md
+            fi
+          done
+          # Wanted but not promoted after a day: the promote workflow failed (conflict, frontend split).
+          stuck=$(gh pr list --base main --state merged --limit 200 \
+            --search "merged:>=${SINCE:0:10} label:\"$WANTED\" -label:\"$PROMOTED\"" \
+            --json number,mergedAt,title --jq ".[] | select(.mergedAt < \"$cutoff\") | \"- [ ] #\(.number) \(.title) (wanted, not promoted yet)\"")
+          [ -z "$stuck" ] || echo "$stuck" >> open.md
+
+          issue=$(gh issue list --state open --search "in:title \"$TRACKING_TITLE\"" --json number,title \
+            --jq ".[] | select(.title == \"$TRACKING_TITLE\") | .number" | head -1)
+          if [ ! -s open.md ]; then
+            if [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "All backend PRs merged since $SINCE have a decision."
+            fi
+            exit 0
+          fi
+          {
+            echo "These merged \`main\` PRs change \`backend/\` and are older than a day."
+            echo "Label each one \`$WANTED\` (promote to \`premium/backend\`) or \`$CE_ONLY\` (Community Edition only),"
+            echo "or promote it by hand if it is marked as not promoted yet. See docs/premium-backend-branch.md."
+            echo
+            cat open.md
+            echo
+            echo "_Updated daily by the Premium backend decision workflow._"
+          } > body.md
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body-file body.md
+          else
+            gh issue create --title "$TRACKING_TITLE" --body-file body.md
+          fi
