@@ -28,6 +28,12 @@ import {
   DiagnosticSnapshotSummary,
   ContainerAlertSettings,
   SystemVersionInfo,
+  WorkflowCopyPreflight,
+  WorkflowCopyPlan,
+  WorkflowCopyPlanRequest,
+  WorkflowCopyRun,
+  WorkflowCopyRunListEntry,
+  WorkflowCopyStart,
 } from '../types';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_BASE_URL || '/api';
@@ -36,13 +42,16 @@ export class ApiError extends Error {
   status: number;
   code?: string;
   availableAt?: string;
+  /** Parsed error body, for endpoints whose errors carry more than code and message. */
+  details?: unknown;
 
-  constructor(message: string, status: number, code?: string, availableAt?: string) {
+  constructor(message: string, status: number, code?: string, availableAt?: string, details?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.availableAt = availableAt;
+    this.details = details;
   }
 }
 
@@ -108,7 +117,7 @@ async function fetchApi<T>(path: string, options?: RequestInit, redirectOnUnauth
       const hint = errorBody.availableAt
         ? ` Platz wieder frei ab ${new Date(errorBody.availableAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}.`
         : '';
-      throw new ApiError((errorBody.message || errorBody.code) + hint, response.status, errorBody.code, errorBody.availableAt);
+      throw new ApiError((errorBody.message || errorBody.code) + hint, response.status, errorBody.code, errorBody.availableAt, errorBody);
     }
     const message = typeof errorBody?.message === 'string' ? errorBody.message
       : typeof errorBody?.error === 'string' ? errorBody.error : errorText;
@@ -392,6 +401,53 @@ export async function deleteServiceProbe(id: string, serviceKey: string): Promis
   return fetchApi<void>(`/premium/instances/${encodeURIComponent(id)}/services/probes/${encodeURIComponent(serviceKey)}`, {
     method: 'DELETE',
   });
+}
+
+export type {
+  WorkflowCopyCheck, WorkflowCopyCheckStatus, WorkflowCopyPlan, WorkflowCopyPlanRequest, WorkflowCopyPreflight,
+  WorkflowCopyRun, WorkflowCopyRunListEntry, WorkflowCopyStart,
+} from '../types';
+
+/** Premium (feature key workflow.copy): checks whether workflows can be copied between two instances. */
+export async function preflightWorkflowCopy(sourceInstanceId: string, targetInstanceId: string): Promise<WorkflowCopyPreflight> {
+  return fetchApi<WorkflowCopyPreflight>('/premium/workflow-copies/preflight', {
+    method: 'POST',
+    body: JSON.stringify({ sourceInstanceId, targetInstanceId }),
+  });
+}
+
+/** Premium (feature key workflow.copy): dry run, creates nothing on the target. */
+export async function planWorkflowCopy(request: WorkflowCopyPlanRequest): Promise<WorkflowCopyPlan> {
+  return fetchApi<WorkflowCopyPlan>('/premium/workflow-copies/plan', {
+    method: 'POST',
+    body: JSON.stringify(request),
+  });
+}
+
+/** Premium (feature key workflow.copy): starts the copy. A repeated start with the same key returns the existing run. */
+export async function startWorkflowCopy(request: WorkflowCopyPlanRequest, idempotencyKey: string): Promise<WorkflowCopyStart> {
+  return fetchApi<WorkflowCopyStart>('/premium/workflow-copies', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(request),
+  });
+}
+
+/** Premium (feature key workflow.copy): one run with its items. */
+export async function getWorkflowCopy(id: string): Promise<WorkflowCopyRun> {
+  return fetchApi<WorkflowCopyRun>(`/premium/workflow-copies/${encodeURIComponent(id)}`);
+}
+
+/** Premium (feature key workflow.copy): earlier runs without items, newest first. */
+export async function listWorkflowCopies(
+  filter: { sourceInstanceId?: string; targetInstanceId?: string; limit?: number } = {},
+): Promise<WorkflowCopyRunListEntry[]> {
+  const params = new URLSearchParams();
+  if (filter.sourceInstanceId) params.set('sourceInstanceId', filter.sourceInstanceId);
+  if (filter.targetInstanceId) params.set('targetInstanceId', filter.targetInstanceId);
+  if (filter.limit !== undefined) params.set('limit', String(filter.limit));
+  const query = params.toString();
+  return fetchApi<WorkflowCopyRunListEntry[]>(`/premium/workflow-copies${query ? `?${query}` : ''}`);
 }
 
 export type MaintenanceWindowState = 'PLANNED' | 'ACTIVE' | 'ENDED';
