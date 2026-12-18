@@ -27,7 +27,8 @@ concurrency:
 env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
-  # Only PRs merged from this date on need a decision; older ones were sorted by hand (PR #300).
+  # Only PRs merged from this date on need a decision; this is the day the workflow was added (2026-12-18,
+  # not a future date). Older PRs were sorted by hand in PR #300.
   SINCE: '2026-12-18'
   WANTED: premium-backend:wanted
   CE_ONLY: premium-backend:ce-only
@@ -68,6 +69,11 @@ jobs:
             echo "Already promoted"; exit 0
           fi
           if grep -qx "$WANTED" <<<"$labels"; then
+            # An open promotion PR for this source PR already exists (label set on merge and again later).
+            if gh pr list --base premium/backend --state open --label premium-backend:promotion \
+                --json title --jq '.[].title' | grep -qE "#$PR([^0-9]|$)"; then
+              echo "An open promotion PR already covers #$PR"; exit 0
+            fi
             frontend=false
             if grep -q '^frontend/' <<<"$files"; then frontend=true; fi
             gh workflow run premium-backend-promote.yml --ref main \
