@@ -42,7 +42,7 @@ export function EditionChip() {
   if (!license) return null;
   return (
     <span
-      className={`rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-wide ${
+      className={`whitespace-nowrap rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-wide ${
         isPremium ? 'border-primary/30 text-primary' : 'border-border text-muted'
       }`}
     >
@@ -73,7 +73,8 @@ function Navigation() {
           <div className="flex items-center gap-8">
             <Link href="/" aria-label="Controla Instanzübersicht" className="flex items-center gap-3">
               <Brand />
-              <span className="hidden sm:inline"><EditionChip /></span>
+              {/* Hidden below xl: at 768-1279 px the header row has no room for the badge. */}
+              <span className="hidden xl:inline"><EditionChip /></span>
             </Link>
             <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 md:flex">
               {links.map((link) => {
