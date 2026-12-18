@@ -56,8 +56,6 @@ workers:
     enabled: false
   coding:
     enabled: true
-    # Johannes 2026-12-16: package registries through the harness proxy, back on after the token fix (harness #36, SF 0.39.3).
-    registries: true
     agents:
       - agent: claude
         model: claude-sonnet-5-5
@@ -209,7 +207,13 @@ docs:
       repository: munichdeveloper/n8n-instance-manager-doc
       audience: "Betreiber einer n8n-Instanz, die Controla einrichten und nutzen;
         deutsch wie das bestehende Handbuch."
-      covers: ["backend/src/main/**", "frontend/src/**", "docker-compose*.yml", "deploy/**"]
+      covers:
+        [
+          "backend/src/main/**",
+          "frontend/src/**",
+          "docker-compose*.yml",
+          "deploy/**"
+        ]
 
 # Model router (Johannes, 2026-11-19, SF 0.16.0): TypeSafe Jev picks model and effort per call from these candidates.
 # Without the broker's OpenRouter key, or on low confidence, the configured models run and Slack reports it.
