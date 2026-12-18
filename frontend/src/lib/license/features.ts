@@ -43,7 +43,9 @@ export const FEATURES = {
    * GET /api/premium/maintenance/current. CE never reports this key. */
   MAINTENANCE_WINDOWS: 'maintenance.windows',
   /** Premium: POST /api/premium/workflow-copies/preflight and /plan (preflight and dry run of copying
-   * workflows to another instance of the same tenant). CE never reports this key. */
+   * workflows to another instance of the same tenant), POST /api/premium/workflow-copies (start, with
+   * Idempotency-Key), GET /api/premium/workflow-copies and /{id} (earlier runs, report). Gates the
+   * "Kopieren" button, the report and the list of earlier runs. CE never reports this key. */
   WORKFLOW_COPY: 'workflow.copy',
 } as const;
 
