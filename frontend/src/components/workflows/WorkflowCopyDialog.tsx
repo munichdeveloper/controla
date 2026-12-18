@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ApiError, getInstances, planWorkflowCopy, preflightWorkflowCopy } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
+import { WorkflowCopyRunView, createCopyStarter } from './WorkflowCopyReport';
 import type {
-  InstanceSummary, WorkflowCopyCheckStatus, WorkflowCopyPlan, WorkflowCopyPreflight,
+  InstanceSummary, WorkflowCopyCheckStatus, WorkflowCopyPlan, WorkflowCopyPreflight, WorkflowCopyStart,
 } from '@/lib/types';
 
 /** Possible copy targets: every instance of the tenant except the source and archived ones. */
@@ -42,6 +43,10 @@ function label(code: string) {
 
 function errorMessage(error: Error) {
   if (error instanceof ApiError) {
+    if (error.code === 'RUN_IN_PROGRESS') {
+      return error.message && error.message !== error.code
+        ? error.message : 'Für das Ziel läuft bereits ein Kopiervorgang. Bitte warte, bis er beendet ist.';
+    }
     if (error.status >= 500) return 'Der Server konnte die Anfrage nicht verarbeiten. Bitte versuche es später erneut.';
     if (error.code || error.status === 409 || error.status === 422) return error.message;
   }
@@ -141,6 +146,16 @@ export function PreflightStep({ preflight, includeDependencies, pending, onInclu
   );
 }
 
+/** Starts the copy. Locked while the preflight reports ok: false. */
+export function CopyButton({ ok, pending, onCopy }: { ok: boolean; pending: boolean; onCopy: () => void }) {
+  return (
+    <button type="button" disabled={!ok || pending} onClick={onCopy}
+      className="rounded-lg bg-primary px-4 py-2 text-sm text-on-primary disabled:opacity-50">
+      {pending ? 'Kopieren läuft…' : 'Kopieren'}
+    </button>
+  );
+}
+
 function PlanSection({ title, empty, headers, rows }: { title: string; empty: string; headers: string[]; rows: ReactNode[][] }) {
   return (
     <section>
@@ -214,7 +229,7 @@ export function PlanView({ plan }: { plan: WorkflowCopyPlan }) {
   );
 }
 
-/** Premium dialog (feature key workflow.copy): choose a target, run the preflight, view the dry run. Copies nothing. */
+/** Premium dialog (feature key workflow.copy): choose a target, run the preflight, view the dry run, copy and follow the run. */
 export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
   sourceInstanceId: string;
   workflowIds: string[];
@@ -238,6 +253,13 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
       sourceInstanceId, targetInstanceId: targetId as string, workflowIds, includeDependencies,
     }),
   });
+  // One starter per dry-run result: its Idempotency-Key is created once and reused on every further click.
+  const starter = useMemo(() => plan.data && targetId !== null
+    ? createCopyStarter({ sourceInstanceId, targetInstanceId: targetId, workflowIds, includeDependencies })
+    : null,
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [plan.data]);
+  const copy = useMutation({ mutationFn: () => (starter as () => Promise<WorkflowCopyStart>)() });
 
   useEffect(() => { dialog.current?.showModal(); }, []);
 
@@ -251,7 +273,7 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
       <p className="mb-4 text-sm text-muted">
         {workflowIds.length} {workflowIds.length === 1 ? 'Workflow' : 'Workflows'} ausgewählt.
         Kopierte Workflows sind auf dem Ziel inaktiv. Werte von Zugangsdaten werden nicht übertragen.
-        Dieser Schritt zeigt nur eine Vorschau, es wird noch nichts kopiert.
+        Der Probelauf zeigt nur eine Vorschau; kopiert wird erst mit „Kopieren“.
       </p>
 
       <h3 className="mb-2 text-sm font-semibold">1. Zielinstanz</h3>
@@ -259,7 +281,7 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
       {instances.error && <WorkflowCopyError error={instances.error} />}
       {instances.data && (
         <TargetList instances={targets} selectedId={targetId} disabled={plan.isPending}
-          onSelect={selected => { setTargetId(selected); plan.reset(); }} />
+          onSelect={selected => { setTargetId(selected); plan.reset(); copy.reset(); }} />
       )}
 
       {targetId !== null && (
@@ -269,7 +291,7 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
           {preflight.error && <WorkflowCopyError error={preflight.error} />}
           {preflight.data && (
             <PreflightStep preflight={preflight.data} includeDependencies={includeDependencies} pending={plan.isPending}
-              onIncludeDependencies={value => { setIncludeDependencies(value); plan.reset(); }}
+              onIncludeDependencies={value => { setIncludeDependencies(value); plan.reset(); copy.reset(); }}
               onPlan={() => plan.mutate()} />
           )}
         </div>
@@ -280,6 +302,20 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
         <div className="mt-6">
           <h3 className="mb-2 text-sm font-semibold">3. Probelauf</h3>
           <PlanView plan={plan.data} />
+        </div>
+      )}
+
+      {plan.data && preflight.data && (
+        <div className="mt-6">
+          <h3 className="mb-2 text-sm font-semibold">4. Kopieren</h3>
+          <CopyButton ok={preflight.data.ok} pending={copy.isPending} onCopy={() => copy.mutate()} />
+          {copy.error && <WorkflowCopyError error={copy.error} />}
+          {copy.data && (
+            <div className="mt-4">
+              <WorkflowCopyRunView runId={copy.data.id}
+                targetBaseUrl={targets.find(target => target.id === targetId)?.baseUrl} />
+            </div>
+          )}
         </div>
       )}
 

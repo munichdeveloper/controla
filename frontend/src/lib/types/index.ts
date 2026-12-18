@@ -442,3 +442,46 @@ export interface WorkflowCopyPlan {
   folders?: WorkflowCopyPlanFolder[];
   warnings: WorkflowCopyPlanWarning[];
 }
+
+// Workflow copy run (Premium, feature key workflow.copy): POST/GET /api/premium/workflow-copies
+export type WorkflowCopyRunStatus = 'RUNNING' | 'COMPLETED' | 'COMPLETED_WITH_ERRORS' | 'FAILED';
+export type WorkflowCopyItemKind = 'WORKFLOW' | 'CREDENTIAL' | 'TAG' | 'FOLDER' | 'COMMUNITY_PACKAGE';
+export type WorkflowCopyItemResult = 'CREATED' | 'UPDATED' | 'MAPPED' | 'EXISTS' | 'SKIPPED' | 'FAILED';
+
+/** Response of the start: 202 for a new run, 200 when a run for the same Idempotency-Key exists. */
+export interface WorkflowCopyStart {
+  id: string;
+  status: WorkflowCopyRunStatus;
+}
+
+export interface WorkflowCopyItem {
+  kind: WorkflowCopyItemKind;
+  sourceId: string | null;
+  targetId: string | null;
+  name: string;
+  result: WorkflowCopyItemResult;
+  code: string | null;
+  message: string | null;
+}
+
+export interface WorkflowCopyRunSummary {
+  id: string;
+  sourceInstanceId: string;
+  targetInstanceId: string;
+  status: WorkflowCopyRunStatus;
+  startedBy: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  errorMessage: string | null;
+}
+
+export interface WorkflowCopyRunListEntry extends WorkflowCopyRunSummary {
+  created: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface WorkflowCopyRun extends WorkflowCopyRunSummary {
+  items: WorkflowCopyItem[];
+}
