@@ -43,14 +43,14 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
       MERGED_AT: ${{ github.event.pull_request.merged_at }}
       ACTION: ${{ github.event.action }}
-      SENDER: ${{ github.event.sender.login }}
     steps:
       - name: Start date (first commit of this workflow on main)
         run: |
           # Only PRs merged after this workflow reached main need a decision; older ones were sorted by hand (PR #300).
-          since=$(gh api "repos/$GH_REPO/commits?sha=main&path=.github/workflows/premium-backend-decision.yml&per_page=100" \
-            --jq '.[-1].commit.committer.date')
-          [ -n "$since" ] || { echo "::error::Workflow not on main yet"; exit 1; }
+          since=$(gh api --paginate "repos/$GH_REPO/commits?sha=main&path=.github/workflows/premium-backend-decision.yml&per_page=100" \
+            --jq '.[].commit.committer.date' | sort | head -1)
+          # pull_request_target and schedule run the workflow from main, so it is always there; fall back to now.
+          [ -n "$since" ] || since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           echo "SINCE=$since" >> "$GITHUB_ENV"
 
       - name: Ensure labels exist
@@ -75,13 +75,14 @@ jobs:
             echo "Already promoted"; exit 0
           fi
           if grep -qx "$WANTED" <<<"$labels"; then
-            # Only maintainers decide: the label must come from someone with write access or more.
-            if [ "$ACTION" = labeled ]; then
-              perm=$(gh api "repos/$GH_REPO/collaborators/$SENDER/permission" --jq .permission 2>/dev/null || echo none)
-              case "$perm" in admin|maintain|write) ;; *)
-                echo "::warning::$SENDER ($perm) may not request a promotion"; exit 0 ;;
-              esac
-            fi
+            # Only maintainers decide: whoever set the label last must have write access or more,
+            # whether it was set before the merge or afterwards.
+            actor=$(gh api --paginate "repos/$GH_REPO/issues/$PR/events?per_page=100" \
+              --jq ".[] | select(.event == \"labeled\" and .label.name == \"$WANTED\") | .actor.login" | tail -1)
+            perm=$(gh api "repos/$GH_REPO/collaborators/${actor:-none}/permission" --jq .permission 2>/dev/null || echo none)
+            case "$perm" in admin|maintain|write) ;; *)
+              echo "::warning::$WANTED was set by ${actor:-unknown} ($perm), who may not request a promotion"; exit 0 ;;
+            esac
             # An open promotion PR for this source PR already exists (label set on merge and again later).
             if gh pr list --base premium/backend --state open --label premium-backend:promotion \
                 --json title --jq '.[].title' | grep -qE "#$PR([^0-9]|$)"; then
@@ -111,9 +112,10 @@ jobs:
       - name: Start date (first commit of this workflow on main)
         run: |
           # Only PRs merged after this workflow reached main need a decision; older ones were sorted by hand (PR #300).
-          since=$(gh api "repos/$GH_REPO/commits?sha=main&path=.github/workflows/premium-backend-decision.yml&per_page=100" \
-            --jq '.[-1].commit.committer.date')
-          [ -n "$since" ] || { echo "::error::Workflow not on main yet"; exit 1; }
+          since=$(gh api --paginate "repos/$GH_REPO/commits?sha=main&path=.github/workflows/premium-backend-decision.yml&per_page=100" \
+            --jq '.[].commit.committer.date' | sort | head -1)
+          # pull_request_target and schedule run the workflow from main, so it is always there; fall back to now.
+          [ -n "$since" ] || since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           echo "SINCE=$since" >> "$GITHUB_ENV"
 
       - name: List PRs without decision
