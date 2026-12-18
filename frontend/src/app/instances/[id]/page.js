@@ -26,6 +26,7 @@ import { CompanionSection, CompanionIndicator } from '@/components/companion';
 import { DiagnosticsSection } from '@/components/diagnostics/DiagnosticsSection';
 import { ServicesSection } from '@/components/services/ServicesSection';
 import { WorkflowCopyAction } from '@/components/workflows/WorkflowCopyDialog';
+import { WorkflowCopyHistory } from '@/components/workflows/WorkflowCopyReport';
 import { ServicesTab } from '@/components/services/ServicesTab';
 import { DiagnosticSnapshotDialog } from '@/components/diagnostics/DiagnosticSnapshotDialog';
 import { FEATURES } from '@/lib/license/features';
@@ -737,6 +738,7 @@ export default function InstanceDetailPage() {
             </table>
             </div>
           )}
+          <WorkflowCopyHistory sourceInstanceId={instanceId} />
         </div>
       )}
 
