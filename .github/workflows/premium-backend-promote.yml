@@ -126,13 +126,21 @@ jobs:
             echo "| --- | --- | --- |"
             cat table.md
             echo
-            echo "Merge with **Rebase and merge** so the \`cherry picked from commit\` trailers survive."
+            echo "The Factory merges this PR (\`sf:automerge\`). Its squash commit keeps every \`cherry picked from commit\` trailer, because the repository squashes with all commit messages."
             echo "After the merge, the source PRs get \`premium-backend:promoted\` automatically and Premium backend publish releases a new \`-premium.N\` library version."
             echo
             echo "_Created by the Premium backend promote workflow (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)._"
           } > body.md
-          gh pr create --base "$TARGET" --head "$BRANCH" \
-            --title "premium-backend: promote $sources" --body-file body.md --label premium-backend:promotion
+          url=$(gh pr create --base "$TARGET" --head "$BRANCH" \
+            --title "premium-backend: promote $sources" --body-file body.md --label premium-backend:promotion)
+          # The Factory merges the promotion PR (Johannes 2026-12-17, SF #834) by squash. That keeps the
+          # `cherry picked from commit` trailers only while the repository squashes with all commit messages,
+          # so hand it over only then; otherwise a person merges with Rebase and merge.
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .squash_merge_commit_message)" = COMMIT_MESSAGES ]; then
+            gh pr edit "$url" --add-label sf:automerge
+          else
+            echo "::warning::Squash would drop the -x trailers; merge this promotion PR by hand with Rebase and merge"
+          fi
           # Pushes and PRs made with GITHUB_TOKEN do not trigger other workflows,
           # so start the required checks explicitly on the promotion branch.
           gh workflow run test.yml --ref "$BRANCH"
