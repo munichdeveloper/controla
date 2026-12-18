@@ -27,9 +27,6 @@ concurrency:
 env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
-  # Only PRs merged from this date on need a decision; this is the day the workflow was added (2026-12-18,
-  # not a future date). Older PRs were sorted by hand in PR #300.
-  SINCE: '2026-12-18'
   WANTED: premium-backend:wanted
   CE_ONLY: premium-backend:ce-only
   PROMOTED: premium-backend:promoted
@@ -46,7 +43,16 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
       MERGED_AT: ${{ github.event.pull_request.merged_at }}
       ACTION: ${{ github.event.action }}
+      SENDER: ${{ github.event.sender.login }}
     steps:
+      - name: Start date (first commit of this workflow on main)
+        run: |
+          # Only PRs merged after this workflow reached main need a decision; older ones were sorted by hand (PR #300).
+          since=$(gh api "repos/$GH_REPO/commits?sha=main&path=.github/workflows/premium-backend-decision.yml&per_page=100" \
+            --jq '.[-1].commit.committer.date')
+          [ -n "$since" ] || { echo "::error::Workflow not on main yet"; exit 1; }
+          echo "SINCE=$since" >> "$GITHUB_ENV"
+
       - name: Ensure labels exist
         run: |
           gh label create "$WANTED" --color 1d76db \
@@ -57,7 +63,7 @@ jobs:
       - name: Promote or ask for a decision
         run: |
           set -euo pipefail
-          if [[ "${MERGED_AT:0:10}" < "$SINCE" ]]; then
+          if [[ "$MERGED_AT" < "$SINCE" ]]; then
             echo "Merged before $SINCE, no decision needed"; exit 0
           fi
           files=$(gh api "repos/$GH_REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')
@@ -69,6 +75,13 @@ jobs:
             echo "Already promoted"; exit 0
           fi
           if grep -qx "$WANTED" <<<"$labels"; then
+            # Only maintainers decide: the label must come from someone with write access or more.
+            if [ "$ACTION" = labeled ]; then
+              perm=$(gh api "repos/$GH_REPO/collaborators/$SENDER/permission" --jq .permission 2>/dev/null || echo none)
+              case "$perm" in admin|maintain|write) ;; *)
+                echo "::warning::$SENDER ($perm) may not request a promotion"; exit 0 ;;
+              esac
+            fi
             # An open promotion PR for this source PR already exists (label set on merge and again later).
             if gh pr list --base premium/backend --state open --label premium-backend:promotion \
                 --json title --jq '.[].title' | grep -qE "#$PR([^0-9]|$)"; then
@@ -95,13 +108,21 @@ jobs:
     if: github.event_name != 'pull_request_target'
     runs-on: ubuntu-latest
     steps:
+      - name: Start date (first commit of this workflow on main)
+        run: |
+          # Only PRs merged after this workflow reached main need a decision; older ones were sorted by hand (PR #300).
+          since=$(gh api "repos/$GH_REPO/commits?sha=main&path=.github/workflows/premium-backend-decision.yml&per_page=100" \
+            --jq '.[-1].commit.committer.date')
+          [ -n "$since" ] || { echo "::error::Workflow not on main yet"; exit 1; }
+          echo "SINCE=$since" >> "$GITHUB_ENV"
+
       - name: List PRs without decision
         run: |
           set -euo pipefail
           cutoff=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
           : > open.md
           prs=$(gh pr list --base main --state merged --limit 200 \
-            --search "merged:>=$SINCE -label:\"$WANTED\" -label:\"$CE_ONLY\" -label:\"$PROMOTED\"" \
+            --search "merged:>=${SINCE:0:10} -label:\"$WANTED\" -label:\"$CE_ONLY\" -label:\"$PROMOTED\"" \
             --json number,mergedAt --jq ".[] | select(.mergedAt < \"$cutoff\") | .number")
           for pr in $prs; do
             if gh api "repos/$GH_REPO/pulls/$pr/files?per_page=100" --paginate --jq '.[].filename' | grep -q '^backend/'; then
@@ -111,7 +132,7 @@ jobs:
           done
           # Wanted but not promoted after a day: the promote workflow failed (conflict, frontend split).
           stuck=$(gh pr list --base main --state merged --limit 200 \
-            --search "merged:>=$SINCE label:\"$WANTED\" -label:\"$PROMOTED\"" \
+            --search "merged:>=${SINCE:0:10} label:\"$WANTED\" -label:\"$PROMOTED\"" \
             --json number,mergedAt,title --jq ".[] | select(.mergedAt < \"$cutoff\") | \"- [ ] #\(.number) \(.title) (wanted, not promoted yet)\"")
           [ -z "$stuck" ] || echo "$stuck" >> open.md
 

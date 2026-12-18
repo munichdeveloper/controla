@@ -33,13 +33,15 @@ that PR deploys Premium to production.
 
 ## Decide per PR
 
-Every merged `main` PR that changes `backend/` (merged from 2026-12-18 on) needs
+Every merged `main` PR that changes `backend/` (merged after the decision
+workflow reached `main`; older ones were sorted by hand in #300) needs
 one of two labels
 ([premium-backend-decision.yml](../.github/workflows/premium-backend-decision.yml)):
 
 - `premium-backend:wanted`: the workflow starts **Premium backend promote** for
   the PR right away (with `allow_frontend` if it also touches `frontend/`).
-  Setting the label later works too.
+  Setting the label later works too; it only counts when set by someone with
+  write access.
 - `premium-backend:ce-only`: the change stays in the Community Edition.
 
 On merge the workflow asks for the decision in a PR comment. Once a day it lists
@@ -57,9 +59,11 @@ is not promoted yet (conflict, failed run), in the issue
    PR against `premium/backend` labelled `premium-backend:promotion`, and starts
    the required checks. On a conflict it stops; then follow the manual steps in
    premium-frontend-branch.md with `premium/backend` as the target.
-3. The promotion PR carries `sf:automerge`; the Software Factory reviews it and
-   merges it once the checks are green (squash, which keeps the `-x` trailers
-   because the repository squashes with all commit messages).
+3. The promotion PR gets `sf:automerge`; the Software Factory reviews it and
+   merges it once the checks are green. It squashes, which keeps the `-x`
+   trailers only because the repository squashes with all commit messages; if
+   that setting changes, the workflow leaves the label off and a person merges
+   with **Rebase and merge**.
 4. [premium-backend-labels.yml](../.github/workflows/premium-backend-labels.yml)
    labels each fully promoted source PR `premium-backend:promoted`, and the
    publish workflow releases the next `-premium.N` version.
