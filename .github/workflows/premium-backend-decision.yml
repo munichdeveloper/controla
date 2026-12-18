@@ -81,7 +81,9 @@ jobs:
               --jq ".[] | select(.event == \"labeled\" and .label.name == \"$WANTED\") | .actor.login" | tail -1)
             perm=$(gh api "repos/$GH_REPO/collaborators/${actor:-none}/permission" --jq .permission 2>/dev/null || echo none)
             case "$perm" in admin|maintain|write) ;; *)
-              echo "::warning::$WANTED was set by ${actor:-unknown} ($perm), who may not request a promotion"; exit 0 ;;
+              echo "::warning::$WANTED was set by ${actor:-unknown} ($perm), who may not request a promotion"
+              gh pr comment "$PR" --body "\`$WANTED\` was set by ${actor:-an unknown account} (permission: $perm). Only people with write access can request a promotion, so nothing was started. A maintainer can remove the label and set it again."
+              exit 0 ;;
             esac
             # An open promotion PR for this source PR already exists (label set on merge and again later).
             if gh pr list --base premium/backend --state open --label premium-backend:promotion \
