@@ -321,7 +321,7 @@ export async function checkInstanceApiKey(data: ApiKeyCheckRequest): Promise<Api
   return fetchApi<ApiKeyCheckResult>('/instances/api-key-check', {
     method: 'POST',
     body: JSON.stringify(data),
-  });
+  }, false); // a 401 here is a rejected n8n key, not an expired Controla session
 }
 
 export async function updateInstance(id: string, data: Partial<CreateInstanceRequest>): Promise<InstanceSummary> {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createInstance, getCurrentUser, getInstances, login, logout, logoutAll } from './index';
+import { checkInstanceApiKey, createInstance, getCurrentUser, getInstances, login, logout, logoutAll } from './index';
 
 // Assembled at runtime so no credential-looking literal appears in the source.
 const wrongSecret = ['placeholder', 'wrong', 'value'].join('-');
@@ -104,6 +104,12 @@ describe('API requests', () => {
     stubFetch(new Response('', { status: 401 }));
     await expect(getInstances()).rejects.toThrow('Session expired');
     expect(location.href).toBe('/login');
+  });
+
+  it('api-key-check: a 401 shows the error and neither redirects nor logs out', async () => {
+    stubFetch(new Response(JSON.stringify({ message: 'Invalid key' }), { status: 401 }));
+    await expect(checkInstanceApiKey({ baseUrl: 'https://n8n.example.com', apiKey: 'dummy-api-key' })).rejects.toThrow('Invalid key');
+    expect(location.href).toBe('/');
   });
 
   it('do not redirect when already on the login page', async () => {
