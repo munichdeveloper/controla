@@ -563,7 +563,7 @@ export default function Dashboard() {
           </div>
 
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-panel">
+          <div className="min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-panel xl:self-start">
             <table className="hidden w-full text-left text-sm md:table">
               <caption className="sr-only">Verbundene n8n-Instanzen</caption>
               <thead className="border-b border-border bg-background font-mono text-[10px] uppercase tracking-wide text-muted">
