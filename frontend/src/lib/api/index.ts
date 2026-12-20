@@ -1,6 +1,8 @@
 // API Client für Backend-Kommunikation
 import {
   InstanceSummary,
+  ApiKeyCheckRequest,
+  ApiKeyCheckResult,
   InstanceDetail,
   Workflow,
   Event,
@@ -222,6 +224,14 @@ export interface CreateInstanceRequest {
 
 export async function createInstance(data: CreateInstanceRequest): Promise<InstanceSummary> {
   return fetchApi<InstanceSummary>('/instances', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/** Community (feature key instances.apiKeyCheck): checks which Controla features lack n8n API key scopes. */
+export async function checkInstanceApiKey(data: ApiKeyCheckRequest): Promise<ApiKeyCheckResult> {
+  return fetchApi<ApiKeyCheckResult>('/instances/api-key-check', {
     method: 'POST',
     body: JSON.stringify(data),
   });
