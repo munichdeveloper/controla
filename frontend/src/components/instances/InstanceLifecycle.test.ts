@@ -49,6 +49,14 @@ describe('instance lifecycle controls', () => {
     expect(html).toContain('im Archiv wiederherstellen');
   });
 
+  it('resets nowrap and right alignment inherited from the table actions cell', () => {
+    const html = renderToStaticMarkup(createElement(LifecycleDialog, {
+      instance, action: 'archive', pending: false, onClose: vi.fn(), onConfirm: vi.fn(),
+    }));
+    const dialogClass = html.match(/<dialog[^>]*class="([^"]*)"/)?.[1].split(' ') ?? [];
+    expect(dialogClass).toEqual(expect.arrayContaining(['whitespace-normal', 'text-left']));
+  });
+
   it('requires a name confirmation and defaults external deletion to off', () => {
     const html = renderToStaticMarkup(createElement(LifecycleDialog, {
       instance, action: 'delete', pending: false, onClose: vi.fn(), onConfirm: vi.fn(),
