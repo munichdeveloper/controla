@@ -8,7 +8,7 @@ import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
 import { WorkflowCopyRunView, createCopyStarter } from './WorkflowCopyReport';
 import type {
-  InstanceSummary, WorkflowCopyCheckStatus, WorkflowCopyPlan, WorkflowCopyPreflight, WorkflowCopyStart,
+  InstanceSummary, WorkflowCopyPlanPackage, WorkflowCopyCheckStatus, WorkflowCopyPlan, WorkflowCopyPreflight, WorkflowCopyStart,
 } from '@/lib/types';
 
 /** Possible copy targets: every instance of the tenant except the source and archived ones. */
@@ -34,6 +34,8 @@ const LABELS: Record<string, string> = {
   PLACEHOLDER: 'Muss auf dem Ziel ausgefüllt werden',
   SELECTED: 'Ausgewählt',
   DEPENDENCY: 'Abhängigkeit',
+  NOT_ALLOWED: 'Installation nicht erlaubt',
+  UNKNOWN_PERMISSION: 'Erlaubnis unklar',
 };
 
 /** Known backend codes get a German label; unknown codes are shown as delivered. */
@@ -156,6 +158,30 @@ export function CopyButton({ ok, pending, onCopy }: { ok: boolean; pending: bool
   );
 }
 
+const MAX_LISTED_WORKFLOWS = 3;
+
+/** "Verwendet von" cell: the first three workflow names, then "+ n weitere"; the full list is in the title. */
+export function UsedBy({ workflows }: { workflows?: WorkflowCopyPlanPackage['workflows'] }) {
+  if (!workflows || workflows.length === 0) return null;
+  const names = workflows.map(workflow => workflow.name);
+  const shown = names.slice(0, MAX_LISTED_WORKFLOWS).join(', ');
+  const rest = names.length - MAX_LISTED_WORKFLOWS;
+  return <span title={names.join(', ')}>{rest > 0 ? `${shown} + ${rest} weitere` : shown}</span>;
+}
+
+/** Notice above "Kopieren" when packages are NOT_ALLOWED on the target: names the workflows that get skipped. */
+export function NotAllowedNotice({ plan }: { plan: WorkflowCopyPlan }) {
+  const blocked = (plan.communityPackages ?? []).filter(pkg => pkg.action === 'NOT_ALLOWED');
+  if (blocked.length === 0) return null;
+  const names = Array.from(new Set(blocked.flatMap(pkg => (pkg.workflows ?? []).map(workflow => workflow.name))));
+  return (
+    <p role="alert" className="mb-2 text-sm text-warning">
+      Das Ziel lässt nicht von n8n geprüfte Community-Pakete nicht zu ({blocked.map(pkg => pkg.name).join(', ')}).
+      Die betroffenen Workflows werden übersprungen{names.length > 0 ? `: ${names.join(', ')}` : ''}.
+    </p>
+  );
+}
+
 function PlanSection({ title, empty, headers, rows }: { title: string; empty: string; headers: string[]; rows: ReactNode[][] }) {
   return (
     <section>
@@ -201,8 +227,14 @@ export function PlanView({ plan }: { plan: WorkflowCopyPlan }) {
           credential.name, credential.type, label(credential.action),
         ])} />
       {communityPackages && (
-        <PlanSection title="Community-Pakete" empty="Keine Community-Pakete." headers={['Paket', 'Version (Quelle)', 'Version (Ziel)', 'Aktion']}
-          rows={communityPackages.map(pkg => [pkg.name, pkg.sourceVersion, pkg.targetVersion ?? '–', label(pkg.action)])} />
+        <PlanSection title="Community-Pakete" empty="Keine Community-Pakete." headers={['Paket', 'Version (Quelle)', 'Version (Ziel)', 'Aktion', 'Verwendet von']}
+          rows={communityPackages.map(pkg => [
+            pkg.name, pkg.sourceVersion, pkg.targetVersion ?? '–',
+            pkg.action === 'NOT_ALLOWED'
+              ? <span className="font-medium text-warning"><span role="img" aria-label="Warnung">⚠</span> {label(pkg.action)}</span>
+              : label(pkg.action),
+            <UsedBy key="used-by" workflows={pkg.workflows} />,
+          ])} />
       )}
       {tags && (
         <PlanSection title="Tags" empty="Keine Tags." headers={['Name', 'Aktion']}
@@ -308,6 +340,7 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
       {plan.data && preflight.data && (
         <div className="mt-6">
           <h3 className="mb-2 text-sm font-semibold">4. Kopieren</h3>
+          <NotAllowedNotice plan={plan.data} />
           <CopyButton ok={preflight.data.ok} pending={copy.isPending} onCopy={() => copy.mutate()} />
           {copy.error && <WorkflowCopyError error={copy.error} />}
           {copy.data && (

@@ -396,7 +396,15 @@ export interface WorkflowCopyPlanPackage {
   name: string;
   sourceVersion: string;
   targetVersion: string | null;
+  /** INSTALL, UPGRADE, EXISTS, ..., NOT_ALLOWED, UNKNOWN_PERMISSION; unknown values are shown raw. */
   action: string;
+  /** Workflows using the package; may be missing. */
+  workflows?: WorkflowCopyPlanPackageWorkflow[];
+}
+
+export interface WorkflowCopyPlanPackageWorkflow {
+  sourceId: string;
+  name: string;
 }
 
 export interface WorkflowCopyPlanTag {
