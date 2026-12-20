@@ -11,7 +11,7 @@ import { editionLabel, HOSTED_OFFER_NAME } from '@/lib/license/edition';
 import { getVersion } from '@/lib/api';
 import { Brand } from '@/components/Brand';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { FEATURES } from '@/lib/license/features';
+import { FEATURES, SYSTEM_VERSION } from '@/lib/license/features';
 
 const allLinks = [
   { label: 'Instanzen', href: '/' },
@@ -147,15 +147,16 @@ function Navigation() {
   );
 }
 
-function Footer() {
+export function Footer() {
   const { isAuthenticated } = useAuth();
-  const { isPremium } = useLicense();
+  const { isFeatureEnabled } = useLicense();
   const pathname = usePathname();
+  // system.version (Premium): GET /api/version -> hosted display.
+  const hostedVersionEnabled = isFeatureEnabled(SYSTEM_VERSION);
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
-    // Nur laden wenn authentifiziert und Premium
-    if (isAuthenticated && isPremium && typeof window !== 'undefined') {
+    if (isAuthenticated && hostedVersionEnabled && typeof window !== 'undefined') {
       // Kurze Verzögerung um sicherzustellen, dass das Token verfügbar ist
       const timer = setTimeout(() => {
         getVersion()
@@ -165,9 +166,9 @@ function Footer() {
 
       return () => clearTimeout(timer);
     }
-  }, [isAuthenticated, isPremium]);
+  }, [isAuthenticated, hostedVersionEnabled]);
 
-  if (!isAuthenticated || !isPremium || isAuthRoute(pathname)) {
+  if (!isAuthenticated || !hostedVersionEnabled || isAuthRoute(pathname)) {
     return null;
   }
 

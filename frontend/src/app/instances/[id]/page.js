@@ -29,7 +29,7 @@ import { WorkflowCopyAction } from '@/components/workflows/WorkflowCopyDialog';
 import { WorkflowCopyHistory } from '@/components/workflows/WorkflowCopyReport';
 import { ServicesTab } from '@/components/services/ServicesTab';
 import { DiagnosticSnapshotDialog } from '@/components/diagnostics/DiagnosticSnapshotDialog';
-import { FEATURES } from '@/lib/license/features';
+import { FEATURES, INSTANCES_INCIDENTS, INSTANCES_UPTIME } from '@/lib/license/features';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { MaintenanceWindows } from '@/components/maintenance/MaintenanceWindows';
 import { useCurrentMaintenance, maintenanceDetail } from '@/components/maintenance/maintenance';
@@ -127,12 +127,15 @@ export default function InstanceDetailPage() {
   const [isImporting, setIsImporting] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState({});
   const { id: instanceId } = useParams();
-  const { isPremium, isFeatureEnabled } = useLicense();
+  const { isFeatureEnabled } = useLicense();
   const importEnabled = isFeatureEnabled(FEATURES.WORKFLOW_IMPORT);
   const backupsEnabled = isFeatureEnabled(FEATURES.BACKUP_SCHEDULED);
   const companionEnabled = isFeatureEnabled(FEATURES.COMPANION_MANAGE);
   const diagnosticsEnabled = isFeatureEnabled(FEATURES.DIAGNOSTICS_REPORT);
   const servicesEnabled = isFeatureEnabled(FEATURES.SERVICES_CATALOG);
+  // instances.incidents / instances.uptime: GET /api/premium/instances/{externalId}/incidents and /uptime (Premium backend).
+  const incidentsEnabled = isFeatureEnabled(INSTANCES_INCIDENTS);
+  const uptimeEnabled = isFeatureEnabled(INSTANCES_UPTIME);
   const snapshotsEnabled = isFeatureEnabled(FEATURES.COMPANION_DIAG_SNAPSHOTS);
   const [openSnapshotId, setOpenSnapshotId] = useState(null);
   const queryClient = useQueryClient();
@@ -162,13 +165,13 @@ export default function InstanceDetailPage() {
   const { data: incidents, isLoading: incidentsLoading, error: incidentsError } = useQuery({
     queryKey: ['instanceIncidents', instanceId],
     queryFn: () => getInstanceIncidents(instanceId),
-    enabled: isPremium && activeTab === 'incidents' && !!instanceId,
+    enabled: incidentsEnabled && activeTab === 'incidents' && !!instanceId,
   });
 
   const { data: uptimeStats, isLoading: uptimeLoading, error: uptimeError } = useQuery({
     queryKey: ['instanceUptime', instanceId],
     queryFn: () => getInstanceUptimeStats(instanceId),
-    enabled: isPremium && activeTab === 'uptime' && !!instanceId,
+    enabled: uptimeEnabled && activeTab === 'uptime' && !!instanceId,
   });
 
   const filteredWorkflows = workflows?.filter(wf => {
@@ -328,7 +331,7 @@ export default function InstanceDetailPage() {
   }
 
   const instanceNotFound = isNotFoundError(instanceError);
-  const premiumNotFound = isPremium && (isNotFoundError(incidentsError) || isNotFoundError(uptimeError));
+  const premiumNotFound = (incidentsEnabled && isNotFoundError(incidentsError)) || (uptimeEnabled && isNotFoundError(uptimeError));
 
   if (instanceNotFound || premiumNotFound) {
     return (
@@ -440,8 +443,6 @@ export default function InstanceDetailPage() {
               Diagnose
             </button>
           )}
-           {isPremium && (
-             <>
                {companionEnabled && <button
                  onClick={() => setActiveTab('companion')}
                  className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
@@ -452,7 +453,7 @@ export default function InstanceDetailPage() {
                >
                  Companion
                </button>}
-               <button
+               {incidentsEnabled && <button
                  onClick={() => setActiveTab('incidents')}
                  className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                    activeTab === 'incidents'
@@ -461,8 +462,8 @@ export default function InstanceDetailPage() {
                  }`}
                >
                  Incidents
-               </button>
-               <button
+               </button>}
+               {uptimeEnabled && <button
                  onClick={() => setActiveTab('uptime')}
                  className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                    activeTab === 'uptime'
@@ -471,9 +472,7 @@ export default function InstanceDetailPage() {
                  }`}
                >
                  Uptime
-               </button>
-             </>
-           )}
+               </button>}
         </nav>
       </div>
 
@@ -903,7 +902,7 @@ export default function InstanceDetailPage() {
         </div>
       )}
 
-      {isPremium && activeTab === 'incidents' && (
+      {incidentsEnabled && activeTab === 'incidents' && (
         <div className="bg-card rounded-xl border border-border overflow-hidden">
           <div className="p-4 border-b border-border bg-background/50">
             <h3 className="text-lg font-medium text-foreground">Incidents</h3>
@@ -992,7 +991,7 @@ export default function InstanceDetailPage() {
         </div>
       )}
 
-       {isPremium && activeTab === 'uptime' && (
+       {uptimeEnabled && activeTab === 'uptime' && (
          <div className="bg-card rounded-xl border border-border overflow-hidden">
            <div className="p-4 border-b border-border bg-background/50">
              <h3 className="text-lg font-medium text-foreground">Uptime</h3>
