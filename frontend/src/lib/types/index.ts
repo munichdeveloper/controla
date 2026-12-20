@@ -145,10 +145,13 @@ export interface SystemVersionInfo {
 
 // Companion API Types
 export interface CompanionConfig {
-  host: string;
-  port: number;
-  apiKey: string;
-  apiKeyChanged: boolean;
+  baseUrl: string;
+  /** Read-only, returned by the backend. */
+  host?: string;
+  /** Read-only, returned by the backend. */
+  port?: number;
+  apiKey?: string;
+  apiKeyChanged?: boolean;
 }
 
 export interface CompanionStatus {
