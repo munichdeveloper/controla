@@ -78,19 +78,22 @@ export function ApiKeyScopeCheck({ baseUrl, apiKey, instanceId, trigger = 0 }: P
   const enabled = isFeatureEnabled(FEATURES.INSTANCES_API_KEY_CHECK);
   const [result, setResult] = useState<ApiKeyCheckResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const seq = useRef(0);
 
   const run = async () => {
     const request = buildApiKeyCheckRequest(baseUrl, apiKey, instanceId);
     const id = ++seq.current;
-    setFailed(false);
+    setFailed(null);
     setLoading(true);
     try {
       const res = await runApiKeyCheck(enabled, request);
       if (id === seq.current) setResult(res);
-    } catch {
-      if (id === seq.current) { setResult(null); setFailed(true); }
+    } catch (e) {
+      if (id === seq.current) {
+        setResult(null);
+        setFailed(e instanceof Error && e.message ? e.message : 'Die Prüfung ist fehlgeschlagen.');
+      }
     } finally {
       if (id === seq.current) setLoading(false);
     }
@@ -114,7 +117,11 @@ export function ApiKeyScopeCheck({ baseUrl, apiKey, instanceId, trigger = 0 }: P
       >
         {loading ? 'Prüfe...' : 'Schlüssel prüfen'}
       </button>
-      {failed && <p className="text-sm text-muted">Die Prüfung ist fehlgeschlagen.</p>}
+      {failed && (
+        <div role="alert" data-testid="api-key-check-failed" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          Die Prüfung ist fehlgeschlagen. {failed}
+        </div>
+      )}
       {result && <ApiKeyCheckResultView result={result} />}
     </div>
   );
