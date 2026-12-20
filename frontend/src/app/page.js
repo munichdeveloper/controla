@@ -14,12 +14,14 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { Skeleton } from '@/components/Skeleton';
 import { FEATURES } from '@/lib/license/features';
+import { ApiKeyScopeCheck } from '@/components/instances/ApiKeyScopeCheck';
 import { InstanceArchive, InstanceLifecycleActions, useSlotClock } from '@/components/instances/InstanceLifecycle';
 
 function AddInstanceModal({ isOpen, onClose, onSuccess }) {
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [checkTrigger, setCheckTrigger] = useState(0);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
 
@@ -96,10 +98,13 @@ function AddInstanceModal({ isOpen, onClose, onSuccess }) {
               required
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
+              onBlur={() => { if (baseUrl && apiKey) setCheckTrigger((n) => n + 1); }}
               className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors"
               placeholder="n8n_api_..."
             />
           </div>
+
+          <ApiKeyScopeCheck baseUrl={baseUrl} apiKey={apiKey} trigger={checkTrigger} />
 
           <div className="flex justify-end space-x-3 mt-6">
             <button
@@ -158,6 +163,7 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [checkTrigger, setCheckTrigger] = useState(0);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
 
@@ -240,10 +246,13 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
+              onBlur={() => { if (baseUrl && apiKey) setCheckTrigger((n) => n + 1); }}
               className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors"
               placeholder="Leer lassen zum Beibehalten"
             />
           </div>
+
+          <ApiKeyScopeCheck baseUrl={baseUrl} apiKey={apiKey} instanceId={instance?.id} trigger={checkTrigger} />
 
           <div className="flex justify-end space-x-3 mt-6">
             <button
