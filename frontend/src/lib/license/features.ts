@@ -14,6 +14,8 @@ export const FEATURES = {
   INSTANCES_ARCHIVE: 'instances.archive',
   /** Community: DELETE /instances/{id} (CE release containing V9). */
   INSTANCES_DELETE: 'instances.delete',
+  /** Community: POST /api/instances/api-key-check (reports n8n API key scopes missing for Controla features). */
+  INSTANCES_API_KEY_CHECK: 'instances.apiKeyCheck',
   WORKFLOW_IMPORT: 'workflow.import',
   BACKUP_SCHEDULED: 'backup.scheduled',
   COMPANION_MANAGE: 'companion.manage',
