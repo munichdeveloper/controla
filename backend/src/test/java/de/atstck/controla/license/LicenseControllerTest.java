@@ -19,6 +19,6 @@ class LicenseControllerTest {
 
         assertThat(info).containsEntry("edition", "Community Edition").containsEntry("maxInstances", -1);
         assertThat(info.get("features")).isEqualTo(Map.of("diagnostics.report", true, "services.catalog", true,
-                "instances.archive", true, "instances.delete", true, "auth.two_factor", true));
+                "instances.archive", true, "instances.delete", true, "instances.apiKeyCheck", true, "auth.two_factor", true));
     }
 }
