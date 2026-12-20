@@ -11,7 +11,7 @@ import { editionLabel, HOSTED_OFFER_NAME } from '@/lib/license/edition';
 import { getVersion } from '@/lib/api';
 import { Brand } from '@/components/Brand';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { FEATURES, SYSTEM_UPDATE_CHECK } from '@/lib/license/features';
+import { FEATURES, SYSTEM_UPDATE_CHECK, SYSTEM_VERSION } from '@/lib/license/features';
 import { UpdateHint, useSystemVersion } from '@/components/UpdateHint';
 
 const allLinks = [
@@ -152,17 +152,18 @@ function Navigation() {
   );
 }
 
-function Footer() {
+export function Footer() {
   const { isAuthenticated } = useAuth();
-  const { isPremium, isFeatureEnabled } = useLicense();
+  const { isFeatureEnabled } = useLicense();
   const pathname = usePathname();
   const systemVersion = useSystemVersion();
-  const ceVersionEnabled = !isPremium && isFeatureEnabled(SYSTEM_UPDATE_CHECK);
+  // system.version (Premium): GET /api/version -> hosted display. system.update_check (CE): CE display.
+  const hostedVersionEnabled = isFeatureEnabled(SYSTEM_VERSION);
+  const ceVersionEnabled = !hostedVersionEnabled && isFeatureEnabled(SYSTEM_UPDATE_CHECK);
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
-    // Nur laden wenn authentifiziert und Premium
-    if (isAuthenticated && isPremium && typeof window !== 'undefined') {
+    if (isAuthenticated && hostedVersionEnabled && typeof window !== 'undefined') {
       // Kurze Verzögerung um sicherzustellen, dass das Token verfügbar ist
       const timer = setTimeout(() => {
         getVersion()
@@ -172,13 +173,13 @@ function Footer() {
 
       return () => clearTimeout(timer);
     }
-  }, [isAuthenticated, isPremium]);
+  }, [isAuthenticated, hostedVersionEnabled]);
 
-  if (!isAuthenticated || (!isPremium && !ceVersionEnabled) || isAuthRoute(pathname)) {
+  if (!isAuthenticated || (!hostedVersionEnabled && !ceVersionEnabled) || isAuthRoute(pathname)) {
     return null;
   }
 
-  if (!isPremium) {
+  if (!hostedVersionEnabled) {
     if (!systemVersion?.currentVersion) return null;
     return (
       <footer className="mt-auto border-t border-border py-5">

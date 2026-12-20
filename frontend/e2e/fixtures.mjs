@@ -20,6 +20,11 @@ export async function mockApi(page, options = {}) {
       'alert.workflow_error': premium,
       'alert.invalid_api_key': premium,
       'backup.scheduled': premium,
+      // Premium backend reports these keys (tier COMMUNITY); the CE does not.
+      'instances.incidents': premium,
+      'instances.uptime': premium,
+      'system.version': premium,
+      'auth.emailLogin': premium,
     },
     instances: [{ ...demo }],
     alerts: { channels: { email: { address: 'alerts@example.com', verified: true, verificationSentAt: '2026-11-04T10:00:00Z' } }, events: { instanceOffline: true, workflowError: false, invalidApiKey: false } },

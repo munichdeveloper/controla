@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
-import { FEATURES } from '@/lib/license/features';
+import { FEATURES, AUTH_EMAIL_LOGIN } from '@/lib/license/features';
 import { MFA_EXPIRED_MESSAGE } from '@/lib/auth/errors';
 import { submitLoginStep, type MfaChallenge } from '@/lib/auth/flows';
 import { useLicense } from '@/lib/license/LicenseContext';
@@ -23,7 +23,9 @@ export default function LoginPage() {
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState(false);
   const { login, loginTwoFactor } = useAuth();
-  const { license, isPremium, loading: licenseLoading } = useLicense();
+  const { license, isPremium, isFeatureEnabled, loading: licenseLoading } = useLicense();
+  // auth.emailLogin (Premium, behaviour only): login with e-mail instead of user name.
+  const emailLogin = isFeatureEnabled(AUTH_EMAIL_LOGIN);
   const router = useRouter();
   const licenseReady = !licenseLoading && !!license;
   // Before hydration, React cannot prevent native form submissions.
@@ -124,18 +126,18 @@ export default function LoginPage() {
               : <>
                 <div>
                   <label htmlFor="username" className="block text-sm font-medium text-muted mb-1">
-                    {licenseLoading ? <Skeleton className="h-4 w-24" /> : (isPremium ? 'E-Mail' : 'Benutzername')}
+                    {licenseLoading ? <Skeleton className="h-4 w-24" /> : (emailLogin ? 'E-Mail' : 'Benutzername')}
                   </label>
                   <input
                     id="username"
                     name="username"
-                    type={isPremium ? 'email' : 'text'}
+                    type={emailLogin ? 'email' : 'text'}
                     required
-                    disabled={!isPremium || licenseLoading}
+                    disabled={!emailLogin || licenseLoading}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className={`mt-1 block w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors sm:text-sm ${!isPremium && !licenseLoading ? ' text-muted cursor-not-allowed' : ''}`}
-                    placeholder={licenseLoading ? '' : (isPremium ? 'name@example.com' : 'admin')}
+                    className={`mt-1 block w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors sm:text-sm ${!emailLogin && !licenseLoading ? ' text-muted cursor-not-allowed' : ''}`}
+                    placeholder={licenseLoading ? '' : (emailLogin ? 'name@example.com' : 'admin')}
                   />
                 </div>
 
