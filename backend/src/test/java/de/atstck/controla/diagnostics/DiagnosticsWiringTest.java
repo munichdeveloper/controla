@@ -56,7 +56,7 @@ class DiagnosticsWiringTest {
             assertThat(context.getBean(InstanceTargetPolicy.class)).isInstanceOf(AllowAllTargetPolicy.class);
             assertThat(context.getBean(LicenseController.class).getLicenseInfo().get("features"))
                     .isEqualTo(Map.of("diagnostics.report", true, "services.catalog", true,
-                            "instances.archive", true, "instances.delete", true, "auth.two_factor", true));
+                            "instances.archive", true, "instances.delete", true, "instances.apiKeyCheck", true, "auth.two_factor", true));
         }
     }
 
