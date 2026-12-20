@@ -37,7 +37,7 @@ export function LifecycleDialog({ instance, action, pending, error, onClose, onC
   return (
     <dialog ref={dialog} aria-label={`${title}: ${instance.name}`} aria-modal="true"
       onCancel={(event) => { event.preventDefault(); if (!pending) onClose(); }}
-      className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-foreground shadow-2xl backdrop:bg-black/50">
+      className="w-full max-w-md whitespace-normal break-words rounded-xl border border-border bg-card p-6 text-left text-foreground shadow-2xl backdrop:bg-black/50">
       <form onSubmit={(event) => { event.preventDefault(); if (!pending && (!deleting || confirmation === instance.name)) onConfirm(deleteExternalData); }}>
         <h2 className={`mb-4 text-xl font-semibold ${deleting ? 'text-danger' : ''}`}>{title}</h2>
         <p className="mb-4">{instance.name}</p>
