@@ -3,6 +3,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getCompanionConfig, updateCompanionConfig, deleteCompanionConfig } from '@/lib/api';
 import { CompanionConfig } from '@/lib/types';
+import {
+  CompanionFormState,
+  EMPTY_COMPANION_FORM,
+  buildCompanionPayload,
+  formFromConfig,
+  saveErrorMessage,
+} from './companionConfigForm';
 
 interface CompanionSettingsPanelProps {
   externalId: string;
@@ -14,12 +21,7 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showApiKey, setShowApiKey] = useState(false);
-  const [formData, setFormData] = useState<CompanionConfig>({
-    host: '',
-    port: 3000,
-    apiKey: '',
-    apiKeyChanged: false,
-  });
+  const [formData, setFormData] = useState<CompanionFormState>(EMPTY_COMPANION_FORM);
 
   const loadConfig = useCallback(async () => {
     try {
@@ -27,10 +29,7 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
       setError(null);
       const data = await getCompanionConfig(externalId);
       setConfig(data);
-      setFormData({
-        ...data,
-        apiKeyChanged: false,
-      });
+      setFormData(formFromConfig(data));
     } catch (err: any) {
       if (err.status === 404) {
         // Config not found, show empty form
@@ -49,11 +48,8 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
   }, [loadConfig]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: name === 'port' ? parseInt(value) : value,
-    }));
+    const { value } = e.target;
+    setFormData((prev) => ({ ...prev, baseUrl: value }));
   };
 
   const handleApiKeyChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -66,24 +62,19 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
 
   const handleSave = async () => {
     try {
-      setSaving(true);
       setError(null);
-      const dataToSend = {
-        ...formData,
-      };
-      // Se keine API-Key-Änderung, Key nicht senden
-      if (!formData.apiKeyChanged) {
-        delete (dataToSend as any).apiKey;
+      const built = buildCompanionPayload(formData);
+      if ('hint' in built) {
+        setError(built.hint);
+        return;
       }
-      const saved = await updateCompanionConfig(externalId, dataToSend);
+      setSaving(true);
+      const saved = await updateCompanionConfig(externalId, built.payload);
       setConfig(saved);
-      setFormData({
-        ...saved,
-        apiKeyChanged: false,
-      });
+      setFormData(formFromConfig(saved));
       alert('Konfiguration gespeichert');
     } catch (err: any) {
-      setError('Fehler beim Speichern der Konfiguration');
+      setError(saveErrorMessage(err));
       console.error(err);
     } finally {
       setSaving(false);
@@ -99,12 +90,7 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
       setError(null);
       await deleteCompanionConfig(externalId);
       setConfig(null);
-      setFormData({
-        host: '',
-        port: 3000,
-        apiKey: '',
-        apiKeyChanged: false,
-      });
+      setFormData(EMPTY_COMPANION_FORM);
       alert('Konfiguration gelöscht');
     } catch (err: any) {
       setError('Fehler beim Löschen der Konfiguration');
@@ -133,27 +119,14 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-muted mb-1">
-            Host
+            Companion-URL
           </label>
           <input
             type="text"
-            name="host"
-            value={formData.host}
+            name="baseUrl"
+            value={formData.baseUrl}
             onChange={handleInputChange}
-            placeholder="z.B. 192.168.1.100"
-            className="w-full px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-primary focus:border-primary"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-muted mb-1">
-            Port
-          </label>
-          <input
-            type="number"
-            name="port"
-            value={formData.port}
-            onChange={handleInputChange}
+            placeholder="https://companion.example.com"
             className="w-full px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-primary focus:border-primary"
           />
         </div>
