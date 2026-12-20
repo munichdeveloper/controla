@@ -8,8 +8,7 @@ Das Companion-Feature ermöglicht es Premium-Nutzern, n8n-Instanzen mithilfe des
 
 ### 1. **CompanionSettingsPanel** (`CompanionSettingsPanel.tsx`)
 Formular zur Konfiguration des Companion:
-- Host-Adresse eingeben
-- Port einstellen
+- Companion-URL eingeben (vollständige URL, z. B. `https://companion.example.com`; Leerzeichen und abschließendes `/` werden entfernt, Pflicht: `http://` oder `https://`)
 - API-Key verwalten (maskiert mit Anzeige/Verbergen-Knopf)
 - Speichern und Löschen der Konfiguration
 
