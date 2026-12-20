@@ -19,7 +19,7 @@ class FeatureRegistryTest {
         FeatureRegistry registry = new FeatureRegistry(List.of(new CommunityFeatures()), new CommunityLicenseService());
 
         assertThat(registry.resolve()).containsOnly(Map.entry("diagnostics.report", true), Map.entry("services.catalog", true),
-                Map.entry("instances.archive", true), Map.entry("instances.delete", true));
+                Map.entry("instances.archive", true), Map.entry("instances.delete", true), Map.entry("instances.apiKeyCheck", true));
     }
 
     @Test
