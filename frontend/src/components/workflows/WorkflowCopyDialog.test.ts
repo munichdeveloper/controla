@@ -8,7 +8,7 @@ import { featureEnabled } from '@/lib/license/entitlements';
 import { FEATURES } from '@/lib/license/features';
 import type { InstanceSummary, WorkflowCopyPlan, WorkflowCopyPreflight } from '@/lib/types';
 import {
-  PlanView, PreflightStep, TargetList, WorkflowCopyAction, WorkflowCopyDialog, WorkflowCopyError, copyTargets,
+  NotAllowedNotice, PlanView, PreflightStep, TargetList, WorkflowCopyAction, WorkflowCopyDialog, WorkflowCopyError, copyTargets,
 } from './WorkflowCopyDialog';
 
 vi.mock('@/lib/license/LicenseContext', () => ({ useLicense: vi.fn() }));
@@ -202,5 +202,52 @@ describe('API and errors', () => {
   it('shows a generic text for network and server failures', () => {
     expect(renderToStaticMarkup(createElement(WorkflowCopyError, { error: new Error('boom') }))).toContain('Verbindung');
     expect(renderToStaticMarkup(createElement(WorkflowCopyError, { error: new ApiError('intern', 500) }))).not.toContain('intern');
+  });
+});
+
+describe('community package usage and permissions', () => {
+  const wf = (n: number) => Array.from({ length: n }, (_, i) => ({ sourceId: `wf-${i}`, name: `Flow${i}` }));
+  const withPackage = (pkg: Record<string, unknown>): WorkflowCopyPlan => ({
+    ...plan,
+    communityPackages: [{ name: 'n8n-nodes-beispiel', sourceVersion: '2.0.1', targetVersion: null, action: 'INSTALL', ...pkg }],
+  });
+  const render = (value: WorkflowCopyPlan) => renderToStaticMarkup(createElement(PlanView, { plan: value }));
+
+  it('has the column and an empty cell without workflows', () => {
+    const html = render(withPackage({ workflows: [] }));
+    expect(html).toContain('>Verwendet von</th>');
+    expect(html).not.toContain('title=');
+  });
+
+  it('is empty when the field is missing', () => {
+    const html = render(withPackage({}));
+    expect(html).toContain('>Verwendet von</th>');
+    expect(html).not.toContain('weitere');
+  });
+
+  it('lists two workflows', () => {
+    expect(render(withPackage({ workflows: wf(2) }))).toContain('<span title="Flow0, Flow1">Flow0, Flow1</span>');
+  });
+
+  it('shortens five workflows and keeps the full list in the title', () => {
+    const html = render(withPackage({ workflows: wf(5) }));
+    expect(html).toContain('title="Flow0, Flow1, Flow2, Flow3, Flow4"');
+    expect(html).toContain('Flow0, Flow1, Flow2 + 2 weitere');
+    expect(html).not.toContain('>Flow0, Flow1, Flow2, Flow3');
+  });
+
+  it('shows readable action texts and unknown values raw', () => {
+    expect(render(withPackage({ action: 'NOT_ALLOWED' }))).toContain('Installation nicht erlaubt');
+    expect(render(withPackage({ action: 'UNKNOWN_PERMISSION' }))).toContain('Erlaubnis unklar');
+    expect(render(withPackage({ action: 'FUTURE_ACTION' }))).toContain('FUTURE_ACTION');
+  });
+
+  it('warns before copying about skipped workflows only for NOT_ALLOWED', () => {
+    const html = renderToStaticMarkup(createElement(NotAllowedNotice, {
+      plan: withPackage({ action: 'NOT_ALLOWED', workflows: wf(2) }),
+    }));
+    expect(html).toContain('übersprungen');
+    expect(html).toContain('Flow0, Flow1');
+    expect(renderToStaticMarkup(createElement(NotAllowedNotice, { plan: withPackage({ action: 'INSTALL' }) }))).toBe('');
   });
 });
