@@ -155,6 +155,7 @@ function ItemTable({ title, items }: { title: string; items: WorkflowCopyItem[] 
 export function NextSteps({ run, targetBaseUrl }: { run: WorkflowCopyRun; targetBaseUrl?: string | null }) {
   const placeholders = run.items.filter(item => item.kind === 'CREDENTIAL' && item.result === 'CREATED').length;
   const url = safeUrl(targetBaseUrl);
+  const packagesBlocked = run.items.some(item => item.code === 'COMMUNITY_PACKAGE_NOT_ALLOWED' || item.code === 'COMMUNITY_PACKAGE_INSTALL_FAILED');
   return (
     <section>
       <h4 className="mb-1 text-sm font-semibold">Nächste Schritte</h4>
@@ -164,6 +165,7 @@ export function NextSteps({ run, targetBaseUrl }: { run: WorkflowCopyRun; target
             Zugangsdaten auf dem Ziel ausfüllen: {placeholders} {placeholders === 1 ? 'Platzhalter wurde' : 'Platzhalter wurden'} angelegt.
           </li>
         )}
+        {packagesBlocked && <li>Community-Pakete auf dem Ziel freigeben</li>}
         <li>Workflows auf dem Ziel prüfen und aktivieren. Kopierte Workflows sind inaktiv.</li>
         {url && (
           <li>

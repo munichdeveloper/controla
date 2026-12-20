@@ -229,3 +229,29 @@ describe('earlier runs', () => {
     expect(fetch.mock.calls[0][0]).toBe('/api/premium/workflow-copies?sourceInstanceId=inst_a&limit=10');
   });
 });
+
+describe('skipped workflows because of community packages', () => {
+  const skipped: WorkflowCopyRun = {
+    ...run,
+    items: [
+      { kind: 'WORKFLOW', sourceId: 'wf-a', targetId: null, name: 'Rechnungen', result: 'SKIPPED',
+        code: 'COMMUNITY_PACKAGE_NOT_ALLOWED', message: 'Paket n8n-nodes-beispiel ist nicht erlaubt' },
+    ],
+  };
+
+  it('shows code, message and the extra next step', () => {
+    const html = renderToStaticMarkup(createElement(WorkflowCopyReport, { run: skipped }));
+    expect(html).toContain('COMMUNITY_PACKAGE_NOT_ALLOWED');
+    expect(html).toContain('n8n-nodes-beispiel');
+    expect(html).toContain('Community-Pakete auf dem Ziel freigeben');
+  });
+
+  it('also reacts to COMMUNITY_PACKAGE_INSTALL_FAILED', () => {
+    const failed = { ...skipped, items: [{ ...skipped.items[0], code: 'COMMUNITY_PACKAGE_INSTALL_FAILED' }] };
+    expect(renderToStaticMarkup(createElement(WorkflowCopyReport, { run: failed }))).toContain('auf dem Ziel freigeben');
+  });
+
+  it('omits the step otherwise', () => {
+    expect(renderToStaticMarkup(createElement(WorkflowCopyReport, { run }))).not.toContain('auf dem Ziel freigeben');
+  });
+});
