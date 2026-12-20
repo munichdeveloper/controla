@@ -496,3 +496,24 @@ export interface WorkflowCopyRunListEntry extends WorkflowCopyRunSummary {
 export interface WorkflowCopyRun extends WorkflowCopyRunSummary {
   items: WorkflowCopyItem[];
 }
+
+export interface ApiKeyCheckRequest {
+  baseUrl: string;
+  apiKey: string;
+  instanceId?: string;
+}
+
+export interface ApiKeyMissingFeature {
+  key: string;
+  label: string;
+  impact: 'REQUIRED' | 'OPTIONAL';
+  missingScopes: string[];
+}
+
+export interface ApiKeyCheckResult {
+  keyValid: boolean;
+  scopesKnown: boolean;
+  scopes: string[];
+  missing: ApiKeyMissingFeature[];
+  error: string | null;
+}
