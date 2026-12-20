@@ -28,6 +28,9 @@ for (const edition of ['Community Edition', 'Hosted Ops']) {
       'services.catalog': true,
       'companion.manage': edition === 'Hosted Ops',
       'backup.scheduled': edition === 'Hosted Ops',
+      // Premium reports these keys for the Incidents and Uptime tabs; the CE does not.
+      'instances.incidents': edition === 'Hosted Ops',
+      'instances.uptime': edition === 'Hosted Ops',
     } });
     Object.assign(api.instances[0], { name: longName, baseUrl: longUrl });
     // Page routes take precedence over the shared context fixture routes.

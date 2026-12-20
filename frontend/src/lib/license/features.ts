@@ -45,4 +45,19 @@ export const FEATURES = {
   WORKFLOW_COPY: 'workflow.copy',
 } as const;
 
+/** Premium (tier COMMUNITY): GET /api/premium/instances/{externalId}/incidents. Gates the "Incidents" tab
+ * of the instance page. CE never reports this key. */
+export const INSTANCES_INCIDENTS = 'instances.incidents';
+
+/** Premium (tier COMMUNITY): GET /api/premium/instances/{externalId}/uptime. Gates the "Uptime" tab
+ * of the instance page. CE never reports this key. */
+export const INSTANCES_UPTIME = 'instances.uptime';
+
+/** Premium (tier COMMUNITY): GET /api/version (version of the hosted edition). Gates the hosted footer
+ * display in AppShell. CE never reports this key. */
+export const SYSTEM_VERSION = 'system.version';
+
+/** Premium (tier COMMUNITY): behaviour only, no endpoint. Login with e-mail instead of user name. */
+export const AUTH_EMAIL_LOGIN = 'auth.emailLogin';
+
 export type FeatureKey = (typeof FEATURES)[keyof typeof FEATURES];

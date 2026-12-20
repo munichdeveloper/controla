@@ -57,4 +57,19 @@ describe('login HTML before hydration', () => {
     expect(html).toMatch(/<button type="submit" class=/);
     expect(html).not.toContain('Lizenz wird abgerufen...');
   });
+
+  it.each([true, false])('uses e-mail login only with auth.emailLogin, independent of edition (isPremium=%s)', (isPremium) => {
+    const base = { ...useLicense(), loading: false, error: false, isPremium, license: { edition: 'X', maxInstances: 3, features: {} } };
+    vi.mocked(useLicense).mockReturnValue({ ...base, isFeatureEnabled: (k: string) => k === 'auth.emailLogin' });
+    const on = renderToStaticMarkup(createElement(LoginPage));
+    expect(on).toContain('E-Mail');
+    expect(on).toContain('type="email"');
+    expect(on).toContain('name@example.com');
+
+    vi.mocked(useLicense).mockReturnValue({ ...base, isFeatureEnabled: () => false });
+    const off = renderToStaticMarkup(createElement(LoginPage));
+    expect(off).toContain('Benutzername');
+    expect(off).toContain('type="text"');
+    expect(off).not.toContain('name@example.com');
+  });
 });
