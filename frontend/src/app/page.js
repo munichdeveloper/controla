@@ -450,6 +450,13 @@ export default function Dashboard() {
     },
     { label: 'Updates verfügbar', value: updateCount, tone: '' },
   ];
+  const renderStat = (stat) => (
+    <div key={stat.label} data-testid="stat-tile" className="rounded-xl border border-border bg-card p-4">
+      <p className="font-mono text-[10px] uppercase tracking-wide text-muted sm:text-xs">{stat.label}</p>
+      <p className={`mt-2 font-display text-3xl font-semibold ${stat.tone || 'text-foreground'}`}>{stat.value}</p>
+      {stat.hint && <p className="mt-1 text-xs text-danger">{stat.hint}</p>}
+    </div>
+  );
 
   const editButton = (instance) => (
     <button
@@ -552,18 +559,15 @@ export default function Dashboard() {
         </div>
       ) : (
         <>
-          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {stats.map((stat) => (
-              <div key={stat.label} className="rounded-xl border border-border bg-card p-4">
-                <p className="font-mono text-[10px] uppercase tracking-wide text-muted sm:text-xs">{stat.label}</p>
-                <p className={`mt-2 font-display text-3xl font-semibold ${stat.tone || 'text-foreground'}`}>{stat.value}</p>
-                {stat.hint && <p className="mt-1 text-xs text-danger">{stat.hint}</p>}
-              </div>
-            ))}
+          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-6">
+            <div className="contents xl:grid xl:grid-cols-3 xl:gap-3">
+              {stats.slice(0, 3).map(renderStat)}
+            </div>
+            {stats.slice(3).map(renderStat)}
           </div>
 
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-panel xl:self-start">
+          <div className="min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-panel">
             <table className="hidden w-full text-left text-sm md:table">
               <caption className="sr-only">Verbundene n8n-Instanzen</caption>
               <thead className="border-b border-border bg-background font-mono text-[10px] uppercase tracking-wide text-muted">
