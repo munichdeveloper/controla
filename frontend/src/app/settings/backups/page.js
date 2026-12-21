@@ -11,6 +11,17 @@ import { formatDistanceToNow } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { Skeleton } from '@/components/Skeleton';
 import { describeBackupRun, backupErrorHint } from '@/lib/backups/runStatus';
+import {
+  EMPTY_FORM,
+  SECRET_PLACEHOLDER,
+  buildPayload,
+  formFromSettings,
+  isSecretConfigured,
+  supportsExtendedBackup,
+  validateRetention,
+} from '@/lib/backups/form';
+
+const INPUT_CLASS = 'w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-primary focus:border-primary bg-card text-foreground';
 
 const RUN_TONE_CLASSES = {
   ok: 'bg-primary/5 border-primary/20 text-primary',
@@ -23,11 +34,8 @@ export default function BackupSettingsPage() {
   const { isFeatureEnabled, showLockedFeatures, loading: licenseLoading } = useLicense();
   const backupsEnabled = isFeatureEnabled(FEATURES.BACKUP_SCHEDULED);
 
-  const [formData, setFormData] = useState({
-    enabled: false,
-    googleDriveFolderId: '',
-    intervalHours: 24,
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [retentionError, setRetentionError] = useState(null);
   const [showSuccess, setShowSuccess] = useState(false);
 
   const { data: settings, isLoading: settingsLoading } = useQuery({
@@ -55,28 +63,81 @@ export default function BackupSettingsPage() {
       setShowSuccess(true);
       setTimeout(() => setShowSuccess(false), 3000);
     },
+    onError: (error) => {
+      // A 400 from the backend carries the validation message for the retention field.
+      if (error?.status === 400) setRetentionError(error.message);
+    },
   });
 
   useEffect(() => {
     if (settings) {
-      setFormData({
-        enabled: settings.enabled,
-        googleDriveFolderId: settings.googleDriveFolderId || '',
-        intervalHours: settings.intervalHours || 24,
-      });
+      setFormData(formFromSettings(settings));
     }
   }, [settings]);
 
+  const extended = supportsExtendedBackup(settings);
+  const isS3 = extended && formData.targetType === 'S3';
   const run = describeBackupRun(settings);
   const failedById = Object.fromEntries((run?.failedInstances ?? []).map((f) => [f.externalId, f]));
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    mutation.mutate(formData);
+    if (extended) {
+      const error = validateRetention(formData.retentionCount);
+      setRetentionError(error);
+      if (error) return;
+    }
+    mutation.mutate(buildPayload(formData, extended));
   };
 
   const handleChange = (field, value) => {
+    if (field === 'retentionCount') setRetentionError(null);
     setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const textField = (field, label, placeholder) => (
+    <div>
+      <label htmlFor={field} className="block text-sm font-medium text-muted mb-1">{label}</label>
+      <input
+        type="text"
+        id={field}
+        value={formData[field]}
+        onChange={(e) => handleChange(field, e.target.value)}
+        className={INPUT_CLASS}
+        placeholder={placeholder}
+      />
+    </div>
+  );
+
+  // Secrets are never prefilled; the placeholder tells the user whether one is stored.
+  const secretField = (field, label, kind) => {
+    const placeholder = isSecretConfigured(settings, field) ? SECRET_PLACEHOLDER : '';
+    return (
+      <div key={field}>
+        <label htmlFor={field} className="block text-sm font-medium text-muted mb-1">{label}</label>
+        {kind === 'textarea' ? (
+          <textarea
+            id={field}
+            rows={4}
+            value={formData[field]}
+            onChange={(e) => handleChange(field, e.target.value)}
+            className={INPUT_CLASS}
+            placeholder={placeholder}
+            autoComplete="off"
+          />
+        ) : (
+          <input
+            type="password"
+            id={field}
+            value={formData[field]}
+            onChange={(e) => handleChange(field, e.target.value)}
+            className={INPUT_CLASS}
+            placeholder={placeholder}
+            autoComplete="new-password"
+          />
+        )}
+      </div>
+    );
   };
 
   if (licenseLoading || (backupsEnabled && settingsLoading)) {
@@ -177,7 +238,7 @@ export default function BackupSettingsPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Einstellungen" title="Backups" description="Konfiguriere automatische Backups deiner Workflows auf Google Drive." />
+      <PageHeader eyebrow="Einstellungen" title="Backups" description="Konfiguriere automatische Backups deiner Workflows auf Google Drive oder S3." />
 
       <div className="space-y-6">
         <div className="bg-card rounded-xl border border-border p-6">
@@ -213,7 +274,7 @@ export default function BackupSettingsPage() {
                         <div className="text-sm font-medium text-foreground truncate">{instance.name}</div>
                         {failure && (
                           <div className="text-xs text-danger truncate" title={failure.errorMessage || undefined}>
-                            {backupErrorHint(failure.errorCategory)}
+                            {backupErrorHint(failure.errorCategory, settings?.targetType)}
                           </div>
                         )}
                       </div>
@@ -264,6 +325,46 @@ export default function BackupSettingsPage() {
             </div>
 
             <div className={`space-y-6 transition-opacity duration-200 ${formData.enabled ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
+              {extended && (
+                <div>
+                  <label htmlFor="targetType" className="block text-sm font-medium text-muted mb-1">
+                    Backup-Ziel
+                  </label>
+                  <select
+                    id="targetType"
+                    value={formData.targetType}
+                    onChange={(e) => handleChange('targetType', e.target.value)}
+                    className={INPUT_CLASS}
+                  >
+                    <option value="GOOGLE_DRIVE">Google Drive</option>
+                    <option value="S3">S3-kompatibel</option>
+                  </select>
+                </div>
+              )}
+
+              {isS3 ? (
+                <>
+                  {textField('s3Endpoint', 'Endpoint', 'https://s3.example.com')}
+                  {textField('s3Region', 'Region', 'z.B. eu-central-1')}
+                  {textField('s3Bucket', 'Bucket', 'z.B. controla-backups')}
+                  {textField('s3Prefix', 'Präfix (optional)', 'z.B. controla/')}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label htmlFor="s3PathStyle" className="block text-sm font-medium text-muted">Path-Style</label>
+                      <p className="text-sm text-muted">Für MinIO nötig.</p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      id="s3PathStyle"
+                      checked={formData.s3PathStyle}
+                      onChange={(e) => handleChange('s3PathStyle', e.target.checked)}
+                    />
+                  </div>
+                  {textField('s3AccessKeyId', 'Access Key ID', '')}
+                  {secretField('s3SecretAccessKey', 'Secret Access Key', 'input')}
+                </>
+              ) : (
+                <>
               <div>
                 <label htmlFor="googleDriveFolderId" className="block text-sm font-medium text-muted mb-1">
                   Google Drive Folder ID
@@ -282,6 +383,17 @@ export default function BackupSettingsPage() {
                 </p>
               </div>
 
+              {extended && (
+                <>
+                  {secretField('clientSecret', 'Client Secret', 'input')}
+                  {secretField('refreshToken', 'Refresh Token', 'input')}
+                  {secretField('serviceAccountJson', 'Service-Account-JSON', 'textarea')}
+                </>
+              )}
+
+                </>
+              )}
+
               <div>
                 <label htmlFor="intervalHours" className="block text-sm font-medium text-muted mb-1">
                   Backup-Intervall (Stunden)
@@ -298,6 +410,30 @@ export default function BackupSettingsPage() {
                   <option value={720}>Monatlich</option>
                 </select>
               </div>
+
+              {extended && (
+                <div>
+                  <label htmlFor="retentionCount" className="block text-sm font-medium text-muted mb-1">
+                    Aufbewahrung: letzte N Sicherungen je Instanz behalten
+                  </label>
+                  <input
+                    type="number"
+                    id="retentionCount"
+                    min={1}
+                    max={365}
+                    value={formData.retentionCount}
+                    onChange={(e) => handleChange('retentionCount', e.target.value)}
+                    className={INPUT_CLASS}
+                    aria-invalid={retentionError ? 'true' : undefined}
+                    aria-describedby="retentionCountHelp"
+                    placeholder="Alle behalten"
+                  />
+                  {retentionError && <p role="alert" className="mt-1 text-sm text-danger">{retentionError}</p>}
+                  <p id="retentionCountHelp" className="mt-1 text-sm text-muted">
+                    Ältere Sicherungen werden nach einem erfolgreichen Export gelöscht. Leer lassen, um alle Sicherungen zu behalten (1 bis 365).
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="pt-4 border-t border-border flex justify-end">
