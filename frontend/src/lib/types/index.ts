@@ -380,6 +380,8 @@ export interface WorkflowCopyCheck {
   key: string;
   status: WorkflowCopyCheckStatus;
   message: string;
+  /** Which side the check concerns. Optional: older backends do not deliver it. */
+  scope?: 'SOURCE' | 'TARGET' | 'BOTH';
 }
 
 export interface WorkflowCopyPreflight {

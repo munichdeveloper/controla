@@ -9,6 +9,7 @@ import { FEATURES } from '@/lib/license/features';
 import type { InstanceSummary, WorkflowCopyPlan, WorkflowCopyPreflight } from '@/lib/types';
 import {
   NotAllowedNotice, PlanView, PreflightStep, TargetList, WorkflowCopyAction, WorkflowCopyDialog, WorkflowCopyError, copyTargets,
+  groupPreflightChecks,
 } from './WorkflowCopyDialog';
 
 vi.mock('@/lib/license/LicenseContext', () => ({ useLicense: vi.fn() }));
@@ -249,5 +250,52 @@ describe('community package usage and permissions', () => {
     expect(html).toContain('übersprungen');
     expect(html).toContain('Flow0, Flow1');
     expect(renderToStaticMarkup(createElement(NotAllowedNotice, { plan: withPackage({ action: 'INSTALL' }) }))).toBe('');
+  });
+});
+
+describe('preflight grouping by scope', () => {
+  const scoped: WorkflowCopyPreflight = {
+    ...preflight,
+    checks: [
+      { key: 'version_match', status: 'OK', message: 'Versionen passen', scope: 'BOTH' },
+      { key: 'target_free', status: 'OK', message: 'Ziel frei', scope: 'TARGET' },
+      { key: 'source_active', status: 'OK', message: 'Quelle aktiv', scope: 'SOURCE' },
+      { key: 'target_old', status: 'BLOCK', message: 'Ziel zu alt', scope: 'TARGET' },
+      { key: 'community_packages', status: 'WARN', message: 'Pakete fehlen', scope: 'BOTH' },
+      { key: 'source_warn', status: 'WARN', message: 'Quelle unvollständig', scope: 'SOURCE' },
+    ],
+  };
+
+  it('groups checks under source, target and comparison headings', () => {
+    const html = renderStep(scoped);
+    expect(html).toContain('Quelle: Quelle');
+    expect(html).toContain('Ziel: Ziel');
+    expect(html).toContain('Vergleich');
+    const source = html.indexOf('Quelle: Quelle');
+    const target = html.indexOf('Ziel: Ziel');
+    const both = html.indexOf('Vergleich');
+    expect(source).toBeLessThan(target);
+    expect(target).toBeLessThan(both);
+    expect(html.slice(source, target)).toContain('Quelle aktiv');
+    expect(html.slice(target, both)).toContain('Ziel zu alt');
+    expect(html.slice(both)).toContain('Versionen passen');
+  });
+
+  it('orders each group BLOCK, then WARN, then OK', () => {
+    const groups = groupPreflightChecks(scoped.checks);
+    expect(groups.target.map(check => check.status)).toEqual(['BLOCK', 'OK']);
+    expect(groups.source.map(check => check.status)).toEqual(['WARN', 'OK']);
+    expect(groups.both.map(check => check.status)).toEqual(['WARN', 'OK']);
+    const html = renderStep(scoped);
+    expect(html.indexOf('Quelle unvollständig')).toBeGreaterThan(html.indexOf('Quelle: Quelle'));
+    expect(html.indexOf('Quelle unvollständig')).toBeLessThan(html.indexOf('Quelle aktiv'));
+  });
+
+  it('keeps the plain list without scope', () => {
+    const html = renderStep(preflight);
+    expect(html).not.toContain('Vergleich');
+    expect(html).not.toContain('Quelle: Quelle');
+    expect(html).toContain('Versionen passen');
+    expect(html).toContain('Pakete fehlen');
   });
 });
