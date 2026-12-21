@@ -255,13 +255,47 @@ describe('community package usage and permissions', () => {
     expect(render(withPackage({ action: 'FUTURE_ACTION' }))).toContain('FUTURE_ACTION');
   });
 
-  it('warns before copying about skipped workflows only for NOT_ALLOWED', () => {
+  it('warns before copying about affected workflows only for NOT_ALLOWED', () => {
     const html = renderToStaticMarkup(createElement(NotAllowedNotice, {
       plan: withPackage({ action: 'NOT_ALLOWED', workflows: wf(2) }),
     }));
-    expect(html).toContain('übersprungen');
     expect(html).toContain('Flow0, Flow1');
     expect(renderToStaticMarkup(createElement(NotAllowedNotice, { plan: withPackage({ action: 'INSTALL' }) }))).toBe('');
+  });
+
+  const copiedText = 'werden kopiert, laufen aber erst, wenn das Paket auf dem Ziel installiert ist';
+  const noticeFor = (value: WorkflowCopyPlan) => renderToStaticMarkup(createElement(NotAllowedNotice, { plan: value }));
+  const withActions = (actions: Record<string, string>): WorkflowCopyPlan => ({
+    ...withPackage({ action: 'NOT_ALLOWED', workflows: wf(2) }),
+    workflows: Object.entries(actions).map(([sourceId, action]) => ({
+      sourceId, name: sourceId, active: true, action, reason: 'SELECTED', note: null,
+    })),
+  });
+
+  it('names only skipped workflows when every affected workflow is SKIP', () => {
+    const html = noticeFor(withActions({ 'wf-0': 'SKIP', 'wf-1': 'SKIP' }));
+    expect(html).toContain('Die betroffenen Workflows werden übersprungen: Flow0, Flow1.');
+    expect(html).not.toContain(copiedText);
+    expect(html).toContain('Das Ziel lässt nicht von n8n geprüfte Community-Pakete nicht zu');
+  });
+
+  it('names only copied workflows when no affected workflow is SKIP', () => {
+    const html = noticeFor(withActions({ 'wf-0': 'CREATE', 'wf-1': 'CREATE' }));
+    expect(html).toContain(`Die betroffenen Workflows ${copiedText}: Flow0, Flow1.`);
+    expect(html).not.toContain('übersprungen');
+    expect(html).toContain('Das Ziel lässt nicht von n8n geprüfte Community-Pakete nicht zu');
+  });
+
+  it('splits a mixed set into skipped and copied workflows', () => {
+    const html = noticeFor(withActions({ 'wf-0': 'SKIP', 'wf-1': 'CREATE' }));
+    expect(html).toContain('Die betroffenen Workflows werden übersprungen: Flow0.');
+    expect(html).toContain(`Die betroffenen Workflows ${copiedText}: Flow1.`);
+  });
+
+  it('treats affected workflows missing from the plan as copied', () => {
+    const html = noticeFor(withActions({ 'wf-0': 'SKIP' }));
+    expect(html).toContain('übersprungen: Flow0.');
+    expect(html).toContain(`${copiedText}: Flow1.`);
   });
 });
 
