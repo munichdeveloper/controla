@@ -2,7 +2,7 @@ import { test, expect, mockApi, seedSession } from './fixtures.mjs';
 
 const longError = `WorkflowError:${'details'.repeat(20)}`;
 
-test('dashboard table card does not stretch to the height of the error panel at xl', async ({ page }) => {
+test('dashboard table card matches the error panel height and tiles align with table and panel at xl', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const api = await mockApi(page);
   api.instances.push(
@@ -26,15 +26,21 @@ test('dashboard table card does not stretch to the height of the error panel at 
   await expect(page.locator('aside').filter({ hasText: 'Letzter Fehler' })).toContainText(longError);
 
   const card = table.locator('..');
-  const lastRow = table.locator('tbody tr').last();
   const cardBox = await card.boundingBox();
-  const rowBox = await lastRow.boundingBox();
   const panelBox = await page.locator('aside').filter({ hasText: 'Letzter Fehler' }).boundingBox();
 
-  // The error panel is meaningfully taller than the table, so a stretched card would be visible.
-  expect(panelBox.height).toBeGreaterThan(cardBox.height + 50);
-  // The card ends directly below the last instance row (allowing for its 1px bottom border).
-  expect(cardBox.y + cardBox.height - (rowBox.y + rowBox.height)).toBeLessThanOrEqual(2);
+  // Card and panel are equally tall and end flush at the bottom.
+  expect(Math.abs(cardBox.y + cardBox.height - (panelBox.y + panelBox.height))).toBeLessThanOrEqual(2);
+
+  // Stat tiles line up with the table card (first three) and the panel (fourth).
+  const tiles = [];
+  for (const label of ['Instanzen', 'Erreichbar', 'Fehler 24 h', 'Updates verfügbar']) {
+    tiles.push(await page.getByText(label, { exact: true }).first().locator('..').boundingBox());
+  }
+  expect(Math.abs(tiles[0].x - cardBox.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(tiles[2].x + tiles[2].width - (cardBox.x + cardBox.width))).toBeLessThanOrEqual(1);
+  expect(Math.abs(tiles[3].x - panelBox.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(tiles[3].x + tiles[3].width - (panelBox.x + panelBox.width))).toBeLessThanOrEqual(1);
 
   // Archived instances appear only in the archive section, not in the table.
   await expect(table.getByRole('link', { name: 'Archivierte Instanz', exact: true })).toHaveCount(0);
