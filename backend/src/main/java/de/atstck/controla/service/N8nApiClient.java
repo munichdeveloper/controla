@@ -33,6 +33,9 @@ public class N8nApiClient {
     private static final int MAX_SUMMARY_PAGES = 10;
     private static final int WORKFLOW_PAGE_SIZE = 250;
     private static final int MAX_WORKFLOW_PAGES = 10;
+    private static final int EXECUTION_PAGE_SIZE = 250;
+    /** Upper bound of execution requests when looking for each workflow's last run / last error. */
+    static final int MAX_EXECUTION_PAGES = 10;
     private static final Duration WORKFLOW_NAME_TTL = Duration.ofMinutes(5);
 
     private record NameKey(String baseUrl, String apiKey) {
@@ -257,68 +260,77 @@ public class N8nApiClient {
             throw new RuntimeException("Failed to fetch workflows from n8n: " + e.getMessage(), e);
         }
 
-        // Fetch recent executions to populate lastRunAt and lastErrorAt
-        try {
-            String executionsUrl = baseUrl.replaceAll("/$", "") + "/api/v1/executions?limit=250";
-            ResponseEntity<Map> execResponse = restTemplate.exchange(executionsUrl, HttpMethod.GET, entity, Map.class);
-            Map<String, Object> execBody = execResponse.getBody();
-
-            if (execBody != null && execBody.containsKey("data")) {
-                List<Map<String, Object>> executions = (List<Map<String, Object>>) execBody.get("data");
-
-                Map<String, Instant> lastRuns = new HashMap<>();
-                Map<String, Instant> lastErrors = new HashMap<>();
-
-                for (Map<String, Object> exec : executions) {
-                    String wfId = (String) exec.get("workflowId");
-                    String finished = String.valueOf(exec.get("finished")); // boolean or string
-                    String startedAtStr = (String) exec.get("startedAt");
-                    Instant startedAt = null;
-                    try {
-                        if (startedAtStr != null) startedAt = Instant.parse(startedAtStr);
-                    } catch (Exception ignored) {
-                    }
-
-                    if (wfId != null && startedAt != null) {
-                        // Update last run if this execution is newer
-                        if (!lastRuns.containsKey(wfId) || startedAt.isAfter(lastRuns.get(wfId))) {
-                            lastRuns.put(wfId, startedAt);
-                        }
-
-                        // Check for error status. n8n execution object usually has "finished": false/true, "mode": "manual"/"trigger" etc.
-                        // But list endpoint might not have full status.
-                        // However, we can check if we can infer error.
-                        // Actually, let's check if there is a 'stoppedAt' and if it failed?
-                        // The list endpoint returns objects like: { id, finished, mode, retryOf, retrySuccessId, status, startedAt, stoppedAt, workflowId, waitTill }
-                        // 'status' field exists in recent n8n versions: "success", "error", "waiting", "crashed", "canceled"
-
-                        String status = (String) exec.get("status");
-                        if ("error".equalsIgnoreCase(status) || "crashed".equalsIgnoreCase(status)) {
-                            if (!lastErrors.containsKey(wfId) || startedAt.isAfter(lastErrors.get(wfId))) {
-                                lastErrors.put(wfId, startedAt);
-                            }
-                        }
-                    }
-                }
-
-                for (WorkflowDto wf : workflows) {
-                    if (lastRuns.containsKey(wf.getId())) {
-                        wf.setLastRunAt(lastRuns.get(wf.getId()));
-                    }
-                    if (lastErrors.containsKey(wf.getId())) {
-                        wf.setLastErrorAt(lastErrors.get(wf.getId()));
-                    }
-                }
-            }
-        } catch (Exception e) {
-            // Ignore execution fetch errors, just return workflows without stats
-            logger.warn("Failed to fetch executions for stats: {}", e.getMessage());
-        }
+        applyRunStats(baseUrl.replaceAll("/$", ""), entity, workflows);
 
         // Sort by name
         workflows.sort(Comparator.comparing(WorkflowDto::getName, String.CASE_INSENSITIVE_ORDER));
 
         return workflows;
+    }
+
+    /**
+     * Fills lastRunAt / lastErrorAt from the executions. n8n returns them newest first and pages them by
+     * {@code nextCursor}; paging continues until every workflow has a run or {@link #MAX_EXECUTION_PAGES}
+     * is reached, so a frequently running workflow cannot hide the others. If the executions cannot be
+     * read, no workflow gets stats and each is flagged {@code runStatsAvailable = false}.
+     */
+    private void applyRunStats(String base, HttpEntity<Void> entity, List<WorkflowDto> workflows) {
+        Map<String, Instant> lastRuns = new HashMap<>();
+        Map<String, Instant> lastErrors = new HashMap<>();
+        Set<String> missing = workflows.stream().map(WorkflowDto::getId).filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
+        try {
+            String cursor = null;
+            for (int page = 0; page < MAX_EXECUTION_PAGES && !missing.isEmpty(); page++) {
+                String url = base + "/api/v1/executions?limit=" + EXECUTION_PAGE_SIZE
+                        + (cursor != null ? "&cursor={cursor}" : "");
+                Map<String, Object> uriVariables = cursor != null ? Map.of("cursor", cursor) : Map.of();
+                ResponseEntity<Map> response = restTemplate.exchange(url, HttpMethod.GET, entity, Map.class, uriVariables);
+                Map<String, Object> body = response.getBody();
+                if (body == null) {
+                    throw new IllegalStateException("empty executions response");
+                }
+                if (body.get("data") instanceof List<?> data) {
+                    for (Object item : data) {
+                        if (item instanceof Map<?, ?> exec) {
+                            recordExecution(exec, lastRuns, lastErrors);
+                            Object wfId = exec.get("workflowId");
+                            if (wfId != null) {
+                                missing.remove(String.valueOf(wfId));
+                            }
+                        }
+                    }
+                }
+                Object next = body.get("nextCursor");
+                cursor = next instanceof String s && !s.isBlank() ? s : null;
+                if (cursor == null) {
+                    break;
+                }
+            }
+        } catch (Exception e) {
+            logger.warn("Failed to fetch executions for stats: {}", e.getMessage());
+            workflows.forEach(wf -> wf.setRunStatsAvailable(false));
+            return;
+        }
+        for (WorkflowDto wf : workflows) {
+            wf.setLastRunAt(lastRuns.get(wf.getId()));
+            wf.setLastErrorAt(lastErrors.get(wf.getId()));
+        }
+    }
+
+    private void recordExecution(Map<?, ?> exec, Map<String, Instant> lastRuns, Map<String, Instant> lastErrors) {
+        Object wfId = exec.get("workflowId");
+        Instant startedAt = parseInstant(exec.get("startedAt"));
+        if (wfId == null || startedAt == null) {
+            return;
+        }
+        String id = String.valueOf(wfId);
+        lastRuns.merge(id, startedAt, (a, b) -> b.isAfter(a) ? b : a);
+        // 'status' exists in recent n8n versions: "success", "error", "waiting", "crashed", "canceled"
+        String status = exec.get("status") instanceof String st ? st : null;
+        if ("error".equalsIgnoreCase(status) || "crashed".equalsIgnoreCase(status)) {
+            lastErrors.merge(id, startedAt, (a, b) -> b.isAfter(a) ? b : a);
+        }
     }
 
     private WorkflowDto mapToWorkflowDto(Map<String, Object> data) {

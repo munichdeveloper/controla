@@ -34,6 +34,12 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { MaintenanceWindows } from '@/components/maintenance/MaintenanceWindows';
 import { useCurrentMaintenance, maintenanceDetail } from '@/components/maintenance/maintenance';
 
+const ACTIVE_TOOLTIP =
+  'In n8n aktiviert: Trigger sind scharf. Sagt nichts darüber, ob der Workflow schon gelaufen ist.';
+const NEVER_RAN_TOOLTIP =
+  'Keine gespeicherte Ausführung in n8n gefunden (n8n speichert je nach Einstellung nicht jede Ausführung).';
+const STATS_UNKNOWN_TOOLTIP = 'Die Ausführungen konnten nicht aus n8n geladen werden.';
+
 function VersionBadge({ version, latestVersion }) {
   const updateState = getVersionUpdateState(version, latestVersion);
 
@@ -602,6 +608,7 @@ export default function InstanceDetailPage() {
               <div className="flex space-x-2">
                 <button
                   onClick={() => setWorkflowFilter('active')}
+                  title={ACTIVE_TOOLTIP}
                   className={`px-3 py-1 text-xs font-medium rounded-full transition-all ${
                     workflowFilter === 'active'
                       ? 'bg-primary/10 text-primary'
@@ -738,7 +745,7 @@ export default function InstanceDetailPage() {
                           <div className="text-xs text-muted font-mono mt-0.5">{workflow.id}</div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2.5 py-0.5 text-xs font-medium rounded-full border ${
+                          <span title={workflow.active ? ACTIVE_TOOLTIP : undefined} className={`px-2.5 py-0.5 text-xs font-medium rounded-full border ${
                             workflow.active
                               ? 'bg-primary/5 text-primary border-primary/20'
                               : 'bg-background text-muted border-border'
@@ -747,10 +754,18 @@ export default function InstanceDetailPage() {
                           </span>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
-                          {workflow.lastRunAt ? formatRelativeTime(workflow.lastRunAt) : 'Nie'}
+                          {workflow.lastRunAt ? formatRelativeTime(workflow.lastRunAt) : workflow.runStatsAvailable === false ? (
+                            <span title={STATS_UNKNOWN_TOOLTIP}>unbekannt</span>
+                          ) : (
+                            <span title={NEVER_RAN_TOOLTIP}>Nie</span>
+                          )}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
-                          {workflow.lastErrorAt ? formatRelativeTime(workflow.lastErrorAt) : 'Kein Fehler'}
+                          {workflow.lastErrorAt ? formatRelativeTime(workflow.lastErrorAt) : workflow.runStatsAvailable === false ? (
+                            <span title={STATS_UNKNOWN_TOOLTIP}>unbekannt</span>
+                          ) : (
+                            'Kein Fehler'
+                          )}
                         </td>
                       </tr>
                     ))}
