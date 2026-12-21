@@ -326,6 +326,7 @@ public class N8nApiClient {
         dto.setId((String) data.get("id"));
         dto.setName((String) data.get("name"));
         dto.setActive(Boolean.TRUE.equals(data.get("active")));
+        dto.setArchived(Boolean.TRUE.equals(data.get("isArchived")));
         // Note: lastRunAt and lastErrorAt are not available in the standard /workflows endpoint
         // They would require fetching execution history which is heavier.
         return dto;
