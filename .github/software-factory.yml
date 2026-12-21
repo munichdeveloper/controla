@@ -56,8 +56,6 @@ workers:
     enabled: false
   coding:
     enabled: true
-    # Johannes 2026-12-16: package registries through the harness proxy (harness #36, SF 0.39.3); restored after rollout dropped it (sf-manager #171).
-    registries: true
     agents:
       - agent: claude
         model: claude-sonnet-5-5
@@ -81,6 +79,8 @@ workers:
         reasoningEffort: high
         credential: subscription
     validationWorkflow: null
+    # Johannes 2026-12-16: package registries through the harness proxy (harness #36, SF 0.39.3); restored after rollout dropped it (sf-manager #171).
+    registries: true
   review: false
 reporting:
   persistDecisions: true
