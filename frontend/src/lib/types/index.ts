@@ -87,10 +87,30 @@ export interface BackupFailedInstance {
   lastAttemptAt?: string | null;
 }
 
+export type BackupTargetType = 'GOOGLE_DRIVE' | 'S3';
+
 export interface BackupSettings {
   enabled: boolean;
   googleDriveFolderId: string;
   intervalHours: number;
+  /** Keep the last N backups per instance (1-365); null keeps all. Only sent by newer Premium backends. */
+  retentionCount?: number | null;
+  targetType?: BackupTargetType;
+  s3Endpoint?: string | null;
+  s3Region?: string | null;
+  s3Bucket?: string | null;
+  s3Prefix?: string | null;
+  s3PathStyle?: boolean;
+  s3AccessKeyId?: string | null;
+  /** Secrets are write-only: null on save keeps the stored value, the backend never returns them. */
+  s3SecretAccessKey?: string | null;
+  clientSecret?: string | null;
+  refreshToken?: string | null;
+  serviceAccountJson?: string | null;
+  s3SecretConfigured?: boolean;
+  clientSecretConfigured?: boolean;
+  refreshTokenConfigured?: boolean;
+  serviceAccountConfigured?: boolean;
   lastBackupAt?: string;
   /** Result of the most recent scheduled run; only sent by Premium backends that record it. */
   lastAttemptAt?: string | null;
