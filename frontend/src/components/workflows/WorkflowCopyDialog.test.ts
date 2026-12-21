@@ -149,6 +149,18 @@ describe('plan', () => {
     }
   });
 
+  it('translates every workflow action and reason the backend sends', () => {
+    const html = renderToStaticMarkup(createElement(PlanView, { plan: { ...plan, workflows: [
+      { sourceId: 'wf-1', name: 'A', active: false, action: 'CREATE_ARCHIVED', reason: 'SUB_WORKFLOW' },
+      { sourceId: 'wf-2', name: 'B', active: false, action: 'CREATE_AS_NEW', reason: 'ERROR_WORKFLOW' },
+    ] } }));
+    expect(html).toContain('Wird angelegt und archiviert');
+    expect(html).toContain('Wird als neuer Workflow angelegt');
+    expect(html).toContain('Unter-Workflow');
+    expect(html).toContain('Fehler-Workflow');
+    for (const code of ['CREATE_ARCHIVED', 'CREATE_AS_NEW', 'SUB_WORKFLOW', 'ERROR_WORKFLOW']) expect(html).not.toContain(code);
+  });
+
   it('omits optional sections the backend does not deliver', () => {
     const { communityPackages: _packages, tags: _tags, folders: _folders, ...minimal } = plan;
     const html = renderToStaticMarkup(createElement(PlanView, { plan: { ...minimal, warnings: [] } }));
@@ -297,5 +309,19 @@ describe('preflight grouping by scope', () => {
     expect(html).not.toContain('Quelle: Quelle');
     expect(html).toContain('Versionen passen');
     expect(html).toContain('Pakete fehlen');
+  });
+
+  it('puts source and target side by side and the comparison below', () => {
+    const html = renderStep(scoped);
+    const grid = html.indexOf('sm:grid-cols-2');
+    expect(grid).toBeGreaterThan(-1);
+    expect(grid).toBeLessThan(html.indexOf('Quelle: Quelle'));
+    expect(html.indexOf('</div>', html.indexOf('Ziel zu alt'))).toBeLessThan(html.indexOf('Vergleich'));
+  });
+
+  it('shows "unbekannt" instead of an empty version', () => {
+    const html = renderStep({ ...scoped, source: { ...scoped.source, version: null as unknown as string } });
+    expect(html).toContain('(n8n unbekannt)');
+    expect(html).not.toContain('(n8n )');
   });
 });
