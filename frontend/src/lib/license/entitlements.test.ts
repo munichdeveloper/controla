@@ -27,6 +27,13 @@ describe('server entitlements and version compatibility', () => {
     expect(featureEnabled(license({}, 'Community Edition'), 'workflow.import')).toBe(false);
     expect(featureEnabled(license({ 'backup.scheduled': false }), 'workflow.import')).toBe(false);
   });
+  it('lets the anonymous login bootstrap switch on e-mail login, but no tenant feature', () => {
+    const anonymous: LicenseInfo = { ...license({ 'auth.emailLogin': true, 'workflow.import': true }), tenantBound: false };
+    expect(featureEnabled(anonymous, 'auth.emailLogin')).toBe(true);
+    expect(featureEnabled(anonymous, 'workflow.import')).toBe(false);
+    expect(featureEnabled({ ...license({}), tenantBound: false }, 'auth.emailLogin')).toBe(false);
+    expect(featureEnabled({ ...license({ 'auth.emailLogin': false }), tenantBound: false }, 'auth.emailLogin')).toBe(false);
+  });
   it('does not apply the legacy fallback to modern tenant-bound responses', () => {
     const solo: LicenseInfo = { ...license({ 'diagnostics.report': true }), tenantBound: true, plan: 'solo' };
     for (const key of ['workflow.import', 'backup.scheduled', 'companion.manage'])
