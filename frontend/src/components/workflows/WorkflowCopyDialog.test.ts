@@ -151,8 +151,8 @@ describe('plan', () => {
 
   it('translates every workflow action and reason the backend sends', () => {
     const html = renderToStaticMarkup(createElement(PlanView, { plan: { ...plan, workflows: [
-      { sourceId: 'wf-1', name: 'A', active: false, action: 'CREATE_ARCHIVED', reason: 'SUB_WORKFLOW' },
-      { sourceId: 'wf-2', name: 'B', active: false, action: 'CREATE_AS_NEW', reason: 'ERROR_WORKFLOW' },
+      { sourceId: 'wf-1', name: 'A', active: false, action: 'CREATE_ARCHIVED', reason: 'SUB_WORKFLOW', note: null },
+      { sourceId: 'wf-2', name: 'B', active: false, action: 'CREATE_AS_NEW', reason: 'ERROR_WORKFLOW', note: null },
     ] } }));
     expect(html).toContain('Wird angelegt und archiviert');
     expect(html).toContain('Wird als neuer Workflow angelegt');
