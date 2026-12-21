@@ -26,7 +26,7 @@ import { CompanionSection, CompanionIndicator } from '@/components/companion';
 import { DiagnosticsSection } from '@/components/diagnostics/DiagnosticsSection';
 import { ServicesSection } from '@/components/services/ServicesSection';
 import { WorkflowCopyAction } from '@/components/workflows/WorkflowCopyDialog';
-import { WorkflowTable, ArchivedFilter, supportsArchived, filterWorkflows, groupWorkflows } from '@/components/workflows/WorkflowTable';
+import { WorkflowTable, ACTIVE_TOOLTIP, ArchivedFilter, supportsArchived, filterWorkflows, groupWorkflows } from '@/components/workflows/WorkflowTable';
 import { WorkflowCopyHistory } from '@/components/workflows/WorkflowCopyReport';
 import { ServicesTab } from '@/components/services/ServicesTab';
 import { DiagnosticSnapshotDialog } from '@/components/diagnostics/DiagnosticSnapshotDialog';
@@ -586,6 +586,7 @@ export default function InstanceDetailPage() {
               <div className="flex space-x-2">
                 <button
                   onClick={() => setWorkflowFilter('active')}
+                  title={ACTIVE_TOOLTIP}
                   className={`px-3 py-1 text-xs font-medium rounded-full transition-all ${
                     workflowFilter === 'active'
                       ? 'bg-primary/10 text-primary'

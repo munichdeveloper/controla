@@ -381,6 +381,9 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "runStatsAvailable" : {
+            "type" : "boolean"
           }
         },
         "type" : "object"

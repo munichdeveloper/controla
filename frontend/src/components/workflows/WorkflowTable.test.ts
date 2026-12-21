@@ -49,3 +49,20 @@ describe('archived workflows', () => {
     expect(html).toContain('checked');
   });
 });
+
+describe('run stats', () => {
+  it('explains never-run workflows and the active badge', () => {
+    const html = render([{ id: 'x', name: 'X', active: true }], false);
+    expect(html).toContain('Nie');
+    expect(html).toContain('Keine gespeicherte Ausführung in n8n gefunden');
+    expect(html).toContain('In n8n aktiviert: Trigger sind scharf.');
+    expect(html).toContain('Kein Fehler');
+  });
+
+  it('shows unbekannt when the run stats are unavailable', () => {
+    const html = render([{ id: 'x', name: 'X', active: true, runStatsAvailable: false }], false);
+    expect(html.match(/unbekannt/g)).toHaveLength(2);
+    expect(html).not.toContain('Nie<');
+    expect(html).not.toContain('Kein Fehler');
+  });
+});
