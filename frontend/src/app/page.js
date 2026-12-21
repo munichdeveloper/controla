@@ -451,7 +451,7 @@ export default function Dashboard() {
     { label: 'Updates verfügbar', value: updateCount, tone: '' },
   ];
   const renderStat = (stat) => (
-    <div key={stat.label} className="rounded-xl border border-border bg-card p-4">
+    <div key={stat.label} data-testid="stat-tile" className="rounded-xl border border-border bg-card p-4">
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted sm:text-xs">{stat.label}</p>
       <p className={`mt-2 font-display text-3xl font-semibold ${stat.tone || 'text-foreground'}`}>{stat.value}</p>
       {stat.hint && <p className="mt-1 text-xs text-danger">{stat.hint}</p>}

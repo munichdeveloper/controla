@@ -33,10 +33,10 @@ test('dashboard table card matches the error panel height and tiles align with t
   expect(Math.abs(cardBox.y + cardBox.height - (panelBox.y + panelBox.height))).toBeLessThanOrEqual(2);
 
   // Stat tiles line up with the table card (first three) and the panel (fourth).
+  const tileLocator = page.getByTestId('stat-tile');
+  await expect(tileLocator).toHaveCount(4);
   const tiles = [];
-  for (const label of ['Instanzen', 'Erreichbar', 'Fehler 24 h', 'Updates verfügbar']) {
-    tiles.push(await page.getByText(label, { exact: true }).first().locator('..').boundingBox());
-  }
+  for (let i = 0; i < 4; i++) tiles.push(await tileLocator.nth(i).boundingBox());
   expect(Math.abs(tiles[0].x - cardBox.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(tiles[2].x + tiles[2].width - (cardBox.x + cardBox.width))).toBeLessThanOrEqual(1);
   expect(Math.abs(tiles[3].x - panelBox.x)).toBeLessThanOrEqual(1);
