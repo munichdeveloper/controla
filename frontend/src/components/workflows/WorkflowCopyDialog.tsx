@@ -8,7 +8,7 @@ import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
 import { WorkflowCopyRunView, createCopyStarter } from './WorkflowCopyReport';
 import type {
-  InstanceSummary, WorkflowCopyPlanPackage, WorkflowCopyCheckStatus, WorkflowCopyPlan, WorkflowCopyPreflight, WorkflowCopyStart,
+  InstanceSummary, WorkflowCopyPlanPackage, WorkflowCopyCheck, WorkflowCopyCheckStatus, WorkflowCopyPlan, WorkflowCopyPreflight, WorkflowCopyStart,
 } from '@/lib/types';
 
 /** Possible copy targets: every instance of the tenant except the source and archived ones. */
@@ -99,24 +99,64 @@ export function TargetList({ instances, selectedId, disabled, onSelect }: {
   );
 }
 
-export function PreflightChecks({ preflight }: { preflight: WorkflowCopyPreflight }) {
+const STATUS_ORDER: Record<WorkflowCopyCheckStatus, number> = { BLOCK: 0, WARN: 1, OK: 2 };
+
+/** Groups checks by scope (source, target, comparison). Within a group: BLOCK, then WARN, then OK; order otherwise kept. */
+export function groupPreflightChecks(checks: WorkflowCopyCheck[]) {
+  const byStatus = (a: WorkflowCopyCheck, b: WorkflowCopyCheck) =>
+    (STATUS_ORDER[a.status] ?? STATUS_ORDER.WARN) - (STATUS_ORDER[b.status] ?? STATUS_ORDER.WARN);
+  const sorted = (scope: WorkflowCopyCheck['scope']) =>
+    checks.filter(check => (check.scope ?? 'BOTH') === scope).sort(byStatus);
+  return { source: sorted('SOURCE'), target: sorted('TARGET'), both: sorted('BOTH') };
+}
+
+function CheckList({ checks }: { checks: WorkflowCopyCheck[] }) {
   return (
-    <div className="space-y-2 text-sm text-foreground">
-      <p className="text-xs text-muted">
-        {preflight.source.name} (n8n {preflight.source.version}) → {preflight.target.name} (n8n {preflight.target.version}),
-        {' '}{preflight.target.workflowCount} Workflows auf dem Ziel
-      </p>
-      <ul className="space-y-1">
-        {preflight.checks.map(check => {
-          const status = CHECK_STATUS[check.status] ?? CHECK_STATUS.WARN;
-          return (
-            <li key={check.key} className="flex items-start gap-2">
-              <span role="img" aria-label={status.label} className={`font-bold ${status.className}`}>{status.icon}</span>
-              <span>{check.message}</span>
-            </li>
-          );
-        })}
-      </ul>
+    <ul className="space-y-1">
+      {checks.map(check => {
+        const status = CHECK_STATUS[check.status] ?? CHECK_STATUS.WARN;
+        return (
+          <li key={check.key} className="flex items-start gap-2">
+            <span role="img" aria-label={status.label} className={`font-bold ${status.className}`}>{status.icon}</span>
+            <span>{check.message}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function PreflightChecks({ preflight }: { preflight: WorkflowCopyPreflight }) {
+  const header = (
+    <p className="text-xs text-muted">
+      {preflight.source.name} (n8n {preflight.source.version}) → {preflight.target.name} (n8n {preflight.target.version}),
+      {' '}{preflight.target.workflowCount} Workflows auf dem Ziel
+    </p>
+  );
+  // Without any scope (older backend) the checks stay one plain list.
+  if (!preflight.checks.some(check => check.scope)) {
+    return (
+      <div className="space-y-2 text-sm text-foreground">
+        {header}
+        <CheckList checks={preflight.checks} />
+      </div>
+    );
+  }
+  const groups = groupPreflightChecks(preflight.checks);
+  const sections: { key: string; title: string; checks: WorkflowCopyCheck[] }[] = [
+    { key: 'source', title: `Quelle: ${preflight.source.name}`, checks: groups.source },
+    { key: 'target', title: `Ziel: ${preflight.target.name}`, checks: groups.target },
+    { key: 'both', title: 'Vergleich', checks: groups.both },
+  ];
+  return (
+    <div className="space-y-3 text-sm text-foreground">
+      {header}
+      {sections.filter(section => section.checks.length > 0).map(section => (
+        <section key={section.key} className="space-y-1">
+          <h4 className="text-xs font-semibold text-muted">{section.title}</h4>
+          <CheckList checks={section.checks} />
+        </section>
+      ))}
     </div>
   );
 }
