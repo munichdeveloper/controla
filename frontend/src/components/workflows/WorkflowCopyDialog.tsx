@@ -24,6 +24,8 @@ const CHECK_STATUS: Record<WorkflowCopyCheckStatus, { icon: string; label: strin
 
 const LABELS: Record<string, string> = {
   CREATE: 'Wird angelegt',
+  CREATE_AS_NEW: 'Wird als neuer Workflow angelegt',
+  CREATE_ARCHIVED: 'Wird angelegt und archiviert',
   UPDATE: 'Wird aktualisiert',
   SKIP: 'Wird übersprungen',
   EXISTS: 'Vorhanden',
@@ -34,6 +36,11 @@ const LABELS: Record<string, string> = {
   PLACEHOLDER: 'Muss auf dem Ziel ausgefüllt werden',
   SELECTED: 'Ausgewählt',
   DEPENDENCY: 'Abhängigkeit',
+  SUB_WORKFLOW: 'Unter-Workflow',
+  ERROR_WORKFLOW: 'Fehler-Workflow',
+  OK: 'Vorhanden',
+  VERSION_DIFFERS: 'Andere Version',
+  UNKNOWN: 'Unbekannt',
   NOT_ALLOWED: 'Installation nicht erlaubt',
   UNKNOWN_PERMISSION: 'Erlaubnis unklar',
 };
@@ -126,11 +133,16 @@ function CheckList({ checks }: { checks: WorkflowCopyCheck[] }) {
   );
 }
 
+/** Version as shown in the preflight header; missing or unparsable versions read "unbekannt". */
+function versionText(version: string | null | undefined) {
+  return version && version !== 'unknown' ? version : 'unbekannt';
+}
+
 export function PreflightChecks({ preflight }: { preflight: WorkflowCopyPreflight }) {
   const header = (
     <p className="text-xs text-muted">
-      {preflight.source.name} (n8n {preflight.source.version}) → {preflight.target.name} (n8n {preflight.target.version}),
-      {' '}{preflight.target.workflowCount} Workflows auf dem Ziel
+      {preflight.source.name} (n8n {versionText(preflight.source.version)}) → {preflight.target.name} (n8n {versionText(preflight.target.version)})
+      {typeof preflight.target.workflowCount === 'number' && `, ${preflight.target.workflowCount} Workflows auf dem Ziel`}
     </p>
   );
   // Without any scope (older backend) the checks stay one plain list.
@@ -143,20 +155,21 @@ export function PreflightChecks({ preflight }: { preflight: WorkflowCopyPrefligh
     );
   }
   const groups = groupPreflightChecks(preflight.checks);
-  const sections: { key: string; title: string; checks: WorkflowCopyCheck[] }[] = [
-    { key: 'source', title: `Quelle: ${preflight.source.name}`, checks: groups.source },
-    { key: 'target', title: `Ziel: ${preflight.target.name}`, checks: groups.target },
-    { key: 'both', title: 'Vergleich', checks: groups.both },
-  ];
+  const section = (key: string, title: string, checks: WorkflowCopyCheck[]) => checks.length > 0 && (
+    <section key={key} className="space-y-1">
+      <h4 className="text-xs font-semibold text-muted">{title}</h4>
+      <CheckList checks={checks} />
+    </section>
+  );
+  // Source left, target right (stacked on narrow screens); the comparison of both spans the full width below.
   return (
     <div className="space-y-3 text-sm text-foreground">
       {header}
-      {sections.filter(section => section.checks.length > 0).map(section => (
-        <section key={section.key} className="space-y-1">
-          <h4 className="text-xs font-semibold text-muted">{section.title}</h4>
-          <CheckList checks={section.checks} />
-        </section>
-      ))}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {section('source', `Quelle: ${preflight.source.name}`, groups.source)}
+        {section('target', `Ziel: ${preflight.target.name}`, groups.target)}
+      </div>
+      {section('both', 'Vergleich', groups.both)}
     </div>
   );
 }
