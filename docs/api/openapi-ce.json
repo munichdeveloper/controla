@@ -365,6 +365,9 @@
           "active" : {
             "type" : "boolean"
           },
+          "archived" : {
+            "type" : "boolean"
+          },
           "id" : {
             "type" : "string"
           },
@@ -378,6 +381,9 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "runStatsAvailable" : {
+            "type" : "boolean"
           }
         },
         "type" : "object"

@@ -26,6 +26,7 @@ import { CompanionSection, CompanionIndicator } from '@/components/companion';
 import { DiagnosticsSection } from '@/components/diagnostics/DiagnosticsSection';
 import { ServicesSection } from '@/components/services/ServicesSection';
 import { WorkflowCopyAction } from '@/components/workflows/WorkflowCopyDialog';
+import { WorkflowTable, ACTIVE_TOOLTIP, ArchivedFilter, supportsArchived, filterWorkflows, groupWorkflows } from '@/components/workflows/WorkflowTable';
 import { WorkflowCopyHistory } from '@/components/workflows/WorkflowCopyReport';
 import { ServicesTab } from '@/components/services/ServicesTab';
 import { DiagnosticSnapshotDialog } from '@/components/diagnostics/DiagnosticSnapshotDialog';
@@ -33,12 +34,6 @@ import { FEATURES, INSTANCES_INCIDENTS, INSTANCES_UPTIME } from '@/lib/license/f
 import { useAuth } from '@/lib/auth/AuthContext';
 import { MaintenanceWindows } from '@/components/maintenance/MaintenanceWindows';
 import { useCurrentMaintenance, maintenanceDetail } from '@/components/maintenance/maintenance';
-
-const ACTIVE_TOOLTIP =
-  'In n8n aktiviert: Trigger sind scharf. Sagt nichts darüber, ob der Workflow schon gelaufen ist.';
-const NEVER_RAN_TOOLTIP =
-  'Keine gespeicherte Ausführung in n8n gefunden (n8n speichert je nach Einstellung nicht jede Ausführung).';
-const STATS_UNKNOWN_TOOLTIP = 'Die Ausführungen konnten nicht aus n8n geladen werden.';
 
 function VersionBadge({ version, latestVersion }) {
   const updateState = getVersionUpdateState(version, latestVersion);
@@ -149,6 +144,7 @@ export default function InstanceDetailPage() {
   const [activeTab, setActiveTab] = useState('overview');
   const [patternRange, setPatternRange] = useState('14d');
   const [workflowFilter, setWorkflowFilter] = useState('active'); // 'active', 'inactive', 'all'
+  const [showArchived, setShowArchived] = useState(true);
   const [selectedWorkflows, setSelectedWorkflows] = useState([]);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -201,28 +197,10 @@ export default function InstanceDetailPage() {
     enabled: uptimeEnabled && activeTab === 'uptime' && !!instanceId,
   });
 
-  const filteredWorkflows = workflows?.filter(wf => {
-    if (workflowFilter === 'all') return true;
-    if (workflowFilter === 'active') return wf.active;
-    if (workflowFilter === 'inactive') return !wf.active;
-    return true;
-  });
+  const archivedSupported = supportsArchived(workflows);
+  const filteredWorkflows = filterWorkflows(workflows, workflowFilter, showArchived);
 
-  const groupedWorkflows = useMemo(() => {
-    if (!filteredWorkflows) return {};
-    const groups = {};
-    filteredWorkflows.forEach(wf => {
-      const firstChar = wf.name ? wf.name.charAt(0).toUpperCase() : '#';
-      const key = /^[A-Z]/.test(firstChar) ? firstChar : '#';
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(wf);
-    });
-    // Sort keys
-    return Object.keys(groups).sort().reduce((acc, key) => {
-      acc[key] = groups[key];
-      return acc;
-    }, {});
-  }, [filteredWorkflows]);
+  const groupedWorkflows = useMemo(() => groupWorkflows(filteredWorkflows), [filteredWorkflows]);
 
   const sortedIncidents = useMemo(() => {
     if (!incidents) return [];
@@ -236,8 +214,8 @@ export default function InstanceDetailPage() {
     }));
   };
 
-  const handleSelectAll = (e) => {
-    if (e.target.checked && filteredWorkflows) {
+  const handleSelectAll = (checked) => {
+    if (checked && filteredWorkflows) {
       setSelectedWorkflows(filteredWorkflows.map(wf => wf.id));
     } else {
       setSelectedWorkflows([]);
@@ -637,6 +615,7 @@ export default function InstanceDetailPage() {
                 >
                   Alle
                 </button>
+                {archivedSupported && <ArchivedFilter showArchived={showArchived} onChange={setShowArchived} />}
               </div>
             </div>
           </div>
@@ -663,117 +642,17 @@ export default function InstanceDetailPage() {
           ) : !filteredWorkflows || filteredWorkflows.length === 0 ? (
             <div className="p-12 text-center text-muted">Keine Workflows gefunden</div>
           ) : (
-            <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-border">
-              <thead className="bg-background">
-                <tr>
-                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide w-10">
-                    <input
-                      type="checkbox"
-                      className="rounded border-border text-primary focus:ring-primary/40"
-                      checked={filteredWorkflows.length > 0 && selectedWorkflows.length === filteredWorkflows.length}
-                      onChange={handleSelectAll}
-                    />
-                  </th>
-                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">
-                    Name
-                  </th>
-                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">
-                    Status
-                  </th>
-                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">
-                    Letzter Lauf
-                  </th>
-                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">
-                    Letzter Fehler
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-card divide-y divide-border">
-                {Object.entries(groupedWorkflows).map(([groupKey, workflows]) => (
-                  <Fragment key={groupKey}>
-                    <tr>
-                      <td colSpan={5} className="px-6 py-2 bg-background border-b border-border">
-                        <button
-                          onClick={() => toggleGroup(groupKey)}
-                          className="flex items-center text-left w-full focus:outline-none group"
-                        >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            className={`h-5 w-5 mr-2 text-muted group-hover:text-muted transition-transform duration-200 ${
-                              collapsedGroups[groupKey] ? '' : 'rotate-90'
-                            }`}
-                            viewBox="0 0 20 20"
-                            fill="currentColor"
-                          >
-                            <path
-                              fillRule="evenodd"
-                              d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z"
-                              clipRule="evenodd"
-                            />
-                          </svg>
-                          <span className="text-sm font-semibold text-muted">
-                            {groupKey === '#' ? 'Sonstige' : groupKey}
-                          </span>
-                          <span className="ml-2 text-xs text-muted bg-card px-2 py-0.5 rounded-full border border-border">
-                            {workflows.length}
-                          </span>
-                        </button>
-                      </td>
-                    </tr>
-                    {!collapsedGroups[groupKey] && workflows.map((workflow) => (
-                      <tr key={workflow.id} className="hover:bg-background transition-colors">
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <input
-                            type="checkbox"
-                            className="rounded border-border text-primary focus:ring-primary/40"
-                            checked={selectedWorkflows.includes(workflow.id)}
-                            onChange={() => handleSelectWorkflow(workflow.id)}
-                          />
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm font-medium text-foreground">
-                            <a
-                              href={`${instance.baseUrl.replace(/\/$/, '')}/workflow/${workflow.id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-primary hover:underline"
-                            >
-                              {workflow.name}
-                            </a>
-                          </div>
-                          <div className="text-xs text-muted font-mono mt-0.5">{workflow.id}</div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span title={workflow.active ? ACTIVE_TOOLTIP : undefined} className={`px-2.5 py-0.5 text-xs font-medium rounded-full border ${
-                            workflow.active
-                              ? 'bg-primary/5 text-primary border-primary/20'
-                              : 'bg-background text-muted border-border'
-                          }`}>
-                            {workflow.active ? 'Aktiv' : 'Inaktiv'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
-                          {workflow.lastRunAt ? formatRelativeTime(workflow.lastRunAt) : workflow.runStatsAvailable === false ? (
-                            <span title={STATS_UNKNOWN_TOOLTIP}>unbekannt</span>
-                          ) : (
-                            <span title={NEVER_RAN_TOOLTIP}>Nie</span>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
-                          {workflow.lastErrorAt ? formatRelativeTime(workflow.lastErrorAt) : workflow.runStatsAvailable === false ? (
-                            <span title={STATS_UNKNOWN_TOOLTIP}>unbekannt</span>
-                          ) : (
-                            'Kein Fehler'
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-            </div>
+            <WorkflowTable
+              workflows={filteredWorkflows}
+              groups={groupedWorkflows}
+              baseUrl={instance.baseUrl}
+              selectedIds={selectedWorkflows}
+              onSelectAll={handleSelectAll}
+              onSelect={handleSelectWorkflow}
+              collapsedGroups={collapsedGroups}
+              onToggleGroup={toggleGroup}
+              showArchivedBadge={archivedSupported}
+            />
           )}
           <WorkflowCopyHistory sourceInstanceId={instanceId} />
         </div>

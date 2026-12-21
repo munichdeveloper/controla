@@ -6,6 +6,7 @@ public class WorkflowDto {
     private String id;
     private String name;
     private boolean active;
+    private boolean archived;
     private Instant lastErrorAt;
     private Instant lastRunAt;
     /** False if the executions could not be loaded: lastRunAt/lastErrorAt are then unknown, not "never". */
@@ -36,6 +37,14 @@ public class WorkflowDto {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public boolean isArchived() {
+        return archived;
+    }
+
+    public void setArchived(boolean archived) {
+        this.archived = archived;
     }
 
     public Instant getLastErrorAt() {
