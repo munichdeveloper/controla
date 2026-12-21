@@ -222,15 +222,26 @@ export function UsedBy({ workflows }: { workflows?: WorkflowCopyPlanPackage['wor
   return <span title={names.join(', ')}>{rest > 0 ? `${shown} + ${rest} weitere` : shown}</span>;
 }
 
-/** Notice above "Kopieren" when packages are NOT_ALLOWED on the target: names the workflows that get skipped. */
+/** Notice above "Kopieren" when packages are NOT_ALLOWED on the target: names the affected workflows, split by their plan action. */
 export function NotAllowedNotice({ plan }: { plan: WorkflowCopyPlan }) {
   const blocked = (plan.communityPackages ?? []).filter(pkg => pkg.action === 'NOT_ALLOWED');
   if (blocked.length === 0) return null;
-  const names = Array.from(new Set(blocked.flatMap(pkg => (pkg.workflows ?? []).map(workflow => workflow.name))));
+  const actionBySourceId = new Map(plan.workflows.map(workflow => [workflow.sourceId, workflow.action]));
+  const affected = new Map<string, string>();
+  blocked.forEach(pkg => (pkg.workflows ?? []).forEach(workflow => affected.set(workflow.sourceId, workflow.name)));
+  const skipped: string[] = [];
+  const copied: string[] = [];
+  affected.forEach((name, sourceId) => (actionBySourceId.get(sourceId) === 'SKIP' ? skipped : copied).push(name));
+  const sentences = [
+    skipped.length > 0 ? `Die betroffenen Workflows werden übersprungen: ${skipped.join(', ')}.` : '',
+    copied.length > 0
+      ? `Die betroffenen Workflows werden kopiert, laufen aber erst, wenn das Paket auf dem Ziel installiert ist: ${copied.join(', ')}.`
+      : '',
+  ].filter(Boolean);
   return (
     <p role="alert" className="mb-2 text-sm text-warning">
       Das Ziel lässt nicht von n8n geprüfte Community-Pakete nicht zu ({blocked.map(pkg => pkg.name).join(', ')}).
-      Die betroffenen Workflows werden übersprungen{names.length > 0 ? `: ${names.join(', ')}` : ''}.
+      {sentences.map(sentence => <span key={sentence}> {sentence}</span>)}
     </p>
   );
 }
