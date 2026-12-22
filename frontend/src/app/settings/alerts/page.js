@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { PageHeader } from '@/components/PageHeader';
 import { Skeleton } from '@/components/Skeleton';
 import { ContainerAlertSettingsCard } from '@/components/alerts/ContainerAlertSettingsCard';
+import { ModelShutdownAlertCard } from '@/components/alerts/ModelShutdownAlertCard';
 
 export default function AlertSettingsPage() {
   const queryClient = useQueryClient();
@@ -257,6 +258,7 @@ export default function AlertSettingsPage() {
         </form>
       </div>
       <ContainerAlertSettingsCard />
+      <ModelShutdownAlertCard />
     </div>
   );
 }
