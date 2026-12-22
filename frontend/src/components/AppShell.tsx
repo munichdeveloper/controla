@@ -16,6 +16,7 @@ import { UpdateHint, useSystemVersion } from '@/components/UpdateHint';
 
 const allLinks = [
   { label: 'Instanzen', href: '/' },
+  { label: 'KI-Modelle', href: '/ai-models', feature: FEATURES.ALERT_MODEL_SHUTDOWN },
   { label: 'Alerts', href: '/settings/alerts' },
   { label: 'Sicherheit', href: '/settings/security', feature: FEATURES.SESSION_REVOCATION },
   // Hosted plans without scheduled backups hide the entry; CE keeps it as upgrade teaser.
@@ -51,13 +52,17 @@ export function EditionChip() {
   );
 }
 
+export function visibleNavLinks(isFeatureEnabled: (key: string) => boolean, showLockedFeatures: boolean) {
+  return allLinks.filter((link) => !('feature' in link) || isFeatureEnabled(link.feature)
+    || (link.href === '/settings/security' && isFeatureEnabled(FEATURES.TWO_FACTOR))
+    || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED));
+}
+
 function Navigation() {
   const { isAuthenticated, user, logout } = useAuth();
   const { isPremium, isFeatureEnabled, showLockedFeatures } = useLicense();
   const pathname = usePathname();
-  const links = allLinks.filter((link) => !('feature' in link) || isFeatureEnabled(link.feature)
-    || (link.href === '/settings/security' && isFeatureEnabled(FEATURES.TWO_FACTOR))
-    || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED));
+  const links = visibleNavLinks(isFeatureEnabled, showLockedFeatures);
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);
