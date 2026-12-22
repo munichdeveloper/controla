@@ -250,8 +250,8 @@
     {"provider": "openai", "id": "gpt-realtime-2", "aliases": [], "shutdownDate": "2027-06-01", "effect": "shutdown", "replacements": ["gpt-realtime-2.1"], "source": "https://platform.openai.com/docs/deprecations"}
   ],
   "nodeDefaults": [
-    {"nodeType": "@n8n/n8n-nodes-langchain.lmChatOpenAi", "minTypeVersion": 1, "maxTypeVersion": 1.1, "defaults": [{"sinceN8n": "1.60.0", "model": "gpt-3.5-turbo"}, {"sinceN8n": "1.65.0", "model": "gpt-4o-mini"}, {"sinceN8n": "2.5.0", "model": "gpt-5-mini"}, {"sinceN8n": "3.6.0", "model": "gpt-6.1-terra"}]},
-    {"nodeType": "@n8n/n8n-nodes-langchain.lmChatOpenAi", "minTypeVersion": 1.2, "maxTypeVersion": null, "defaults": [{"sinceN8n": "1.76.0", "model": "gpt-4o-mini"}, {"sinceN8n": "1.98.0", "model": "gpt-4.1-mini"}, {"sinceN8n": "2.5.0", "model": "gpt-5-mini"}, {"sinceN8n": "3.6.0", "model": "gpt-6.1-terra"}]},
+    {"nodeType": "@n8n/n8n-nodes-langchain.lmChatOpenAi", "minTypeVersion": 1, "maxTypeVersion": 1.1, "defaults": [{"sinceN8n": "1.60.0", "model": "gpt-3.5-turbo"}, {"sinceN8n": "1.65.0", "model": "gpt-4o-mini"}, {"sinceN8n": "2.5.0", "model": "gpt-5-mini"}, {"sinceN8n": "3.5.5", "model": "gpt-6.1-terra"}]},
+    {"nodeType": "@n8n/n8n-nodes-langchain.lmChatOpenAi", "minTypeVersion": 1.2, "maxTypeVersion": null, "defaults": [{"sinceN8n": "1.76.0", "model": "gpt-4o-mini"}, {"sinceN8n": "1.98.0", "model": "gpt-4.1-mini"}, {"sinceN8n": "2.5.0", "model": "gpt-5-mini"}, {"sinceN8n": "3.5.5", "model": "gpt-6.1-terra"}]},
     {"nodeType": "@n8n/n8n-nodes-langchain.embeddingsOpenAi", "minTypeVersion": 1, "maxTypeVersion": 1, "defaults": [{"sinceN8n": "1.60.0", "model": "text-embedding-ada-002"}]},
     {"nodeType": "@n8n/n8n-nodes-langchain.embeddingsOpenAi", "minTypeVersion": 1.1, "maxTypeVersion": null, "defaults": [{"sinceN8n": "1.65.0", "model": "text-embedding-3-small"}]},
     {"nodeType": "@n8n/n8n-nodes-langchain.lmChatAnthropic", "minTypeVersion": 1, "maxTypeVersion": 1, "defaults": [{"sinceN8n": "1.60.0", "model": "claude-2"}]},
