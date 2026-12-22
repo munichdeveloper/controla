@@ -2,12 +2,17 @@ package de.atstck.controla.security;
 
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,6 +38,14 @@ class JwtUtilTest {
         ReflectionTestUtils.setField(jwt, "expiration", 86_400_000L);
     }
 
+    /** Runtime fixtures can omit sv or give it a malformed type without changing JwtUtil. */
+    static String sessionToken(Map<String, Object> claims, long validForMillis) {
+        long now = System.currentTimeMillis();
+        return Jwts.builder().claims(claims).subject("alice").issuedAt(new Date(now))
+                .expiration(new Date(now + validForMillis))
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8))).compact();
+    }
+
     @Test
     void roundTripPreservesUserAndTenant() {
         String token = jwt.generateToken(user);
@@ -40,6 +53,18 @@ class JwtUtilTest {
         assertThat(jwt.extractUsername(token)).isEqualTo("alice");
         assertThat(jwt.extractTenantId(token)).isEqualTo("tenant-123");
         assertThat(jwt.validateToken(token, user)).isTrue();
+        assertThat(jwt.<Integer>extractClaim(token, claims -> claims.get("sv", Integer.class))).isZero();
+    }
+
+    @Test
+    void tokenContainsCurrentVersionAndRejectsOlderVersion() {
+        CustomUserDetails updated = new CustomUserDetails(
+                "alice", "unused", true, true, true, true, List.of(), "tenant-123", 4);
+        assertThat(jwt.validateToken(jwt.generateToken(user), updated)).isFalse();
+        String token = jwt.generateToken(updated);
+        assertThat(jwt.<Integer>extractClaim(token, claims -> claims.get("sv", Integer.class))).isEqualTo(4);
+        assertThat(jwt.validateToken(token, updated)).isTrue();
+        assertThat(jwt.validateToken(TOKEN_FROM_JJWT_0_12_3, updated)).isTrue();
     }
 
     @Test

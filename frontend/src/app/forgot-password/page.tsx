@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Brand } from '@/components/Brand';
+import { apiFetch } from '@/lib/api';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_BASE_URL || '/api';
 
@@ -20,7 +21,7 @@ export default function ForgotPasswordPage() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/request-password-reset`, {
+      const response = await apiFetch(`${API_BASE_URL}/auth/request-password-reset`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

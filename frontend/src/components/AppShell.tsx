@@ -11,18 +11,20 @@ import { editionLabel, HOSTED_OFFER_NAME } from '@/lib/license/edition';
 import { getVersion } from '@/lib/api';
 import { Brand } from '@/components/Brand';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { FEATURES } from '@/lib/license/features';
+import { FEATURES, SYSTEM_UPDATE_CHECK, SYSTEM_VERSION } from '@/lib/license/features';
+import { UpdateHint, useSystemVersion } from '@/components/UpdateHint';
 
 const allLinks = [
   { label: 'Instanzen', href: '/' },
   { label: 'Alerts', href: '/settings/alerts' },
+  { label: 'Sicherheit', href: '/settings/security', feature: FEATURES.SESSION_REVOCATION },
   // Hosted plans without scheduled backups hide the entry; CE keeps it as upgrade teaser.
   { label: 'Backups', href: '/settings/backups', feature: FEATURES.BACKUP_SCHEDULED },
 ] as const;
 
 // Auth pages render their own centered layout without the app chrome,
 // even when a still-valid token marks the user as signed in.
-const AUTH_ROUTES = ['/login', '/forgot-password', '/reset-password'];
+const AUTH_ROUTES = ['/login', '/forgot-password', '/reset-password', '/settings/alerts/confirm'];
 
 export function isAuthRoute(pathname: string | null) {
   if (!pathname) return false;
@@ -40,7 +42,7 @@ export function EditionChip() {
   if (!license) return null;
   return (
     <span
-      className={`rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-wide ${
+      className={`whitespace-nowrap rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-wide ${
         isPremium ? 'border-primary/30 text-primary' : 'border-border text-muted'
       }`}
     >
@@ -53,7 +55,9 @@ function Navigation() {
   const { isAuthenticated, user, logout } = useAuth();
   const { isPremium, isFeatureEnabled, showLockedFeatures } = useLicense();
   const pathname = usePathname();
-  const links = allLinks.filter((link) => !('feature' in link) || showLockedFeatures || isFeatureEnabled(link.feature));
+  const links = allLinks.filter((link) => !('feature' in link) || isFeatureEnabled(link.feature)
+    || (link.href === '/settings/security' && isFeatureEnabled(FEATURES.TWO_FACTOR))
+    || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED));
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);
@@ -69,7 +73,8 @@ function Navigation() {
           <div className="flex items-center gap-8">
             <Link href="/" aria-label="Controla Instanzübersicht" className="flex items-center gap-3">
               <Brand />
-              <span className="hidden sm:inline"><EditionChip /></span>
+              {/* Hidden below xl: at 768-1279 px the header row has no room for the badge. */}
+              <span className="hidden xl:inline"><EditionChip /></span>
             </Link>
             <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 md:flex">
               {links.map((link) => {
@@ -147,15 +152,18 @@ function Navigation() {
   );
 }
 
-function Footer() {
+export function Footer() {
   const { isAuthenticated } = useAuth();
-  const { isPremium } = useLicense();
+  const { isFeatureEnabled } = useLicense();
   const pathname = usePathname();
+  const systemVersion = useSystemVersion();
+  // system.version (Premium): GET /api/version -> hosted display. system.update_check (CE): CE display.
+  const hostedVersionEnabled = isFeatureEnabled(SYSTEM_VERSION);
+  const ceVersionEnabled = !hostedVersionEnabled && isFeatureEnabled(SYSTEM_UPDATE_CHECK);
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
-    // Nur laden wenn authentifiziert und Premium
-    if (isAuthenticated && isPremium && typeof window !== 'undefined') {
+    if (isAuthenticated && hostedVersionEnabled && typeof window !== 'undefined') {
       // Kurze Verzögerung um sicherzustellen, dass das Token verfügbar ist
       const timer = setTimeout(() => {
         getVersion()
@@ -165,10 +173,22 @@ function Footer() {
 
       return () => clearTimeout(timer);
     }
-  }, [isAuthenticated, isPremium]);
+  }, [isAuthenticated, hostedVersionEnabled]);
 
-  if (!isAuthenticated || !isPremium || isAuthRoute(pathname)) {
+  if (!isAuthenticated || (!hostedVersionEnabled && !ceVersionEnabled) || isAuthRoute(pathname)) {
     return null;
+  }
+
+  if (!hostedVersionEnabled) {
+    if (!systemVersion?.currentVersion) return null;
+    return (
+      <footer className="mt-auto border-t border-border py-5">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 text-xs text-muted sm:px-8">
+          <span>Controla</span>
+          <span className="font-mono">v{systemVersion.currentVersion}</span>
+        </div>
+      </footer>
+    );
   }
 
   return (
@@ -208,6 +228,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Zum Inhalt springen
               </a>
               <Navigation />
+              <UpdateHint />
               <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-5 py-10 sm:px-8">
                 {children}
               </main>

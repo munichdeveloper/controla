@@ -3,15 +3,17 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { login as apiLogin, register as apiRegister, getCurrentUser, LoginResponse } from '@/lib/api';
+import { login as apiLogin, loginTwoFactor as apiLoginTwoFactor, register as apiRegister, logout as apiLogout, logoutAll as apiLogoutAll, getCurrentUser, LoginResponse, MfaRequired } from '@/lib/api';
 
 interface AuthContextType {
   user: LoginResponse | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<MfaRequired | void>;
+  loginTwoFactor: (mfaToken: string, code: string) => Promise<void>;
   register: (username: string, password: string, email: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -23,39 +25,58 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check if user is already logged in
-    const token = localStorage.getItem('token');
-    if (token) {
-      getCurrentUser()
-        .then((userData) => {
-          setUser(userData);
-        })
-        .catch(() => {
-          localStorage.removeItem('token');
-        })
-        .finally(() => {
-          setIsLoading(false);
-        });
-    } else {
-      setIsLoading(false);
-    }
+    // One-time cleanup of a login token that an older version stored in JavaScript-readable storage.
+    try { localStorage.removeItem('token'); } catch { /* storage unavailable */ }
+
+    // The session lives in an HttpOnly cookie; ask the backend who we are.
+    getCurrentUser()
+      .then((userData) => {
+        setUser(userData);
+      })
+      .catch(() => {
+        setUser(null);
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
   }, []);
 
-  const login = async (username: string, password: string) => {
-    const response = await apiLogin(username, password);
-    localStorage.setItem('token', response.token);
+  const acceptLogin = (response: LoginResponse) => {
     // Client navigation keeps providers alive across sessions. Drop private
     // cached data before rendering the newly authenticated account.
     queryClient.clear();
-    setUser(response);
+    // The session is the HttpOnly cookie; the token from the body is intentionally dropped.
+    setUser({ username: response.username, email: response.email, role: response.role, twoFactorEnabled: response.twoFactorEnabled });
+  };
+
+  const login = async (username: string, password: string) => {
+    const response = await apiLogin(username, password);
+    if ('mfaRequired' in response) return response;
+    acceptLogin(response);
+  };
+
+  const loginTwoFactor = async (mfaToken: string, code: string) => {
+    acceptLogin(await apiLoginTwoFactor(mfaToken, code));
   };
 
   const register = async (username: string, password: string, email: string) => {
     await apiRegister(username, password, email);
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
+  const logout = async () => {
+    try {
+      await apiLogout();
+    } catch {
+      // Reset the local state even if the request failed.
+    }
+    queryClient.clear();
+    setUser(null);
+    router.replace('/login');
+  };
+
+  const logoutAll = async () => {
+    // Keep the current session and show the error if server-side revocation fails.
+    await apiLogoutAll();
     queryClient.clear();
     setUser(null);
     router.replace('/login');
@@ -68,8 +89,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!user,
         isLoading,
         login,
+        loginTwoFactor,
         register,
         logout,
+        logoutAll,
       }}
     >
       {children}

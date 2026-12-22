@@ -80,10 +80,38 @@ A complete template for Docker Compose is available in [`.env.example`](../.env.
 | `CORE_BASE_URL` | Yes | `http://host.docker.internal:8081` | Agency Core API base URL |
 | `CORE_API_TOKEN` | Yes | `dev-apikey-123` | Agency Core API token |
 | `CORE_TENANT_ID` | Yes | `123e4567-e89b-12d3-a456-426614174000` | Agency Core tenant ID |
-| `CONTROLA_SECURITY_MASTER_KEY` | No | `change-me-to-a-very-secure-random-string-32-chars` | Master key for encryption |
-| `JWT_SECRET` | No | `controla-secret-key-min-32-chars-required-for-security` | JWT signing secret |
+| `CONTROLA_SECURITY_MASTER_KEY` | Yes | none | Master key for encrypting API keys; at least 32 characters, generate with `openssl rand -hex 32` |
+| `JWT_SECRET` | Yes | none | JWT signing secret; at least 32 characters, generate with `openssl rand -hex 32` |
 | `JWT_EXPIRATION` | No | `86400000` | JWT lifetime in milliseconds |
+| `CONTROLA_ADMIN_PASSWORD` | No | - | Start password for the initial `admin` user (at least 12 characters; shorter values abort startup). Ignored if `admin` already exists. If empty, a random password (24 characters, `SecureRandom`) is written to `/tmp/controla-initial-admin-password` in the container (owner-readable only; path configurable via `CONTROLA_ADMIN_PASSWORD_FILE`). The password is never logged. |
 | `FRONTEND_URL` | No | `http://localhost:3000` | Public frontend URL used in password-reset links |
+
+`CONTROLA_SECURITY_MASTER_KEY` and `JWT_SECRET` are mandatory and have no default:
+Controla refuses to start (and `docker compose` refuses to run) if either is missing,
+shorter than 32 characters, one of the former built-in defaults, or if both are equal.
+Generate each with `openssl rand -hex 32`.
+
+**Upgrade note:** installations that ran with the former default values must set their
+own values before updating. Stored instance API keys are taken over automatically
+(re-encrypted with the new master key at startup). Because the JWT secret changes,
+all users have to sign in again.
+
+### Update check
+
+The backend knows its own version (from the build info) and tells signed-in users via
+`GET /api/system/version` whether a newer Community release exists. To do so the **server**
+(never the browser) asks `https://api.github.com/repos/munichdeveloper/controla/releases/latest`;
+the result is cached for 12 hours, so the server contacts api.github.com about twice a day
+(after a failed attempt it retries at most once per hour and keeps the last known result).
+Only the request itself is sent (no instance data, no identifiers); GitHub sees the server's IP address.
+A failing check never affects the application.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CONTROLA_UPDATE_CHECK_ENABLED` | `true` | Set to `false` for air-gapped or privacy-sensitive installs: no outbound call is made, the endpoint then only reports the current version (`checkEnabled: false`). |
+| `CONTROLA_UPDATE_CHECK_REPOSITORY` | `munichdeveloper/controla` | GitHub repository (`owner/name`) whose latest release is compared with the running version. |
+
+Equivalent properties: `controla.update-check.enabled` and `controla.update-check.repository`.
 
 ### Frontend (Next.js)
 
@@ -142,8 +170,8 @@ services:
       SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/controla}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-controla_user}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-controla_secure_password}
-      CONTROLA_SECURITY_MASTER_KEY: ${CONTROLA_SECURITY_MASTER_KEY:-change-me-to-a-very-secure-random-string-32-chars}
-      JWT_SECRET: ${JWT_SECRET:-controla-secret-key-min-32-chars-required-for-security}
+      CONTROLA_SECURITY_MASTER_KEY: ${CONTROLA_SECURITY_MASTER_KEY:?required}
+      JWT_SECRET: ${JWT_SECRET:?required}
       JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       BACKEND_URL: ${BACKEND_URL:-http://localhost:8081/api}
@@ -252,7 +280,7 @@ curl http://localhost:3000
 # Login test (backend API)
 curl -X POST http://localhost:8081/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"admin123"}'
+  -d '{"username":"admin","password":"<CONTROLA_ADMIN_PASSWORD>"}'
 ```
 
 ## Troubleshooting
@@ -355,8 +383,24 @@ For production deployment:
    # .env file (DO NOT commit!)
    POSTGRES_PASSWORD=<strong-password>
    CORE_API_TOKEN=<secret-token>
-   CONTROLA_SECURITY_MASTER_KEY=<32-char-random-string>
+   CONTROLA_SECURITY_MASTER_KEY=<output of: openssl rand -hex 32>
+   JWT_SECRET=<a different value from: openssl rand -hex 32>
+   CONTROLA_ADMIN_PASSWORD=<at-least-12-chars>
    ```
+
+   The initial `admin` password comes from `CONTROLA_ADMIN_PASSWORD`, or, if unset, from the
+   file `/tmp/controla-initial-admin-password` in the container (`docker compose exec controla cat ...`).
+   It is not written to the logs. Change it after the first login and remove the file.
+
+   New encrypted values use `v1:` followed by Base64 of a random 12-byte IV and
+   AES-GCM ciphertext with a 128-bit authentication tag; the prefix is authenticated
+   as additional data and plaintext uses UTF-8. At startup, instance API keys in the
+   legacy AES-ECB format are automatically re-encrypted, one transaction per instance.
+   Already migrated values are skipped; unreadable values remain unchanged and produce
+   a warning with the instance ID, followed by totals for migrated and failed values.
+   Keep the existing master key and back up the database before upgrading; older
+   versions that cannot read `v1:` cannot read migrated values. Values stored only by
+   the Premium Edition are not automatically migrated; legacy reads remain supported.
 
 2. **Set up HTTPS:**
    - Reverse proxy (Nginx/Traefik) in front of the container

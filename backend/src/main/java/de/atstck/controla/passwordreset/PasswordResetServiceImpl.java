@@ -1,6 +1,7 @@
 package de.atstck.controla.passwordreset;
 
 import de.atstck.controla.service.EmailService;
+import de.atstck.controla.security.SessionVersionService;
 import de.atstck.controla.user.User;
 import de.atstck.controla.user.UserRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     private final UserRepository userRepository;
     private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
+    private final SessionVersionService sessions;
 
     @Value("${app.password-reset.token-validity-hours:24}")
     private int tokenValidityHours;
@@ -32,11 +34,13 @@ public class PasswordResetServiceImpl implements PasswordResetService {
             PasswordResetTokenRepository tokenRepository,
             UserRepository userRepository,
             EmailService emailService,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            SessionVersionService sessions) {
         this.tokenRepository = tokenRepository;
         this.userRepository = userRepository;
         this.emailService = emailService;
         this.passwordEncoder = passwordEncoder;
+        this.sessions = sessions;
     }
 
     /**
@@ -98,8 +102,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         User user = resetToken.getUser();
 
         // Aktualisiere Passwort
-        user.setPassword(passwordEncoder.encode(newPassword));
-        userRepository.save(user);
+        sessions.changePassword(user.getUsername(), passwordEncoder.encode(newPassword));
 
         // Markiere Token als verwendet
         resetToken.setUsed(true);

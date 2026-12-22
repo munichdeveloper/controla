@@ -31,6 +31,8 @@ export interface Workflow {
   active: boolean;
   lastErrorAt: string | null;
   lastRunAt: string | null;
+  /** false: executions could not be loaded, lastRunAt/lastErrorAt are unknown. Missing means available. */
+  runStatsAvailable?: boolean;
 }
 
 export interface Event {
@@ -58,12 +60,23 @@ export interface MetricsResponse {
   points: MetricPoint[];
 }
 
+export interface AlertEmailChannel {
+  address: string;
+  verified?: boolean;
+  verificationSentAt?: string | null;
+}
+
+export interface AlertEmailConfirmation {
+  address: string;
+}
+
 export interface AlertSettings {
   email: string;
   enabled: boolean;
   notifyOnInstanceOffline: boolean;
   notifyOnWorkflowError: boolean;
   notifyOnInvalidApiKey: boolean;
+  channels?: { email?: AlertEmailChannel };
 }
 
 export interface BackupFailedInstance {
@@ -74,10 +87,30 @@ export interface BackupFailedInstance {
   lastAttemptAt?: string | null;
 }
 
+export type BackupTargetType = 'GOOGLE_DRIVE' | 'S3';
+
 export interface BackupSettings {
   enabled: boolean;
   googleDriveFolderId: string;
   intervalHours: number;
+  /** Keep the last N backups per instance (1-365); null keeps all. Only sent by newer Premium backends. */
+  retentionCount?: number | null;
+  targetType?: BackupTargetType;
+  s3Endpoint?: string | null;
+  s3Region?: string | null;
+  s3Bucket?: string | null;
+  s3Prefix?: string | null;
+  s3PathStyle?: boolean;
+  s3AccessKeyId?: string | null;
+  /** Secrets are write-only: null on save keeps the stored value, the backend never returns them. */
+  s3SecretAccessKey?: string | null;
+  clientSecret?: string | null;
+  refreshToken?: string | null;
+  serviceAccountJson?: string | null;
+  s3SecretConfigured?: boolean;
+  clientSecretConfigured?: boolean;
+  refreshTokenConfigured?: boolean;
+  serviceAccountConfigured?: boolean;
   lastBackupAt?: string;
   /** Result of the most recent scheduled run; only sent by Premium backends that record it. */
   lastAttemptAt?: string | null;
@@ -122,12 +155,25 @@ export interface VersionInfo {
   version: string;
 }
 
+export interface SystemVersionInfo {
+  currentVersion: string | null;
+  latestVersion: string | null;
+  updateAvailable: boolean | null;
+  releaseUrl: string | null;
+  publishedAt: string | null;
+  checkedAt: string | null;
+  checkEnabled: boolean | null;
+}
+
 // Companion API Types
 export interface CompanionConfig {
-  host: string;
-  port: number;
-  apiKey: string;
-  apiKeyChanged: boolean;
+  baseUrl: string;
+  /** Read-only, returned by the backend. */
+  host?: string;
+  /** Read-only, returned by the backend. */
+  port?: number;
+  apiKey?: string;
+  apiKeyChanged?: boolean;
 }
 
 export interface CompanionStatus {
@@ -347,4 +393,151 @@ export interface ContainerAlertSettings {
   containerOom: boolean;
   containerCrashLoop: boolean;
   containerUnhealthy: boolean;
+}
+
+// Workflow copy (Premium, feature key workflow.copy): POST /api/premium/workflow-copies/{preflight,plan}
+export type WorkflowCopyCheckStatus = 'OK' | 'WARN' | 'BLOCK';
+
+export interface WorkflowCopyCheck {
+  key: string;
+  status: WorkflowCopyCheckStatus;
+  message: string;
+  /** Which side the check concerns. Optional: older backends do not deliver it. */
+  scope?: 'SOURCE' | 'TARGET' | 'BOTH';
+}
+
+export interface WorkflowCopyPreflight {
+  ok: boolean;
+  source: { instanceId: string; name: string; version: string };
+  target: { instanceId: string; name: string; version: string; workflowCount: number };
+  checks: WorkflowCopyCheck[];
+}
+
+export interface WorkflowCopyPlanRequest {
+  sourceInstanceId: string;
+  targetInstanceId: string;
+  workflowIds: string[];
+  includeDependencies: boolean;
+}
+
+export interface WorkflowCopyPlanWorkflow {
+  sourceId: string;
+  name: string;
+  active: boolean;
+  action: string;
+  reason: string;
+  note: string | null;
+}
+
+export interface WorkflowCopyPlanCredential {
+  sourceId: string;
+  name: string;
+  type: string;
+  action: string;
+  targetId: string | null;
+}
+
+export interface WorkflowCopyPlanPackage {
+  name: string;
+  sourceVersion: string;
+  targetVersion: string | null;
+  /** INSTALL, UPGRADE, EXISTS, ..., NOT_ALLOWED, UNKNOWN_PERMISSION; unknown values are shown raw. */
+  action: string;
+  /** Workflows using the package; may be missing. */
+  workflows?: WorkflowCopyPlanPackageWorkflow[];
+}
+
+export interface WorkflowCopyPlanPackageWorkflow {
+  sourceId: string;
+  name: string;
+}
+
+export interface WorkflowCopyPlanTag {
+  name: string;
+  action: string;
+}
+
+export interface WorkflowCopyPlanFolder {
+  path: string;
+  action: string;
+}
+
+export interface WorkflowCopyPlanWarning {
+  code: string;
+  message: string;
+  workflowId?: string | null;
+}
+
+/** communityPackages, tags and folders may be missing while the backend does not deliver them yet. */
+export interface WorkflowCopyPlan {
+  workflows: WorkflowCopyPlanWorkflow[];
+  credentials: WorkflowCopyPlanCredential[];
+  communityPackages?: WorkflowCopyPlanPackage[];
+  tags?: WorkflowCopyPlanTag[];
+  folders?: WorkflowCopyPlanFolder[];
+  warnings: WorkflowCopyPlanWarning[];
+}
+
+// Workflow copy run (Premium, feature key workflow.copy): POST/GET /api/premium/workflow-copies
+export type WorkflowCopyRunStatus = 'RUNNING' | 'COMPLETED' | 'COMPLETED_WITH_ERRORS' | 'FAILED';
+export type WorkflowCopyItemKind = 'WORKFLOW' | 'CREDENTIAL' | 'TAG' | 'FOLDER' | 'COMMUNITY_PACKAGE';
+export type WorkflowCopyItemResult = 'CREATED' | 'UPDATED' | 'MAPPED' | 'EXISTS' | 'SKIPPED' | 'FAILED';
+
+/** Response of the start: 202 for a new run, 200 when a run for the same Idempotency-Key exists. */
+export interface WorkflowCopyStart {
+  id: string;
+  status: WorkflowCopyRunStatus;
+}
+
+export interface WorkflowCopyItem {
+  kind: WorkflowCopyItemKind;
+  sourceId: string | null;
+  targetId: string | null;
+  name: string;
+  result: WorkflowCopyItemResult;
+  code: string | null;
+  message: string | null;
+}
+
+export interface WorkflowCopyRunSummary {
+  id: string;
+  sourceInstanceId: string;
+  targetInstanceId: string;
+  status: WorkflowCopyRunStatus;
+  startedBy: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  errorMessage: string | null;
+}
+
+export interface WorkflowCopyRunListEntry extends WorkflowCopyRunSummary {
+  created: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface WorkflowCopyRun extends WorkflowCopyRunSummary {
+  items: WorkflowCopyItem[];
+}
+
+export interface ApiKeyCheckRequest {
+  baseUrl: string;
+  apiKey: string;
+  instanceId?: string;
+}
+
+export interface ApiKeyMissingFeature {
+  key: string;
+  label: string;
+  impact: 'REQUIRED' | 'OPTIONAL';
+  missingScopes: string[];
+}
+
+export interface ApiKeyCheckResult {
+  keyValid: boolean;
+  scopesKnown: boolean;
+  scopes: string[];
+  missing: ApiKeyMissingFeature[];
+  error: string | null;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getAlertSettings, updateAlertSettings } from '@/lib/api';
+import { getAlertSettings, updateAlertSettings, resendAlertEmailVerification } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -33,10 +33,18 @@ export default function AlertSettingsPage() {
     mutationFn: updateAlertSettings,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['alertSettings'] });
+      resendMutation.reset();
       setShowSuccess(true);
       setTimeout(() => setShowSuccess(false), 3000);
     },
   });
+
+  const resendMutation = useMutation({
+    mutationFn: resendAlertEmailVerification,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['alertSettings'] }),
+  });
+
+  const emailChannel = settings?.channels?.email;
 
   useEffect(() => {
     if (settings) {
@@ -152,6 +160,32 @@ export default function AlertSettingsPage() {
             <p className="text-xs text-muted mt-1">
               An diese E-Mail-Adresse werden Benachrichtigungen gesendet
             </p>
+            {emailChannel && emailChannel.verified === true && (
+              <p className="text-sm mt-2 text-green-700 font-medium">Bestätigt</p>
+            )}
+            {emailChannel && emailChannel.verified === false && (
+              <div className="mt-2 rounded-lg border border-yellow-300 bg-yellow-50 p-3">
+                <p className="text-sm text-yellow-800">
+                  {emailChannel.verificationSentAt
+                    ? `Nicht bestätigt: Wir haben eine Bestätigungsmail an ${emailChannel.address} geschickt. Alarme gehen erst nach der Bestätigung raus.`
+                    : 'Nicht bestätigt: Bestätigungsmail konnte nicht gesendet werden'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => resendMutation.mutate()}
+                  disabled={resendMutation.isPending}
+                  className="mt-2 text-sm font-medium text-primary hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Bestätigungsmail erneut senden
+                </button>
+                {resendMutation.isSuccess && (
+                  <p role="status" className="text-sm text-green-700 mt-2">Bestätigungsmail wurde gesendet.</p>
+                )}
+                {resendMutation.isError && (
+                  <p role="alert" className="text-sm text-danger mt-2">{resendMutation.error?.message}</p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Global Enabled */}

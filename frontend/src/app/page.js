@@ -5,6 +5,8 @@ import { getInstances, createInstance, updateInstance, exportInstanceWorkflows, 
 import { summarizeErrorPatterns, formatErrorCount, pickLatestError } from '@/lib/dashboard/errorSummary';
 import { formatRelativeTime, getVersionUpdateState } from '@/lib/utils';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { MaintenanceBadge } from '@/components/maintenance/MaintenanceBadge';
+import { useCurrentMaintenance } from '@/components/maintenance/maintenance';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { editionLabel } from '@/lib/license/edition';
 import { useRouter } from 'next/navigation';
@@ -12,12 +14,14 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { Skeleton } from '@/components/Skeleton';
 import { FEATURES } from '@/lib/license/features';
+import { ApiKeyScopeCheck } from '@/components/instances/ApiKeyScopeCheck';
 import { InstanceArchive, InstanceLifecycleActions, useSlotClock } from '@/components/instances/InstanceLifecycle';
 
 function AddInstanceModal({ isOpen, onClose, onSuccess }) {
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [checkTrigger, setCheckTrigger] = useState(0);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
 
@@ -94,10 +98,13 @@ function AddInstanceModal({ isOpen, onClose, onSuccess }) {
               required
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
+              onBlur={() => { if (baseUrl && apiKey) setCheckTrigger((n) => n + 1); }}
               className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors"
               placeholder="n8n_api_..."
             />
           </div>
+
+          <ApiKeyScopeCheck baseUrl={baseUrl} apiKey={apiKey} trigger={checkTrigger} />
 
           <div className="flex justify-end space-x-3 mt-6">
             <button
@@ -141,7 +148,8 @@ const STATUS_LABELS = {
   locked: { label: 'Gesperrt', tone: 'text-warning', dot: 'bg-warning' },
 };
 
-function StatusLabel({ status }) {
+function StatusLabel({ status, maintenance }) {
+  if (maintenance && status !== 'locked') return <MaintenanceBadge maintenance={maintenance} />;
   const s = STATUS_LABELS[status] || { label: 'Unbekannt', tone: 'text-muted', dot: 'bg-muted' };
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${s.tone}`}>
@@ -155,6 +163,7 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [checkTrigger, setCheckTrigger] = useState(0);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
 
@@ -237,10 +246,13 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
+              onBlur={() => { if (baseUrl && apiKey) setCheckTrigger((n) => n + 1); }}
               className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors"
               placeholder="Leer lassen zum Beibehalten"
             />
           </div>
+
+          <ApiKeyScopeCheck baseUrl={baseUrl} apiKey={apiKey} instanceId={instance?.id} trigger={checkTrigger} />
 
           <div className="flex justify-end space-x-3 mt-6">
             <button
@@ -305,6 +317,7 @@ function LatestErrorPanel({ latestError, event, loading }) {
 
 export default function Dashboard() {
   const { user, logout, isAuthenticated, isLoading: authLoading } = useAuth();
+  const maintenanceByInstance = useCurrentMaintenance();
   const { license, maxInstances, isPremium, loading: licenseLoading, error: licenseError, isFeatureEnabled } = useLicense();
   const router = useRouter();
   const [showAddModal, setShowAddModal] = useState(false);
@@ -437,6 +450,13 @@ export default function Dashboard() {
     },
     { label: 'Updates verfügbar', value: updateCount, tone: '' },
   ];
+  const renderStat = (stat) => (
+    <div key={stat.label} data-testid="stat-tile" className="rounded-xl border border-border bg-card p-4">
+      <p className="font-mono text-[10px] uppercase tracking-wide text-muted sm:text-xs">{stat.label}</p>
+      <p className={`mt-2 font-display text-3xl font-semibold ${stat.tone || 'text-foreground'}`}>{stat.value}</p>
+      {stat.hint && <p className="mt-1 text-xs text-danger">{stat.hint}</p>}
+    </div>
+  );
 
   const editButton = (instance) => (
     <button
@@ -539,18 +559,15 @@ export default function Dashboard() {
         </div>
       ) : (
         <>
-          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {stats.map((stat) => (
-              <div key={stat.label} className="rounded-xl border border-border bg-card p-4">
-                <p className="font-mono text-[10px] uppercase tracking-wide text-muted sm:text-xs">{stat.label}</p>
-                <p className={`mt-2 font-display text-3xl font-semibold ${stat.tone || 'text-foreground'}`}>{stat.value}</p>
-                {stat.hint && <p className="mt-1 text-xs text-danger">{stat.hint}</p>}
-              </div>
-            ))}
+          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-[minmax(0,1fr)_300px] xl:gap-6">
+            <div className="contents xl:grid xl:grid-cols-3 xl:gap-3">
+              {stats.slice(0, 3).map(renderStat)}
+            </div>
+            {stats.slice(3).map(renderStat)}
           </div>
 
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-panel">
+          <div className="relative min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-panel">
             <table className="hidden w-full text-left text-sm md:table">
               <caption className="sr-only">Verbundene n8n-Instanzen</caption>
               <thead className="border-b border-border bg-background font-mono text-[10px] uppercase tracking-wide text-muted">
@@ -563,7 +580,7 @@ export default function Dashboard() {
               </thead>
               <tbody>
                 {list.map((instance) => {
-                  const offline = instance.status === 'offline';
+                  const offline = instance.status === 'offline' && !maintenanceByInstance[instance.id];
                   return (
                     <tr
                       key={instance.id}
@@ -584,7 +601,7 @@ export default function Dashboard() {
                         </span>
                       </th>
                       <td className="whitespace-nowrap px-4 py-4">
-                        <StatusLabel status={instance.status} />
+                        <StatusLabel status={instance.status} maintenance={maintenanceByInstance[instance.id]} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-4">
                         <span className="font-mono text-xs text-muted">{instance.version || '–'}</span>
@@ -609,13 +626,13 @@ export default function Dashboard() {
 
             <ul className="divide-y divide-border md:hidden">
               {list.map((instance) => (
-                <li key={instance.id} className={`flex items-start justify-between gap-3 p-4 ${instance.status === 'offline' ? 'bg-danger/5' : ''}`}>
+                <li key={instance.id} className={`flex items-start justify-between gap-3 p-4 ${instance.status === 'offline' && !maintenanceByInstance[instance.id] ? 'bg-danger/5' : ''}`}>
                   <div className="min-w-0">
                     <Link href={`/instances/${instance.id}`} className="font-medium text-foreground hover:text-primary">
                       {instance.name}
                     </Link>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                      <StatusLabel status={instance.status} />
+                      <StatusLabel status={instance.status} maintenance={maintenanceByInstance[instance.id]} />
                       <span className="font-mono text-muted">n8n {instance.version || '–'}</span>
                       <span className="text-muted">{formatRelativeTime(instance.lastSeenAt)}</span>
                       <span className="text-muted">Fehler 24 h: {formatErrorCount(errorSummaries[instance.id])}</span>

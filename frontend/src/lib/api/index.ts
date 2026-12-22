@@ -1,11 +1,14 @@
 // API Client für Backend-Kommunikation
 import {
   InstanceSummary,
+  ApiKeyCheckRequest,
+  ApiKeyCheckResult,
   InstanceDetail,
   Workflow,
   Event,
   MetricsResponse,
   AlertSettings,
+  AlertEmailConfirmation,
   BackupSettings,
   LicenseInfo,
   InstanceIncidentDto,
@@ -26,6 +29,13 @@ import {
   DiagnosticSnapshot,
   DiagnosticSnapshotSummary,
   ContainerAlertSettings,
+  SystemVersionInfo,
+  WorkflowCopyPreflight,
+  WorkflowCopyPlan,
+  WorkflowCopyPlanRequest,
+  WorkflowCopyRun,
+  WorkflowCopyRunListEntry,
+  WorkflowCopyStart,
 } from '../types';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_BASE_URL || '/api';
@@ -34,43 +44,70 @@ export class ApiError extends Error {
   status: number;
   code?: string;
   availableAt?: string;
+  /** Parsed error body, for endpoints whose errors carry more than code and message. */
+  details?: unknown;
 
-  constructor(message: string, status: number, code?: string, availableAt?: string) {
+  constructor(message: string, status: number, code?: string, availableAt?: string, details?: unknown) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.availableAt = availableAt;
+    this.details = details;
   }
 }
 
-function getAuthHeader(): HeadersInit {
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('token');
-    if (token) {
-      return { 'Authorization': `Bearer ${token}` };
-    }
+const CSRF_COOKIE = 'XSRF-TOKEN';
+const CSRF_HEADER = 'X-XSRF-TOKEN';
+const STATE_CHANGING_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
+
+function readCookie(name: string): string | undefined {
+  if (typeof document === 'undefined' || typeof document.cookie !== 'string') return undefined;
+  for (const part of document.cookie.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0) continue;
+    if (part.slice(0, separator).trim() !== name) continue;
+    const value = part.slice(separator + 1).trim();
+    try { return decodeURIComponent(value); } catch { return value; }
   }
-  return {};
+  return undefined;
 }
 
-async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+function getCsrfHeader(method?: string): Record<string, string> {
+  if (!STATE_CHANGING_METHODS.includes((method || 'GET').toUpperCase())) return {};
+  const token = readCookie(CSRF_COOKIE);
+  return token ? { [CSRF_HEADER]: token } : {};
+}
+
+/**
+ * fetch against the API: the session lives in an HttpOnly cookie, so cookies are always
+ * sent and state-changing requests carry the CSRF token read from the XSRF-TOKEN cookie.
+ */
+export function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(input, {
+    ...init,
+    credentials: 'include',
+    headers: { ...(init.headers as Record<string, string> | undefined), ...getCsrfHeader(init.method) },
+  });
+}
+
+function redirectToLogin(): void {
+  if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+    window.location.href = '/login';
+  }
+}
+
+async function fetchApi<T>(path: string, options?: RequestInit, redirectOnUnauthorized = true): Promise<T> {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      ...getAuthHeader(),
-      ...options?.headers,
+      ...(options?.headers as Record<string, string> | undefined),
     },
   });
 
-  if (response.status === 401) {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('token');
-      if (!window.location.pathname.includes('/login')) {
-        window.location.href = '/login';
-      }
-    }
+  if (response.status === 401 && redirectOnUnauthorized) {
+    redirectToLogin();
     throw new Error('Session expired');
   }
 
@@ -82,9 +119,11 @@ async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
       const hint = errorBody.availableAt
         ? ` Platz wieder frei ab ${new Date(errorBody.availableAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}.`
         : '';
-      throw new ApiError((errorBody.message || errorBody.code) + hint, response.status, errorBody.code, errorBody.availableAt);
+      throw new ApiError((errorBody.message || errorBody.code) + hint, response.status, errorBody.code, errorBody.availableAt, errorBody);
     }
-    throw new ApiError(errorText || `API error: ${response.status} ${response.statusText}`, response.status);
+    const message = typeof errorBody?.message === 'string' ? errorBody.message
+      : typeof errorBody?.error === 'string' ? errorBody.error : errorText;
+    throw new ApiError(message || `API error: ${response.status} ${response.statusText}`, response.status);
   }
 
   if (response.status === 204) return undefined as T;
@@ -93,57 +132,102 @@ async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
 
 // Auth API
 export interface LoginResponse {
-  token: string;
+  token?: string;
   username: string;
   email: string;
   role: string;
+  twoFactorEnabled?: boolean;
 }
 
-export async function login(username: string, password: string): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+export interface MfaRequired {
+  mfaRequired: true;
+  mfaToken: string;
+}
+
+export type LoginResult = LoginResponse | MfaRequired;
+
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUri: string;
+}
+
+export interface RecoveryCodes {
+  recoveryCodes: string[];
+}
+
+// Authentication failures (including a wrong second factor) belong in the form;
+// unlike fetchApi, these requests must not redirect on every 401.
+async function authRequest<T>(path: string, body?: object, cookieLogin = false): Promise<T> {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, {
     method: 'POST',
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
+      ...(cookieLogin ? { 'X-Controla-Session-Cookie': 'true' } : {}),
     },
-    body: JSON.stringify({ username, password }),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 
   if (!response.ok) {
-    let errorMessage = 'Login fehlgeschlagen';
-    try {
-      // Clone the response so we can read it multiple times if needed
-      const clonedResponse = response.clone();
-      const text = await clonedResponse.text();
-
-      if (text && text.trim().length > 0) {
-        // Check if it's JSON by trying to parse it
-        try {
-          const json = JSON.parse(text);
-          errorMessage = json.message || json.error || text;
-        } catch {
-          // Not JSON, use as plain text
-          errorMessage = text;
-        }
-      } else {
-        errorMessage = `Login fehlgeschlagen (${response.status} ${response.statusText})`;
-      }
-    } catch (e) {
-      // Fallback if response body cannot be read
-      errorMessage = `Login fehlgeschlagen (${response.status} ${response.statusText})`;
+    if (cookieLogin && response.status === 429) {
+      const retryAfter = response.headers.get('Retry-After');
+      const seconds = retryAfter && /^\d+$/.test(retryAfter)
+        ? Number(retryAfter)
+        : retryAfter ? (Date.parse(retryAfter) - Date.now()) / 1000 : NaN;
+      const minutes = Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds / 60)) : 15;
+      throw new ApiError(`Zu viele Versuche. Bitte in ${minutes} Minuten erneut versuchen.`, 429);
     }
-    throw new Error(errorMessage);
+    const text = await response.text();
+    let json: { message?: unknown; detail?: unknown; error?: unknown; code?: unknown } | undefined;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed !== null && typeof parsed === 'object') json = parsed;
+    } catch { /* Older endpoints return plain text. */ }
+    const messages = [json?.message, json?.detail, json?.error]
+      .filter((value): value is string => typeof value === 'string' && value.length > 0);
+    const message = messages[0] || text || `Anmeldung fehlgeschlagen (${response.status})`;
+    // A problem response may also carry a generic message such as "Unauthorized".
+    // Inspect its detail too, so an expired challenge always returns to password entry.
+    const expired = path === '/auth/login/2fa' && response.status === 401
+      && [...messages, text].some(value => /invalid or expired mfa login/i.test(value));
+    const code = expired ? 'mfa_expired' : typeof json?.code === 'string' ? json.code : undefined;
+    throw new ApiError(message, response.status, code);
   }
 
-  // Success case - parse JSON response
+  if (response.status === 204) return undefined as T;
   try {
     return await response.json();
-  } catch (e) {
+  } catch {
     throw new Error('Ungültige Antwort vom Server erhalten');
   }
 }
 
+export async function login(username: string, password: string): Promise<LoginResult> {
+  return authRequest<LoginResult>('/auth/login', { username, password }, true);
+}
+
+export async function loginTwoFactor(mfaToken: string, code: string): Promise<LoginResponse> {
+  return authRequest<LoginResponse>('/auth/login/2fa', { mfaToken, code }, true);
+}
+
+export async function setupTwoFactor(): Promise<TwoFactorSetup> {
+  return authRequest<TwoFactorSetup>('/auth/2fa/setup');
+}
+
+export async function enableTwoFactor(code: string): Promise<RecoveryCodes> {
+  return authRequest<RecoveryCodes>('/auth/2fa/enable', { code });
+}
+
+export async function regenerateRecoveryCodes(code: string): Promise<RecoveryCodes> {
+  return authRequest<RecoveryCodes>('/auth/2fa/recovery-codes', { code });
+}
+
+export async function disableTwoFactor(password: string, code: string): Promise<void> {
+  return authRequest<void>('/auth/2fa/disable', { password, code });
+}
+
 export async function register(username: string, password: string, email: string): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/auth/register`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -180,8 +264,24 @@ export async function register(username: string, password: string, email: string
   return response.text();
 }
 
-export async function getCurrentUser(): Promise<LoginResponse> {
-  return fetchApi<LoginResponse>('/auth/me');
+/** Resolves the session from the cookie: the user when signed in, null on 401. */
+export async function getCurrentUser(): Promise<LoginResponse | null> {
+  const response = await apiFetch(`${API_BASE_URL}/auth/me`);
+  if (response.status === 401) return null;
+  if (!response.ok) throw new ApiError(`API error: ${response.status} ${response.statusText}`, response.status);
+  return response.json();
+}
+
+export async function logout(): Promise<void> {
+  const response = await apiFetch(`${API_BASE_URL}/auth/logout`, { method: 'POST' });
+  if (!response.ok && response.status !== 401) {
+    throw new ApiError(`Logout failed: ${response.status}`, response.status);
+  }
+}
+
+/** Revokes every versioned session and clears the current HttpOnly cookie. */
+export async function logoutAll(): Promise<void> {
+  return fetchApi<void>('/auth/logout-all', { method: 'POST' });
 }
 
 // Instance API
@@ -216,6 +316,14 @@ export async function createInstance(data: CreateInstanceRequest): Promise<Insta
   });
 }
 
+/** Community (feature key instances.apiKeyCheck): checks which Controla features lack n8n API key scopes. */
+export async function checkInstanceApiKey(data: ApiKeyCheckRequest): Promise<ApiKeyCheckResult> {
+  return fetchApi<ApiKeyCheckResult>('/instances/api-key-check', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }, false); // a 401 here is a rejected n8n key, not an expired Controla session
+}
+
 export async function updateInstance(id: string, data: Partial<CreateInstanceRequest>): Promise<InstanceSummary> {
   return fetchApi<InstanceSummary>(`/instances/${id}`, {
     method: 'PUT',
@@ -229,6 +337,171 @@ export async function getInstance(id: string): Promise<InstanceDetail> {
 
 export async function getInstanceWorkflows(id: string): Promise<Workflow[]> {
   return fetchApi<Workflow[]>(`/instances/${id}/workflows`);
+}
+
+export type ServiceCategory = 'EMAIL' | 'DATABASE' | 'GOOGLE' | 'MESSAGING' | 'AI' | 'PAYMENT' | 'SAAS' | 'HTTP' | 'OTHER';
+
+export interface ServiceProbe {
+  state: 'OK' | 'FAILING' | 'STALE' | 'PENDING';
+  lastCheckedAt: string | null;
+  message: string | null;
+  probeWorkflowId?: string | null;
+}
+
+export interface ServiceUsage {
+  workflowId: string;
+  workflowName: string;
+  workflowActive: boolean;
+  nodeNames: string[];
+}
+
+export interface ServiceCatalogEntry {
+  key: string;
+  category: ServiceCategory;
+  label: string;
+  credentialType: string | null;
+  credentialId: string | null;
+  credentialName: string | null;
+  host: string | null;
+  dynamicTargets: boolean;
+  usedBy: ServiceUsage[];
+  probe: ServiceProbe | null;
+}
+
+export interface ServiceCatalog {
+  instanceId: string;
+  scannedAt: string;
+  workflowCount: number;
+  services: ServiceCatalogEntry[];
+}
+
+export async function getInstanceServices(id: string, refresh = false): Promise<ServiceCatalog> {
+  return fetchApi<ServiceCatalog>(`/instances/${encodeURIComponent(id)}/services${refresh ? '?refresh=true' : ''}`);
+}
+
+export interface ServiceProbeType {
+  credentialType: string;
+  label: string;
+  description: string;
+}
+
+export interface CreateServiceProbeRequest {
+  serviceKey: string;
+  intervalMinutes: 15 | 60 | 240;
+  recipient?: string;
+}
+
+export interface CreateServiceProbeResponse {
+  probeWorkflowId: string;
+  state: 'PENDING';
+}
+
+export async function getServiceProbeTypes(): Promise<ServiceProbeType[]> {
+  return fetchApi<ServiceProbeType[]>('/premium/services/probe-types');
+}
+
+export async function createServiceProbe(id: string, data: CreateServiceProbeRequest): Promise<CreateServiceProbeResponse> {
+  return fetchApi<CreateServiceProbeResponse>(`/premium/instances/${encodeURIComponent(id)}/services/probes`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteServiceProbe(id: string, serviceKey: string): Promise<void> {
+  return fetchApi<void>(`/premium/instances/${encodeURIComponent(id)}/services/probes/${encodeURIComponent(serviceKey)}`, {
+    method: 'DELETE',
+  });
+}
+
+export type {
+  WorkflowCopyCheck, WorkflowCopyCheckStatus, WorkflowCopyPlan, WorkflowCopyPlanRequest, WorkflowCopyPreflight,
+  WorkflowCopyRun, WorkflowCopyRunListEntry, WorkflowCopyStart,
+} from '../types';
+
+/** Premium (feature key workflow.copy): checks whether workflows can be copied between two instances. */
+export async function preflightWorkflowCopy(sourceInstanceId: string, targetInstanceId: string): Promise<WorkflowCopyPreflight> {
+  return fetchApi<WorkflowCopyPreflight>('/premium/workflow-copies/preflight', {
+    method: 'POST',
+    body: JSON.stringify({ sourceInstanceId, targetInstanceId }),
+  });
+}
+
+/** Premium (feature key workflow.copy): dry run, creates nothing on the target. */
+export async function planWorkflowCopy(request: WorkflowCopyPlanRequest): Promise<WorkflowCopyPlan> {
+  return fetchApi<WorkflowCopyPlan>('/premium/workflow-copies/plan', {
+    method: 'POST',
+    body: JSON.stringify(request),
+  });
+}
+
+/** Premium (feature key workflow.copy): starts the copy. A repeated start with the same key returns the existing run. */
+export async function startWorkflowCopy(request: WorkflowCopyPlanRequest, idempotencyKey: string): Promise<WorkflowCopyStart> {
+  return fetchApi<WorkflowCopyStart>('/premium/workflow-copies', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(request),
+  });
+}
+
+/** Premium (feature key workflow.copy): one run with its items. */
+export async function getWorkflowCopy(id: string): Promise<WorkflowCopyRun> {
+  return fetchApi<WorkflowCopyRun>(`/premium/workflow-copies/${encodeURIComponent(id)}`);
+}
+
+/** Premium (feature key workflow.copy): earlier runs without items, newest first. */
+export async function listWorkflowCopies(
+  filter: { sourceInstanceId?: string; targetInstanceId?: string; limit?: number } = {},
+): Promise<WorkflowCopyRunListEntry[]> {
+  const params = new URLSearchParams();
+  if (filter.sourceInstanceId) params.set('sourceInstanceId', filter.sourceInstanceId);
+  if (filter.targetInstanceId) params.set('targetInstanceId', filter.targetInstanceId);
+  if (filter.limit !== undefined) params.set('limit', String(filter.limit));
+  const query = params.toString();
+  return fetchApi<WorkflowCopyRunListEntry[]>(`/premium/workflow-copies${query ? `?${query}` : ''}`);
+}
+
+export type MaintenanceWindowState = 'PLANNED' | 'ACTIVE' | 'ENDED';
+
+export interface MaintenanceWindow {
+  id: number | string;
+  startsAt: string;
+  endsAt: string;
+  reason?: string | null;
+  state: MaintenanceWindowState;
+}
+
+export interface CreateMaintenanceWindowRequest {
+  startsAt: string;
+  endsAt: string;
+  reason?: string;
+}
+
+export interface CurrentMaintenance {
+  instanceId: string;
+  source: 'WINDOW' | 'UPDATE';
+  until?: string | null;
+  reason?: string | null;
+}
+
+export async function getMaintenanceWindows(externalId: string): Promise<MaintenanceWindow[]> {
+  return fetchApi<MaintenanceWindow[]>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`);
+}
+
+export async function createMaintenanceWindow(externalId: string, data: CreateMaintenanceWindowRequest): Promise<MaintenanceWindow> {
+  return fetchApi<MaintenanceWindow>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteMaintenanceWindow(externalId: string, id: number | string): Promise<void> {
+  return fetchApi<void>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows/${encodeURIComponent(String(id))}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getCurrentMaintenance(): Promise<CurrentMaintenance[]> {
+  return fetchApi<CurrentMaintenance[]>('/premium/maintenance/current');
 }
 
 export interface GetEventsParams {
@@ -289,6 +562,17 @@ export async function updateAlertSettings(settings: AlertSettings): Promise<Aler
   });
 }
 
+export async function resendAlertEmailVerification(): Promise<void> {
+  await fetchApi<unknown>('/alerts/email/resend', { method: 'POST' });
+}
+
+export async function confirmAlertEmail(token: string): Promise<AlertEmailConfirmation> {
+  return fetchApi<AlertEmailConfirmation>('/alerts/email/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  }, false); // public page: a 401 must not redirect to the login
+}
+
 // Backup API
 export async function getBackupSettings(): Promise<BackupSettings> {
   return fetchApi<BackupSettings>('/backups/settings');
@@ -317,12 +601,11 @@ export async function getInstanceUptimeStats(externalId: string): Promise<Instan
   return fetchApi<InstanceUptimeStatsDto>(`/premium/instances/${externalId}/uptime`);
 }
 
-// Bootstrap anonymously; request tenant entitlements only after verified login.
-export async function getLicenseInfo(signal?: AbortSignal, authenticated = false): Promise<LicenseInfo> {
-  const response = await fetch(`${API_BASE_URL}/license`, {
+// The session cookie (if any) decides whether tenant entitlements are returned.
+export async function getLicenseInfo(signal?: AbortSignal): Promise<LicenseInfo> {
+  const response = await apiFetch(`${API_BASE_URL}/license`, {
     cache: 'no-store',
     signal,
-    ...(authenticated ? { headers: getAuthHeader() } : {}),
   });
 
   if (!response.ok) {
@@ -342,11 +625,8 @@ export async function exportInstanceWorkflows(id: string, workflowIds?: string[]
     query.append('ids', workflowIds.join(','));
   }
 
-  const response = await fetch(`${API_BASE_URL}/instances/${id}/export?${query.toString()}`, {
+  const response = await apiFetch(`${API_BASE_URL}/instances/${id}/export?${query.toString()}`, {
     method: 'GET',
-    headers: {
-      ...getAuthHeader(),
-    },
   });
 
   if (!response.ok) {
@@ -357,11 +637,10 @@ export async function exportInstanceWorkflows(id: string, workflowIds?: string[]
 }
 
 export async function importWorkflow(instanceId: string, workflowJson: any): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/premium/instances/${instanceId}/import`, {
+  const response = await apiFetch(`${API_BASE_URL}/premium/instances/${instanceId}/import`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...getAuthHeader(),
     },
     body: JSON.stringify(workflowJson),
   });
@@ -378,6 +657,10 @@ export interface VersionInfo {
 
 export async function getVersion(): Promise<VersionInfo> {
   return fetchApi<VersionInfo>('/version');
+}
+
+export async function getSystemVersion(): Promise<SystemVersionInfo> {
+  return fetchApi<SystemVersionInfo>('/system/version');
 }
 
 // Companion API (Premium)
@@ -482,7 +765,7 @@ function diagnosticsQuery(params: Record<string, string | number | undefined>): 
 }
 
 async function fetchBlob(path: string, fallbackError: string): Promise<Blob> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers: { ...getAuthHeader() } });
+  const response = await apiFetch(`${API_BASE_URL}${path}`);
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new ApiError(text || fallbackError, response.status);

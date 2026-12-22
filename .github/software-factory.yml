@@ -34,7 +34,7 @@ execution:
   # Johannes 2026-11-20 (SF #188): one extra rescue attempt with workers.coding.retryAgents after the last regular one.
   rescue: { enabled: true, maxPerDay: 3 }
   dryRun: false
-  maxParallelWorkers: 1
+  maxParallelWorkers: 2
   maxRetries: 2
   maxNewIssues: 3
   workerTimeoutMinutes: 30
@@ -63,14 +63,24 @@ workers:
       - agent: codex
         model: gpt-6.1-sol
         reasoningEffort: high
+      - agent: claude
+        model: claude-sonnet-5-5
+        reasoningEffort: medium
+        credential: subscription
     retryAgents:
       - agent: claude
-        model: claude-opus-5-5
+        model: claude-sonnet-5-5
         reasoningEffort: high
       - agent: codex
         model: gpt-6.1-sol
         reasoningEffort: high
+      - agent: claude
+        model: claude-sonnet-5-5
+        reasoningEffort: high
+        credential: subscription
     validationWorkflow: null
+    # Johannes 2026-12-16: package registries through the harness proxy (harness #36, SF 0.39.3); restored after rollout dropped it (sf-manager #171).
+    registries: true
   review: false
 reporting:
   persistDecisions: true
@@ -112,6 +122,8 @@ notifications:
 merge:
   enabled: true
   includeFactoryPRs: true
+  # Johannes 2026-12-17 (SF #834): sf:automerge PRs onto premium/backend are merged like those on main.
+  additionalBaseBranches: [ premium/backend ]
   adoptLabel: sf:automerge
   method: squash
   updateBranch: true
@@ -133,12 +145,79 @@ merge:
     enabled: true
     mode: enforce
     autoMergeUpTo: medium
+    # Johannes 2026-12-07 (SF #466): from high up, a model checks for objections; none found -> merge without approval.
+    objectionCheckFrom: high
     # Like merge.review: the assessor calls a real model while planning is deterministic (llm.provider mock);
     # with provider llm it refuses and every PR counted as critical. The broker asks Claude first, OpenAI second.
     assessor:
       provider: openai
 deploy:
   enabled: false
+
+# Acceptance agent (Johannes 2026-12-13/16, SF #602/#716/#717): daily acceptance of merged tasks, weekly bug hunt with the
+# source code and weekly UI review on the test instance. Login values are secrets of software-factory's production environment.
+acceptance:
+  url: https://controla.test.digitalsmallbusiness.de
+  login:
+    usernameEnv: SF_ACCEPTANCE_1120548532_USERNAME
+    passwordEnv: SF_ACCEPTANCE_1120548532_PASSWORD
+  maxTasksPerDay: 5
+  # Coolify deploys the test instance under this GitHub deployment environment (SF #785), not 'production'.
+  deploymentEnvironment: controla:main-dj8r8uho4zxptmbtcwgfkxtz
+  # Johannes 2026-12-17 (SF #796, #821): security findings go to this private repository, never to public issues.
+  privateRepository: munichdeveloper/controla-security
+  notes: "Test instance used only by the agent; it may create, change and delete
+    data there, nothing is reset. Invented data only, never real company or
+    personal data. The login is the instance's only account, the administrator
+    'admin' (the community edition allows no other logins). Never change its
+    password, e-mail or 2FA, never use 'log out all sessions', never delete or
+    disable it: the owner may use the same account."
+  roles:
+    - kind: bug-hunt
+      weekday: wednesday
+      maxMinutes: 30
+      maxCostUsd: 5
+      notes: "The login is the administrator 'admin'. Check what is reachable without
+        login or with a broken or expired session, and whether admin-only
+        endpoints are protected. Do not test by changing the admin's own
+        password, e-mail or 2FA."
+    - kind: ui-review
+      weekday: friday
+      maxMinutes: 30
+      maxCostUsd: 3
+    # Johannes 2026-12-17 (SF #821-#824): weekly pentest of the test instance only, findings private (CWE + CVSS).
+    - kind: pentest
+      target: test
+      weekday: tuesday
+      maxMinutes: 60
+      maxCostUsd: 8
+      model: claude-opus-5-5
+      reasoningEffort: high
+      notes: "Register a throwaway USER account per run via the public registration
+        for cross-account checks (IDOR, privilege escalation); never touch the
+        'admin' account's password, e-mail or 2FA, never 'log out all sessions',
+        never delete or disable it. No denial of service, no load tests."
+
+# Documentation check (Johannes 2026-12-16/17, SF #801/#808): the handbook in the private documentation repository is
+# compared with this code; drift or missing documents become sf:doku issues there. Johannes merges the doc PRs himself.
+docs:
+  onMerge: true
+  nightly: true
+  maxCostUsd: 3
+  assets:
+    - id: handbuch
+      kind: manual
+      path: docs
+      repository: munichdeveloper/n8n-instance-manager-doc
+      audience: "Betreiber einer n8n-Instanz, die Controla einrichten und nutzen;
+        deutsch wie das bestehende Handbuch."
+      covers:
+        [
+          "backend/src/main/**",
+          "frontend/src/**",
+          "docker-compose*.yml",
+          "deploy/**"
+        ]
 
 # Model router (Johannes, 2026-11-19, SF 0.16.0): TypeSafe Jev picks model and effort per call from these candidates.
 # Without the broker's OpenRouter key, or on low confidence, the configured models run and Slack reports it.

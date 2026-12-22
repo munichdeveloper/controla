@@ -20,9 +20,14 @@ export async function mockApi(page, options = {}) {
       'alert.workflow_error': premium,
       'alert.invalid_api_key': premium,
       'backup.scheduled': premium,
+      // Premium backend reports these keys (tier COMMUNITY); the CE does not.
+      'instances.incidents': premium,
+      'instances.uptime': premium,
+      'system.version': premium,
+      'auth.emailLogin': premium,
     },
     instances: [{ ...demo }],
-    alerts: { channels: { email: { address: 'alerts@example.com' } }, events: { instanceOffline: true, workflowError: false, invalidApiKey: false } },
+    alerts: { channels: { email: { address: 'alerts@example.com', verified: true, verificationSentAt: '2026-11-04T10:00:00Z' } }, events: { instanceOffline: true, workflowError: false, invalidApiKey: false } },
     backups: { enabled: true, googleDriveFolderId: 'test-folder', intervalHours: 24 },
     calls: [], errors: [], failSave: false, failInstances: false,
   };
@@ -32,8 +37,9 @@ export async function mockApi(page, options = {}) {
     const url = new URL(request.url());
     const path = url.pathname.replace(/^\/api/, '');
     const method = request.method();
-    const token = request.headers().authorization?.replace('Bearer token-', '') || '';
-    const username = token ? decodeURIComponent(token) : '';
+    expect(request.headers().authorization, 'no Authorization header').toBeUndefined();
+    const session = /(?:^|;\s*)controla_session=([^;]*)/.exec(request.headers().cookie || '')?.[1] || '';
+    const username = session ? decodeURIComponent(session) : '';
     state.calls.push({ method, path, query: url.search, username, data: request.postDataJSON() });
     const reply = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
     const text = (body, status) => route.fulfill({ status, body });
@@ -45,13 +51,30 @@ export async function mockApi(page, options = {}) {
     if (path === '/auth/login') {
       const input = request.postDataJSON();
       if (input.password !== password) return text('Ungültige Anmeldedaten', 401);
-      return reply({ token: `token-${encodeURIComponent(input.username)}`, username: input.username, email: input.username, role: 'ADMIN' });
+      expect(request.headers()['x-controla-session-cookie']).toBe('true');
+      await page.context().addCookies([{ name: 'controla_session', value: encodeURIComponent(input.username), url: url.origin }]);
+      return reply({ username: input.username, email: input.username, role: 'ADMIN' });
+    }
+    if (path === '/auth/logout') {
+      await page.context().clearCookies({ name: 'controla_session' });
+      return route.fulfill({ status: 204 });
     }
     if (path === '/auth/validate-reset-token') return reply({}, url.searchParams.get('token') === 'valid-token' ? 200 : 400);
+    if (path === '/alerts/email/confirm') {
+      if (request.postDataJSON().token === 'unauthorized-token') return text('Nicht autorisiert', 401);
+      return request.postDataJSON().token === 'valid-token'
+        ? reply({ address: 'j***@example.com' })
+        : reply({ message: 'Der Link ist ungültig oder abgelaufen.' }, 400);
+    }
     if (path === '/auth/reset-password') return reply({ message: 'ok' });
     if (path === '/auth/request-password-reset') return reply({ message: 'ok' });
     if (!username) return text('Session expired', 401);
-    if (path === '/auth/me') return reply({ token: `token-${token}`, username, email: username, role: 'ADMIN' });
+    if (path === '/auth/logout-all' && method === 'POST') {
+      if (state.failLogoutAll) return text('Abmelden fehlgeschlagen', 503);
+      await page.context().clearCookies({ name: 'controla_session' });
+      return route.fulfill({ status: 204 });
+    }
+    if (path === '/auth/me') return reply({ username, email: username, role: 'ADMIN' });
     if (path === '/version') return reply({ version: '1.2.0' });
     if (path === '/instances' && method === 'GET') {
       if (options.instancesGate) await options.instancesGate;
@@ -95,9 +118,16 @@ export async function mockApi(page, options = {}) {
       if (method === 'PUT') {
         if (state.failSave) return text('Simulierter Speicherfehler', 503);
         state.alerts = request.postDataJSON();
-        if (state.alerts.channels.email) state.alerts.channels.email.address = state.alerts.channels.email.address.toLowerCase();
+        if (state.alerts.channels.email) {
+          state.alerts.channels.email.address = state.alerts.channels.email.address.toLowerCase();
+          state.alerts.channels.email.verified = false;
+          state.alerts.channels.email.verificationSentAt = new Date().toISOString();
+        }
       }
       return reply(state.alerts);
+    }
+    if (path === '/alerts/email/resend' && method === 'POST') {
+      return state.resendLimited ? reply({ message: 'Bitte warte 60 Sekunden.' }, 429) : reply({});
     }
     if (path === '/backups/settings') {
       if (method === 'PUT') {
@@ -116,7 +146,7 @@ export async function mockApi(page, options = {}) {
 }
 
 export async function seedSession(page, username = 'admin') {
-  await page.addInitScript(user => localStorage.setItem('token', `token-${encodeURIComponent(user)}`), username);
+  await page.context().addCookies([{ name: 'controla_session', value: encodeURIComponent(username), url: 'http://127.0.0.1:3027' }]);
 }
 
 export async function login(page, username = 'admin') {

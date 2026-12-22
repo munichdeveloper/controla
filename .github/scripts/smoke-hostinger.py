@@ -33,7 +33,8 @@ def main():
            "CONTROLA_IMAGE": sys.argv[1] if len(sys.argv) > 1 else "controla:ci",
            "POSTGRES_PASSWORD": secrets.token_hex(32),
            "CONTROLA_SECURITY_MASTER_KEY": secrets.token_hex(32),
-           "JWT_SECRET": secrets.token_hex(32)}
+           "JWT_SECRET": secrets.token_hex(32),
+           "CONTROLA_ADMIN_PASSWORD": secrets.token_urlsafe(24)}
     with tempfile.TemporaryDirectory(prefix="controla-proxy-test-") as directory:
         override = Path(directory) / "test.json"
         override.write_text(json.dumps({"services": {"controla": {"labels": {
@@ -73,9 +74,8 @@ def main():
             info = wait_for(lambda: json.loads(request("/api/license")), "HTTPS Host routing")
             assert info["edition"] == "Community Edition"
             assert "Controla" in request("/login").decode()
-            match = re.search(r"Password: ([^\r\n]+)", docker("logs", app))
-            assert match, "Initial admin was not created"
-            password = match.group(1).strip()
+            password = wait_for(lambda: smoke.initial_admin_password(
+                docker("logs", app), env["CONTROLA_ADMIN_PASSWORD"]), "admin initialization", timeout=30)
             login = json.loads(request("/api/auth/login", {"username": "admin", "password": password}))
             token = login["token"]
             assert json.loads(request("/api/auth/me", token=token))["username"] == "admin"

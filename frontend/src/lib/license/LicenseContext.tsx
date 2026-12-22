@@ -13,6 +13,7 @@ interface LicenseContextType {
   loading: boolean;
   error: boolean;
   isFeatureEnabled: (feature: string) => boolean;
+  /** Edition name only: for display (edition label, "Upgrade" link). Never gate functionality on it; use isFeatureEnabled (ADR-002). */
   isPremium: boolean;
   /** true: show unavailable paid features with an upgrade hint (CE); false: hide them (Solo/Agency). */
   showLockedFeatures: boolean;
@@ -36,7 +37,7 @@ export function LicenseProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     const timeout = setTimeout(() => controller.abort(), 5000);
 
-    getLicenseInfo(controller.signal, !!user)
+    getLicenseInfo(controller.signal)
       .then((info) => {
         if (active) setLicense(info);
       })

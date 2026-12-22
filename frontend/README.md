@@ -101,3 +101,19 @@ Siehe [ENV_CONFIG.md](ENV_CONFIG.md) für:
 - **Backend:** http://localhost:8081
 - **Backend Health:** http://localhost:8081/actuator/health
 
+
+## 🐳 Eigenständiges Frontend-Image
+
+`frontend/Dockerfile` baut ein Image nur mit dem Frontend (ohne Backend). Das Backend wird über die Next-Rewrite `/api/:path*` → `BACKEND_URL` unter derselben Herkunft erreicht, sodass Sitzungs- und `XSRF-TOKEN`-Cookie First-Party sind. Beide Werte werden beim Build festgelegt:
+
+| Build-Argument | Standard | Bedeutung |
+| --- | --- | --- |
+| `NEXT_PUBLIC_BACKEND_BASE_URL` | `/api` | Basis-URL der API im Browser |
+| `BACKEND_URL` | `http://localhost:8081/api` | Ziel der Rewrite `/api/:path*` |
+
+```bash
+docker build frontend --build-arg BACKEND_URL=https://backend.example.test/api -t controla-frontend
+docker run -p 3000:3000 controla-frontend
+```
+
+Das Root-`Dockerfile` (Frontend + Backend in einem Image) bleibt davon unberührt.

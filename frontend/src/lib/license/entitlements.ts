@@ -3,9 +3,12 @@ import type { LicenseInfo } from '../types';
 // These endpoints exist in the pre-entitlement Premium backend. Keep that exact
 // compatibility contract; every other missing feature still fails closed.
 const legacyKeys = ['workflow.import', 'backup.scheduled', 'companion.manage'];
+// Behaviour of the login form, needed before any tenant is known. These keys grant no tenant
+// right, so an anonymous (tenantBound: false) answer may switch them on.
+const preLoginKeys = ['auth.emailLogin'];
 export function featureEnabled(license: LicenseInfo | null, key: string): boolean {
   if (!license) return false;
-  if (license.tenantBound === false) return false;
+  if (license.tenantBound === false) return preLoginKeys.includes(key) && license.features?.[key] === true;
   if (Object.prototype.hasOwnProperty.call(license.features, key)) return license.features[key] === true;
   // tenantBound/plan only exist on entitlement-aware backends; there an omitted key means denied.
   const modernResponse = license.tenantBound !== undefined || license.plan !== undefined;

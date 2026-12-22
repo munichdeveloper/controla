@@ -1,5 +1,6 @@
 package de.atstck.controla.license;
 
+import de.atstck.controla.system.SystemFeatures;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -11,7 +12,7 @@ class FeatureContractTest {
 
     @Test
     void communityContractHolds() {
-        assertThat(FeatureContract.verify(List.of(new CommunityFeatures()), "de.atstck.controla")).isEmpty();
+        assertThat(FeatureContract.verify(List.of(new CommunityFeatures(), new SessionFeatures(), new SystemFeatures()), "de.atstck.controla")).isEmpty();
     }
 
     @Test
@@ -27,6 +28,6 @@ class FeatureContractTest {
     void behaviorOnlyKeysNeedNoEndpoint() {
         FeatureProvider behavior = () -> List.of(FeatureDescriptor.premiumBehavior("alert.workflow_error"));
 
-        assertThat(FeatureContract.verify(List.of(new CommunityFeatures(), behavior), "de.atstck.controla")).isEmpty();
+        assertThat(FeatureContract.verify(List.of(new CommunityFeatures(), new SessionFeatures(), new SystemFeatures(), behavior), "de.atstck.controla")).isEmpty();
     }
 }

@@ -4,17 +4,15 @@ import { getLicenseInfo } from './index';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('getLicenseInfo', () => {
-  it('sends the authenticated token only when tenant entitlements are requested', async () => {
+  it('sends the session cookie with the request and no Authorization header', async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ edition: 'Premium Edition', maxInstances: 10 }));
     vi.stubGlobal('fetch', fetch);
-    vi.stubGlobal('window', {});
-    vi.stubGlobal('localStorage', { getItem: () => 'verified-login-token' });
-    await getLicenseInfo(undefined, true);
+    await getLicenseInfo();
     expect(fetch).toHaveBeenCalledWith('/api/license', {
-      cache: 'no-store', signal: undefined, headers: { Authorization: 'Bearer verified-login-token' },
+      cache: 'no-store', signal: undefined, credentials: 'include', headers: {},
     });
   });
-  it('loads the public license without a login token or cached response', async () => {
+  it('loads the public license with the abort signal and without a cached response', async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ edition: 'Community Edition' }));
     vi.stubGlobal('fetch', fetch);
     const controller = new AbortController();
@@ -23,6 +21,8 @@ describe('getLicenseInfo', () => {
     expect(fetch).toHaveBeenCalledWith('/api/license', {
       cache: 'no-store',
       signal: controller.signal,
+      credentials: 'include',
+      headers: {},
     });
   });
 

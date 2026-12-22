@@ -182,6 +182,10 @@ docker run --env-file .env -p 3000:3000 -p 8081:8081 controla
 * POST /api/auth/register
 * GET /api/auth/me
 
+Login and password-reset requests have configurable in-memory limits in every
+edition. See [authentication rate limits](docs/AUTH_RATE_LIMITING.md) for defaults,
+retry behavior and client-IP configuration behind a proxy.
+
 ### Instances
 
 * GET /api/instances

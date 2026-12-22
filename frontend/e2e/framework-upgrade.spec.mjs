@@ -138,7 +138,7 @@ test('invalid credentials can be corrected, session survives reload and logout r
   await expect(page.getByRole('button', { name: 'Anmelden', exact: true })).toBeEnabled();
   await page.locator('#password').fill('wrong-fixture-password');
   await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
-  await expect(page.getByText('Ungültige Anmeldedaten', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Benutzername oder Passwort ist ungültig.' })).toBeVisible();
   await login(page);
   await page.reload();
   await expect(page.getByRole('link', { name: 'Production n8n', exact: true })).toBeVisible();

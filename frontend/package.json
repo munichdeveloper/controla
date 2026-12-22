@@ -15,7 +15,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "test:staging": "playwright test -c playwright.staging.config.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.105.3",
