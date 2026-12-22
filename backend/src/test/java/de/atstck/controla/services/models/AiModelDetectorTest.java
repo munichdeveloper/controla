@@ -174,6 +174,23 @@ class AiModelDetectorTest {
     }
 
     @Test
+    void bundledListSwitchesOpenAiChatDefaultAt3_5_5() {
+        // the shipped model-shutdowns.json, refresh disabled
+        AiModelDetector bundled = new AiModelDetector(
+                new ModelShutdownService(mock(RestTemplate.class), false, "https://lists.example.com/x.json", clock),
+                observedProvider, clock);
+        Map<String, Object> chat = node("Chat", OPENAI_CHAT, 1.2, Map.of());
+
+        AiModelFinding before = bundled.detect("i1", "3.5.4", List.of(workflow(chat))).get(0);
+        assertThat(before.level()).isEqualTo(AiModelLevel.LIKELY);
+        assertThat(before.model()).isEqualTo("gpt-5-mini");
+
+        AiModelFinding since = bundled.detect("i1", "3.5.5", List.of(workflow(chat))).get(0);
+        assertThat(since.level()).isEqualTo(AiModelLevel.LIKELY);
+        assertThat(since.model()).isEqualTo("gpt-6.1-terra");
+    }
+
+    @Test
     void missingModelWithoutKnownDefaultOrVersionIsCheck() {
         assertThat(single(null, node("Chat", OPENAI_CHAT, 1.2, Map.of())).reason())
                 .isEqualTo(AiModelReason.N8N_VERSION_UNKNOWN);
