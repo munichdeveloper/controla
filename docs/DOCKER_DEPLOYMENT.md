@@ -113,6 +113,22 @@ A failing check never affects the application.
 
 Equivalent properties: `controla.update-check.enabled` and `controla.update-check.repository`.
 
+### AI model shutdowns
+
+`GET /api/instances/{id}/ai-models` shows which workflows use AI models that a provider shuts down on a fixed date
+(OpenAI, Anthropic, Google). The list of shutdown dates ships with the application
+(`backend/src/main/resources/model-shutdowns.json`). Once a day the **server** (never the browser) fetches a newer
+version of the list from the address below (3 second time limit; after a failure it retries at the earliest after one hour
+and keeps the shipped list; invalid or older lists are discarded). Only a plain GET request is sent: no instance or
+workflow data leaves the server. A failing refresh never affects the application.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CONTROLA_MODEL_SHUTDOWN_REFRESH_ENABLED` | `true` | Set to `false` for air-gapped or privacy-sensitive installs: no outbound call is made, the list shipped with the application is used. |
+| `CONTROLA_MODEL_SHUTDOWN_REFRESH_URL` | `https://raw.githubusercontent.com/munichdeveloper/controla/main/backend/src/main/resources/model-shutdowns.json` | Address of the list (raw file of this repository on `main`). |
+
+Equivalent properties: `controla.model-shutdowns.refresh.enabled` and `controla.model-shutdowns.refresh.url`.
+
 ### Frontend (Next.js)
 
 | Variable | Required | Default | Description |
