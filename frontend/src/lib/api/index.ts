@@ -379,6 +379,37 @@ export async function getInstanceServices(id: string, refresh = false): Promise<
   return fetchApi<ServiceCatalog>(`/instances/${encodeURIComponent(id)}/services${refresh ? '?refresh=true' : ''}`);
 }
 
+export type AiModelLevel = 'CERTAIN' | 'LIKELY' | 'CHECK' | 'OBSERVED';
+
+export interface AiModelFinding {
+  workflowId: string;
+  workflowName: string;
+  workflowActive: boolean;
+  nodeName: string;
+  nodeType: string;
+  provider: string | null;
+  model: string | null;
+  level: AiModelLevel;
+  reason: string | null;
+  shutdownDate: string | null;
+  daysUntilShutdown: number | null;
+  effect: string | null;
+  replacements: string[] | null;
+  observedAt: string | null;
+}
+
+export interface AiModels {
+  instanceId: string;
+  scannedAt: string;
+  listUpdatedAt: string | null;
+  summary: { total: number; workflows: number; nextShutdownDate: string | null };
+  findings: AiModelFinding[];
+}
+
+export async function getInstanceAiModels(id: string, refresh = false): Promise<AiModels> {
+  return fetchApi<AiModels>(`/instances/${encodeURIComponent(id)}/ai-models${refresh ? '?refresh=true' : ''}`);
+}
+
 export interface ServiceProbeType {
   credentialType: string;
   label: string;
