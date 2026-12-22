@@ -30,7 +30,11 @@ function data(findings: AiModelFinding[], extra: Partial<AiModels> = {}): AiMode
 function render(models: AiModels | null, error?: Error, el: 'ai' | 'services' = 'ai') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   if (models) qc.setQueryData(['instanceAiModels', 'i'], models);
-  if (error) qc.setQueryDefaults(['instanceAiModels', 'i'], {});
+  if (error) {
+    qc.setQueryDefaults(['instanceAiModels', 'i'], { retryOnMount: false });
+    qc.getQueryCache().build(qc, { queryKey: ['instanceAiModels', 'i'] })
+      .setState({ status: 'error', error, errorUpdateCount: 1, errorUpdatedAt: Date.now(), fetchStatus: 'idle' });
+  }
   const node = el === 'ai'
     ? createElement(AiModelsSection, { instanceId: 'i', baseUrl: 'https://n8n.example.com/' })
     : createElement(ServicesSection, { instanceId: 'i' });
@@ -88,12 +92,25 @@ describe('AiModelsSection', () => {
     expect(html).toContain('Stand der Liste: 01.12.2026');
   });
 
+  it('shows a role=alert with the error text on a load failure', () => {
+    const html = render(null, new Error('boom'));
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Die KI-Modelle konnten nicht geladen werden: boom');
+    expect(html).not.toContain('KI-Modelle werden eingelesen');
+  });
+
   it('shows a loading state', () => {
     expect(render(null)).toContain('KI-Modelle werden eingelesen');
   });
 });
 
 describe('ServicesSection integration', () => {
+  it('keeps the Dienste block visible when the models query fails', () => {
+    const html = render(null, new Error('boom'), 'services');
+    expect(html).toContain('Die KI-Modelle konnten nicht geladen werden: boom');
+    expect(html).toContain('<h3 class="text-lg font-semibold text-foreground">Dienste</h3>');
+  });
+
   it('hides the models section without the feature key', () => {
     enabled.models = false;
     expect(render(null, undefined, 'services')).not.toContain('aria-label="KI-Modelle"');
