@@ -1,0 +1,68 @@
+name: Refresh model shutdown list
+
+# Keeps backend/src/main/resources/model-shutdowns.json up to date. Running instances download that
+# file from main, so a refresh never goes to main directly: it opens a PR that a person reviews.
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: model-shutdowns-refresh
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  BRANCH: data/model-shutdowns
+  FILE: backend/src/main/resources/model-shutdowns.json
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+
+      - name: Merge the feed into the list
+        run: |
+          set -euo pipefail
+          curl -fsS --proto '=https' --max-time 30 --retry 3 --max-filesize 10000000 \
+            https://deprecations.info/v1/deprecations.json -o "$RUNNER_TEMP/feed.json"
+          python3 .github/scripts/update_model_shutdowns.py "$RUNNER_TEMP/feed.json" "$FILE"
+
+      - name: Open or update the PR
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- "$FILE"; then
+            echo "No change"; exit 0
+          fi
+          # An open PR with the same list needs no new commit and no new test run.
+          if git fetch --depth 1 origin "$BRANCH" 2>/dev/null \
+            && [ "$(git show "FETCH_HEAD:$FILE" | grep -v '"updatedAt"')" = "$(grep -v '"updatedAt"' "$FILE")" ] \
+            && [ -n "$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[].number')" ]; then
+            echo "The open PR already contains this list"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --force-create "$BRANCH"
+          git commit -m "Refresh model shutdown list" -- "$FILE"
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[].number')" ]; then
+            {
+              echo "New or changed shutdown dates from deprecations.info."
+              echo
+              echo "Before merging, compare the changed lines with the page in each entry's \`source\`."
+              echo "Set \`effect\` to \`rerouted\` if the provider answers with the replacement model instead of an error."
+            } > "$RUNNER_TEMP/body.md"
+            gh pr create --base main --head "$BRANCH" --title "Refresh model shutdown list" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          # Pushes and PRs made with GITHUB_TOKEN do not trigger other workflows, so start the required check.
+          gh workflow run test.yml --ref "$BRANCH"
