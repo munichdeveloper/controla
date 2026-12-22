@@ -372,6 +372,53 @@ export interface ContainerAlertSettings {
   containerUnhealthy: boolean;
 }
 
+/** Premium (feature key alert.model_shutdown): GET/PUT /api/premium/alerts/model-shutdown-settings. */
+export interface ModelShutdownAlertSettings {
+  enabled: boolean;
+}
+
+/** Possible model of a CHECK finding, when the node's model could not be determined. */
+export interface ModelShutdownHint {
+  provider: string | null;
+  model: string | null;
+  shutdownDate: string | null;
+  daysUntilShutdown: number | null;
+  effect: string | null;
+}
+
+/** One affected node of GET /api/premium/model-shutdowns. model, shutdownDate and daysUntilShutdown may be empty. */
+export interface ModelShutdownFinding {
+  /** External instance ID, as used in /instances/{id}. */
+  instanceId: string;
+  instanceName: string;
+  workflowId: string;
+  workflowName: string;
+  workflowActive: boolean;
+  nodeName: string;
+  provider: string | null;
+  model: string | null;
+  level: 'CERTAIN' | 'LIKELY' | 'CHECK' | 'OBSERVED';
+  reason: string | null;
+  shutdownDate: string | null;
+  daysUntilShutdown: number | null;
+  effect: string | null;
+  replacements: string[] | null;
+  hints: ModelShutdownHint[] | null;
+}
+
+/** Instance whose workflows could not be checked. Never equivalent to "no findings". */
+export interface ModelShutdownUnreadable {
+  instanceId: string;
+  instanceName: string;
+  reason: 'OFFLINE' | 'UNREADABLE';
+}
+
+export interface ModelShutdownOverview {
+  generatedAt: string;
+  findings: ModelShutdownFinding[];
+  unreadable: ModelShutdownUnreadable[];
+}
+
 // Workflow copy (Premium, feature key workflow.copy): POST /api/premium/workflow-copies/{preflight,plan}
 export type WorkflowCopyCheckStatus = 'OK' | 'WARN' | 'BLOCK';
 
