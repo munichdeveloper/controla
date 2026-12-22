@@ -29,6 +29,8 @@ import {
   DiagnosticSnapshot,
   DiagnosticSnapshotSummary,
   ContainerAlertSettings,
+  ModelShutdownAlertSettings,
+  ModelShutdownOverview,
   SystemVersionInfo,
   WorkflowCopyPreflight,
   WorkflowCopyPlan,
@@ -856,6 +858,21 @@ export async function getContainerAlertSettings(): Promise<ContainerAlertSetting
 
 export async function updateContainerAlertSettings(settings: ContainerAlertSettings): Promise<ContainerAlertSettings> {
   return fetchApi<ContainerAlertSettings>('/premium/alerts/container-settings', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  });
+}
+
+export async function getModelShutdownOverview(): Promise<ModelShutdownOverview> {
+  return fetchApi<ModelShutdownOverview>('/premium/model-shutdowns');
+}
+
+export async function getModelShutdownAlertSettings(): Promise<ModelShutdownAlertSettings> {
+  return fetchApi<ModelShutdownAlertSettings>('/premium/alerts/model-shutdown-settings');
+}
+
+export async function updateModelShutdownAlertSettings(settings: ModelShutdownAlertSettings): Promise<ModelShutdownAlertSettings> {
+  return fetchApi<ModelShutdownAlertSettings>('/premium/alerts/model-shutdown-settings', {
     method: 'PUT',
     body: JSON.stringify(settings),
   });

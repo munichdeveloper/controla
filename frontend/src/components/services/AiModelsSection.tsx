@@ -12,19 +12,23 @@ export const LEVELS: Record<AiModelLevel, { label: string; hint: string }> = {
   OBSERVED: { label: 'Im Lauf beobachtet', hint: 'Das Modell wurde in einer Ausführung gesehen.' },
 };
 
+/** The parts of a finding that decide stage, date and order; shared with the tenant-wide overview. */
+export type DatedFinding = Pick<AiModelFinding, 'level' | 'shutdownDate' | 'daysUntilShutdown' | 'effect' | 'replacements'>;
+export type SortableFinding = DatedFinding & Pick<AiModelFinding, 'workflowName' | 'nodeName'>;
+
 /** Only an explicit `rerouted` is treated differently; missing or unknown effects count as shutdown. */
-export function isRerouted(f: AiModelFinding): boolean {
+export function isRerouted(f: Pick<AiModelFinding, 'effect'>): boolean {
   return f.effect === 'rerouted';
 }
 
 /** Already shut down, then by date, then "Bitte prüfen" without date, then no known date, then rerouted. */
-function rank(f: AiModelFinding): number {
+function rank(f: DatedFinding): number {
   if (isRerouted(f)) return 4;
   if (f.shutdownDate) return f.daysUntilShutdown != null && f.daysUntilShutdown < 0 ? 0 : 1;
   return f.level === 'CHECK' ? 2 : 3;
 }
 
-export function sortFindings(findings: AiModelFinding[]): AiModelFinding[] {
+export function sortFindings<T extends SortableFinding>(findings: T[]): T[] {
   return [...findings].sort((a, b) => {
     const r = rank(a) - rank(b);
     if (r !== 0) return r;
@@ -35,12 +39,12 @@ export function sortFindings(findings: AiModelFinding[]): AiModelFinding[] {
   });
 }
 
-function formatDay(date: string): string {
+export function formatDay(date: string): string {
   const [y, m, d] = date.split('-');
   return `${d}.${m}.${y}`;
 }
 
-function Deadline({ finding }: { finding: AiModelFinding }) {
+export function Deadline({ finding }: { finding: DatedFinding }) {
   if (!finding.shutdownDate) {
     return <span className="text-sm text-warning">Kein Termin bekannt – nicht als unbedenklich zu werten</span>;
   }
@@ -74,6 +78,21 @@ function Deadline({ finding }: { finding: AiModelFinding }) {
       <p className="text-sm text-foreground">{formatDay(finding.shutdownDate)}</p>
       {rest && <p className={`text-xs ${urgent ? 'font-semibold text-danger' : 'text-muted'}`}>{urgent && '⚠ '}{rest}</p>}
     </div>
+  );
+}
+
+/** Stage badge. "Bitte prüfen" carries a warning sign so it never relies on colour alone. */
+export function LevelBadge({ level: key }: { level: AiModelLevel }) {
+  const level = LEVELS[key];
+  return (
+    <>
+      <span className={`inline-block px-2.5 py-0.5 text-xs font-medium rounded-full border ${
+        key === 'CHECK' ? 'bg-warning/5 text-warning border-warning/20' : 'bg-background text-foreground border-border'
+      }`}>
+        {key === 'CHECK' && '⚠ '}{level.label}
+      </span>
+      <p className="text-xs text-muted mt-1">{level.hint}</p>
+    </>
   );
 }
 
@@ -162,7 +181,6 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
               </thead>
               <tbody className="divide-y divide-border">
                 {findings.map((f, i) => {
-                  const level = LEVELS[f.level];
                   return (
                     <tr key={`${f.workflowId}-${f.nodeName}-${f.model ?? ''}-${i}`} className="align-top">
                       <td className="p-3 text-sm">
@@ -186,12 +204,7 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
                         {f.replacements && f.replacements.length > 0 ? f.replacements.join(', ') : 'Kein Ersatz genannt'}
                       </td>
                       <td className="p-3">
-                        <span className={`inline-block px-2.5 py-0.5 text-xs font-medium rounded-full border ${
-                          f.level === 'CHECK' ? 'bg-warning/5 text-warning border-warning/20' : 'bg-background text-foreground border-border'
-                        }`}>
-                          {f.level === 'CHECK' && '⚠ '}{level.label}
-                        </span>
-                        <p className="text-xs text-muted mt-1">{level.hint}</p>
+                        <LevelBadge level={f.level} />
                       </td>
                     </tr>
                   );
