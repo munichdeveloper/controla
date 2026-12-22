@@ -17,6 +17,8 @@ export const FEATURES = {
   DIAGNOSTICS_REPORT: 'diagnostics.report',
   /** Community: GET /api/instances/{id}/services (since CE 1.4.0). */
   SERVICES_CATALOG: 'services.catalog',
+  /** Community: GET /api/instances/{id}/ai-models (AI models with shutdown dates). */
+  SERVICES_MODELS: 'services.models',
   /** Premium (release advertising this key): POST /api/premium/instances/{id}/services/probes,
    * DELETE /api/premium/instances/{id}/services/probes/{serviceKey}, GET /api/premium/services/probe-types. */
   SERVICES_PROBES: 'services.probes',
