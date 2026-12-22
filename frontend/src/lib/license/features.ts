@@ -42,6 +42,9 @@ export const FEATURES = {
   COMPANION_DIAG_SNAPSHOTS: 'companion.diagnostics.snapshots',
   /** Premium: alerts for container events (OOM, crash loop, unhealthy) */
   ALERT_CONTAINER_EVENTS: 'alert.container_events',
+  /** Premium: GET/PUT /api/premium/alerts/model-shutdown-settings and GET /api/premium/model-shutdowns
+   * (warning before AI models in use are shut down, overview across all instances). CE never reports this key. */
+  ALERT_MODEL_SHUTDOWN: 'alert.model_shutdown',
   /** Premium (Solo and up): GET/POST /api/premium/instances/{externalId}/maintenance-windows,
    * DELETE /api/premium/instances/{externalId}/maintenance-windows/{id},
    * GET /api/premium/maintenance/current. CE never reports this key. */

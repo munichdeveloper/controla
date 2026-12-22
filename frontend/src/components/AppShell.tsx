@@ -16,6 +16,7 @@ import { UpdateHint, useSystemVersion } from '@/components/UpdateHint';
 
 const allLinks = [
   { label: 'Instanzen', href: '/' },
+  { label: 'KI-Modelle', href: '/ai-models', feature: FEATURES.ALERT_MODEL_SHUTDOWN },
   { label: 'Alerts', href: '/settings/alerts' },
   { label: 'Sicherheit', href: '/settings/security', feature: FEATURES.SESSION_REVOCATION },
   // Hosted plans without scheduled backups hide the entry; CE keeps it as upgrade teaser.

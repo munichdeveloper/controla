@@ -861,6 +861,66 @@ export async function updateContainerAlertSettings(settings: ContainerAlertSetti
   });
 }
 
+// Model shutdown alert + overview (Premium, feature key alert.model_shutdown)
+export interface ModelShutdownAlertSettings {
+  enabled: boolean;
+}
+
+export async function getModelShutdownAlertSettings(): Promise<ModelShutdownAlertSettings> {
+  return fetchApi<ModelShutdownAlertSettings>('/premium/alerts/model-shutdown-settings');
+}
+
+export async function updateModelShutdownAlertSettings(settings: ModelShutdownAlertSettings): Promise<ModelShutdownAlertSettings> {
+  return fetchApi<ModelShutdownAlertSettings>('/premium/alerts/model-shutdown-settings', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  });
+}
+
+export interface ModelShutdownHint {
+  provider: string | null;
+  model: string | null;
+  shutdownDate: string | null;
+  daysUntilShutdown: number | null;
+  effect: string | null;
+}
+
+export interface ModelShutdownFinding {
+  instanceId: string;
+  instanceName: string;
+  workflowId: string;
+  workflowName: string;
+  workflowActive: boolean;
+  nodeName: string;
+  provider: string | null;
+  /** May be empty when the model could not be determined. */
+  model: string | null;
+  level: AiModelLevel;
+  reason: string | null;
+  /** May be empty. */
+  shutdownDate: string | null;
+  daysUntilShutdown: number | null;
+  effect: string | null;
+  replacements: string[] | null;
+  hints: ModelShutdownHint[] | null;
+}
+
+export interface ModelShutdownUnreadable {
+  instanceId: string;
+  instanceName: string;
+  reason: 'OFFLINE' | 'UNREADABLE';
+}
+
+export interface ModelShutdowns {
+  generatedAt: string;
+  findings: ModelShutdownFinding[];
+  unreadable: ModelShutdownUnreadable[];
+}
+
+export async function getModelShutdowns(): Promise<ModelShutdowns> {
+  return fetchApi<ModelShutdowns>('/premium/model-shutdowns');
+}
+
 /** Saves a Blob as a file in the browser. */
 export function saveBlob(blob: Blob, filename: string): void {
   const url = window.URL.createObjectURL(blob);

@@ -2,80 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getInstanceAiModels } from '@/lib/api';
-import type { AiModelFinding, AiModelLevel } from '@/lib/api';
 import { formatRelativeTime } from '@/lib/utils';
+import {
+  Deadline, LevelBadge, ReplacementText, formatDay, isRerouted, sortFindings, summarizeFindings,
+} from './aiModelFindings';
 
-export const LEVELS: Record<AiModelLevel, { label: string; hint: string }> = {
-  CERTAIN: { label: 'Sicher', hint: 'Das Modell steht fest im Knoten.' },
-  LIKELY: { label: 'Wahrscheinlich', hint: 'Das Modell ergibt sich aus dem Standard des Knotentyps.' },
-  CHECK: { label: 'Bitte prüfen', hint: 'Das Modell ließ sich nicht bestimmen. Das ist nicht unbedenklich.' },
-  OBSERVED: { label: 'Im Lauf beobachtet', hint: 'Das Modell wurde in einer Ausführung gesehen.' },
-};
-
-/** Only an explicit `rerouted` is treated differently; missing or unknown effects count as shutdown. */
-export function isRerouted(f: AiModelFinding): boolean {
-  return f.effect === 'rerouted';
-}
-
-/** Already shut down, then by date, then "Bitte prüfen" without date, then no known date, then rerouted. */
-function rank(f: AiModelFinding): number {
-  if (isRerouted(f)) return 4;
-  if (f.shutdownDate) return f.daysUntilShutdown != null && f.daysUntilShutdown < 0 ? 0 : 1;
-  return f.level === 'CHECK' ? 2 : 3;
-}
-
-export function sortFindings(findings: AiModelFinding[]): AiModelFinding[] {
-  return [...findings].sort((a, b) => {
-    const r = rank(a) - rank(b);
-    if (r !== 0) return r;
-    if (a.shutdownDate && b.shutdownDate && a.shutdownDate !== b.shutdownDate) {
-      return a.shutdownDate < b.shutdownDate ? -1 : 1;
-    }
-    return a.workflowName.localeCompare(b.workflowName, 'de') || a.nodeName.localeCompare(b.nodeName, 'de');
-  });
-}
-
-function formatDay(date: string): string {
-  const [y, m, d] = date.split('-');
-  return `${d}.${m}.${y}`;
-}
-
-function Deadline({ finding }: { finding: AiModelFinding }) {
-  if (!finding.shutdownDate) {
-    return <span className="text-sm text-warning">Kein Termin bekannt – nicht als unbedenklich zu werten</span>;
-  }
-  const days = finding.daysUntilShutdown;
-  if (isRerouted(finding)) {
-    const target = finding.replacements && finding.replacements.length > 0
-      ? finding.replacements.join(', ') : 'ein Ersatzmodell';
-    const date = formatDay(finding.shutdownDate);
-    const past = days != null && days <= 0;
-    return (
-      <div>
-        <p className="text-sm text-foreground">
-          {past ? `Umgeleitet auf ${target} seit ${date}` : `Wird am ${date} umgeleitet auf ${target}`}
-        </p>
-        <p className="text-xs text-muted">
-          Der Workflow läuft weiter, Antworten und Preis können sich aber ändern.
-        </p>
-      </div>
-    );
-  }
-  let rest = '';
-  let urgent = false;
-  if (days != null) {
-    urgent = days < 0 || days <= 30;
-    if (days < 0) rest = `Bereits abgeschaltet seit ${-days} ${-days === 1 ? 'Tag' : 'Tagen'}`;
-    else if (days === 0) rest = 'Heute';
-    else rest = `noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`;
-  }
-  return (
-    <div>
-      <p className="text-sm text-foreground">{formatDay(finding.shutdownDate)}</p>
-      {rest && <p className={`text-xs ${urgent ? 'font-semibold text-danger' : 'text-muted'}`}>{urgent && '⚠ '}{rest}</p>}
-    </div>
-  );
-}
+export { LEVELS, isRerouted, sortFindings } from './aiModelFindings';
 
 export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; baseUrl?: string }) {
   const queryClient = useQueryClient();
@@ -94,13 +26,6 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
   const busy = isFetching || refresh.isPending;
   const error = refresh.error ?? loadError;
   const findings = data ? sortFindings(data.findings) : [];
-  const shutdowns = findings.filter(f => !isRerouted(f));
-  const reroutedWorkflows = new Set(findings.filter(isRerouted).map(f => f.workflowId)).size;
-  const shutdownWorkflows = new Set(shutdowns.map(f => f.workflowId)).size;
-  const nextShutdown = shutdowns
-    .filter(f => f.shutdownDate && (f.daysUntilShutdown == null || f.daysUntilShutdown >= 0))
-    .map(f => f.shutdownDate as string)
-    .sort()[0] ?? null;
   const listDate = data?.listUpdatedAt ? formatDay(data.listUpdatedAt) : null;
 
   return (
@@ -141,12 +66,7 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
       {data && findings.length > 0 && (
         <>
           <p className="text-sm text-foreground mb-4" data-testid="ai-models-summary">
-            {shutdownWorkflows} {shutdownWorkflows === 1 ? 'Workflow betroffen' : 'Workflows betroffen'}
-            {' · '}
-            {nextShutdown ? `Nächste Abschaltung: ${formatDay(nextShutdown)}` : 'Kein Abschalttermin bekannt'}
-            {reroutedWorkflows > 0 && (
-              <>{' · '}{reroutedWorkflows} {reroutedWorkflows === 1 ? 'Workflow umgeleitet' : 'Workflows umgeleitet'}</>
-            )}
+            {summarizeFindings(findings)}
           </p>
           <div className="overflow-x-auto border border-border rounded-lg">
             <table className="w-full text-left">
@@ -162,7 +82,6 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
               </thead>
               <tbody className="divide-y divide-border">
                 {findings.map((f, i) => {
-                  const level = LEVELS[f.level];
                   return (
                     <tr key={`${f.workflowId}-${f.nodeName}-${f.model ?? ''}-${i}`} className="align-top">
                       <td className="p-3 text-sm">
@@ -182,17 +101,8 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
                         {f.provider && <span className="block text-xs text-muted">{f.provider}</span>}
                       </td>
                       <td className="p-3"><Deadline finding={f} /></td>
-                      <td className="p-3 text-sm text-muted">
-                        {f.replacements && f.replacements.length > 0 ? f.replacements.join(', ') : 'Kein Ersatz genannt'}
-                      </td>
-                      <td className="p-3">
-                        <span className={`inline-block px-2.5 py-0.5 text-xs font-medium rounded-full border ${
-                          f.level === 'CHECK' ? 'bg-warning/5 text-warning border-warning/20' : 'bg-background text-foreground border-border'
-                        }`}>
-                          {f.level === 'CHECK' && '⚠ '}{level.label}
-                        </span>
-                        <p className="text-xs text-muted mt-1">{level.hint}</p>
-                      </td>
+                      <td className="p-3 text-sm text-muted"><ReplacementText finding={f} /></td>
+                      <td className="p-3"><LevelBadge level={f.level} /></td>
                     </tr>
                   );
                 })}
