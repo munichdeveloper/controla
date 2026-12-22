@@ -7,6 +7,7 @@ import type { ServiceCategory, ServiceProbe } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
 import { formatDate, formatRelativeTime } from '@/lib/utils';
+import { AiModelsSection } from './AiModelsSection';
 import { ServiceProbeDialog } from './ServiceProbeDialog';
 import type { ProbeAction } from './ServiceProbeDialog';
 
@@ -47,8 +48,9 @@ function ProbeStatus({ probe }: { probe: ServiceProbe | null }) {
 }
 
 /** Mounted only while the feature-gated Dienste tab is active. */
-export function ServicesSection({ instanceId }: { instanceId: string }) {
+export function ServicesSection({ instanceId, baseUrl }: { instanceId: string; baseUrl?: string }) {
   const { isFeatureEnabled } = useLicense();
+  const modelsEnabled = isFeatureEnabled(FEATURES.SERVICES_MODELS);
   const probesEnabled = isFeatureEnabled(FEATURES.SERVICES_PROBES);
   const [probeAction, setProbeAction] = useState<ProbeAction | null>(null);
   const queryClient = useQueryClient();
@@ -76,6 +78,7 @@ export function ServicesSection({ instanceId }: { instanceId: string }) {
   const error = refresh.error ?? loadError;
 
   return (
+    <div className="space-y-6">
     <div className="bg-card p-6 rounded-xl border border-border" aria-busy={busy}>
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
@@ -192,6 +195,8 @@ export function ServicesSection({ instanceId }: { instanceId: string }) {
       {probesEnabled && probeAction && (
         <ServiceProbeDialog instanceId={instanceId} action={probeAction} onClose={() => setProbeAction(null)} />
       )}
+    </div>
+    {modelsEnabled && <AiModelsSection instanceId={instanceId} baseUrl={baseUrl} />}
     </div>
   );
 }

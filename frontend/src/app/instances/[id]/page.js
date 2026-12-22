@@ -960,7 +960,7 @@ export default function InstanceDetailPage() {
        )}
 
        {servicesEnabled && activeTab === 'services' && (
-         <ServicesSection instanceId={instanceId} />
+         <ServicesSection instanceId={instanceId} baseUrl={instance.baseUrl} />
        )}
 
        {diagnosticsEnabled && activeTab === 'diagnostics' && (

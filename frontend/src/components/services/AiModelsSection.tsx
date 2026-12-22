@@ -1,0 +1,176 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getInstanceAiModels } from '@/lib/api';
+import type { AiModelFinding, AiModelLevel } from '@/lib/api';
+import { formatRelativeTime } from '@/lib/utils';
+
+export const LEVELS: Record<AiModelLevel, { label: string; hint: string }> = {
+  CERTAIN: { label: 'Sicher', hint: 'Das Modell steht fest im Knoten.' },
+  LIKELY: { label: 'Wahrscheinlich', hint: 'Das Modell ergibt sich aus dem Standard des Knotentyps.' },
+  CHECK: { label: 'Bitte prüfen', hint: 'Das Modell ließ sich nicht bestimmen. Das ist nicht unbedenklich.' },
+  OBSERVED: { label: 'Im Lauf beobachtet', hint: 'Das Modell wurde in einer Ausführung gesehen.' },
+};
+
+/** Already shut down, then by date, then "Bitte prüfen" without date, then no known date. */
+function rank(f: AiModelFinding): number {
+  if (f.shutdownDate) return f.daysUntilShutdown != null && f.daysUntilShutdown < 0 ? 0 : 1;
+  return f.level === 'CHECK' ? 2 : 3;
+}
+
+export function sortFindings(findings: AiModelFinding[]): AiModelFinding[] {
+  return [...findings].sort((a, b) => {
+    const r = rank(a) - rank(b);
+    if (r !== 0) return r;
+    if (a.shutdownDate && b.shutdownDate && a.shutdownDate !== b.shutdownDate) {
+      return a.shutdownDate < b.shutdownDate ? -1 : 1;
+    }
+    return a.workflowName.localeCompare(b.workflowName, 'de') || a.nodeName.localeCompare(b.nodeName, 'de');
+  });
+}
+
+function formatDay(date: string): string {
+  const [y, m, d] = date.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+function Deadline({ finding }: { finding: AiModelFinding }) {
+  if (!finding.shutdownDate) {
+    return <span className="text-sm text-warning">Kein Termin bekannt – nicht als unbedenklich zu werten</span>;
+  }
+  const days = finding.daysUntilShutdown;
+  let rest = '';
+  let urgent = false;
+  if (days != null) {
+    urgent = days < 0 || days <= 30;
+    if (days < 0) rest = `Bereits abgeschaltet seit ${-days} ${-days === 1 ? 'Tag' : 'Tagen'}`;
+    else if (days === 0) rest = 'Heute';
+    else rest = `noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`;
+  }
+  return (
+    <div>
+      <p className="text-sm text-foreground">{formatDay(finding.shutdownDate)}</p>
+      {rest && <p className={`text-xs ${urgent ? 'font-semibold text-danger' : 'text-muted'}`}>{urgent && '⚠ '}{rest}</p>}
+    </div>
+  );
+}
+
+export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; baseUrl?: string }) {
+  const queryClient = useQueryClient();
+  const queryKey = ['instanceAiModels', instanceId];
+  const { data, isFetching, error: loadError } = useQuery({
+    queryKey,
+    queryFn: () => getInstanceAiModels(instanceId),
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const refresh = useMutation({
+    mutationFn: () => getInstanceAiModels(instanceId, true),
+    onSuccess: (result) => queryClient.setQueryData(queryKey, result),
+  });
+  const busy = isFetching || refresh.isPending;
+  const error = refresh.error ?? loadError;
+  const findings = data ? sortFindings(data.findings) : [];
+  const listDate = data?.listUpdatedAt ? formatDay(data.listUpdatedAt) : null;
+
+  return (
+    <section aria-label="KI-Modelle" className="bg-card p-6 rounded-xl border border-border" aria-busy={busy}>
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+          <h3 className="text-lg font-semibold text-foreground">KI-Modelle</h3>
+          {data && (
+            <p className="text-xs text-muted mt-1">
+              Zuletzt eingelesen: {formatRelativeTime(data.scannedAt)}
+              {listDate && <>{' · '}Stand der Liste: {listDate}</>}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => refresh.mutate()}
+          disabled={busy}
+          className="px-3 py-1.5 text-sm rounded-md border border-border text-muted hover:bg-background disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {busy ? 'Wird eingelesen…' : 'Neu einlesen'}
+        </button>
+      </div>
+
+      {error && (
+        <div role="alert" className="mb-4 p-4 bg-danger/5 text-danger rounded text-sm">
+          Die KI-Modelle konnten nicht geladen werden: {error.message}
+        </div>
+      )}
+      {!data && busy && <p role="status" className="text-sm text-muted">KI-Modelle werden eingelesen…</p>}
+
+      {data && findings.length === 0 && (
+        <p className="text-sm text-muted">
+          Es wurden keine KI-Modelle mit bekannter Abschaltung gefunden{listDate ? ` (Stand der Liste: ${listDate})` : ''}.
+        </p>
+      )}
+
+      {data && findings.length > 0 && (
+        <>
+          <p className="text-sm text-foreground mb-4" data-testid="ai-models-summary">
+            {data.summary.workflows} {data.summary.workflows === 1 ? 'Workflow betroffen' : 'Workflows betroffen'}
+            {' · '}
+            {data.summary.nextShutdownDate
+              ? `Nächste Abschaltung: ${formatDay(data.summary.nextShutdownDate)}`
+              : 'Kein Abschalttermin bekannt'}
+          </p>
+          <div className="overflow-x-auto border border-border rounded-lg">
+            <table className="w-full text-left">
+              <thead className="bg-background text-xs text-muted">
+                <tr>
+                  <th scope="col" className="p-3 font-medium">Workflow</th>
+                  <th scope="col" className="p-3 font-medium">Knoten</th>
+                  <th scope="col" className="p-3 font-medium">Modell</th>
+                  <th scope="col" className="p-3 font-medium">Termin</th>
+                  <th scope="col" className="p-3 font-medium">Ersatz</th>
+                  <th scope="col" className="p-3 font-medium">Stufe</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {findings.map((f, i) => {
+                  const level = LEVELS[f.level];
+                  return (
+                    <tr key={`${f.workflowId}-${f.nodeName}-${f.model ?? ''}-${i}`} className="align-top">
+                      <td className="p-3 text-sm">
+                        {baseUrl ? (
+                          <a href={`${baseUrl.replace(/\/$/, '')}/workflow/${f.workflowId}`} target="_blank"
+                            rel="noopener noreferrer" className="font-medium text-primary hover:underline">
+                            {f.workflowName}
+                          </a>
+                        ) : <span className="font-medium text-foreground">{f.workflowName}</span>}
+                        {!f.workflowActive && (
+                          <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-xs text-muted">inaktiv</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-sm text-muted">{f.nodeName}</td>
+                      <td className="p-3 text-sm text-foreground">
+                        {f.model ?? 'Modell unbekannt'}
+                        {f.provider && <span className="block text-xs text-muted">{f.provider}</span>}
+                      </td>
+                      <td className="p-3"><Deadline finding={f} /></td>
+                      <td className="p-3 text-sm text-muted">
+                        {f.replacements && f.replacements.length > 0 ? f.replacements.join(', ') : 'Kein Ersatz genannt'}
+                      </td>
+                      <td className="p-3">
+                        <span className={`inline-block px-2.5 py-0.5 text-xs font-medium rounded-full border ${
+                          f.level === 'CHECK' ? 'bg-warning/5 text-warning border-warning/20' : 'bg-background text-foreground border-border'
+                        }`}>
+                          {f.level === 'CHECK' && '⚠ '}{level.label}
+                        </span>
+                        <p className="text-xs text-muted mt-1">{level.hint}</p>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
