@@ -24,7 +24,13 @@ public class ServiceCatalogService {
     private static final Logger logger = LoggerFactory.getLogger(ServiceCatalogService.class);
     static final Duration CACHE_TTL = Duration.ofMinutes(5);
 
-    private record Scan(Instant scannedAt, int workflowCount, List<DetectedService> services, Instant expiresAt) {
+    private record Scan(Instant scannedAt, int workflowCount, List<DetectedService> services, Instant expiresAt,
+            List<Map<String, Object>> workflows) {
+    }
+
+    /** Raw workflows of an instance from the same 5-minute cache as the service catalog (no second request to n8n). */
+    public record WorkflowSnapshot(String instanceId, String n8nVersion, Instant scannedAt,
+            List<Map<String, Object>> workflows) {
     }
 
     private final InstanceRepository instanceRepository;
@@ -58,6 +64,20 @@ public class ServiceCatalogService {
      * @throws ServiceCatalogException  n8n unreachable or API key rejected (German message)
      */
     public ServiceCatalogDto catalogForCurrentTenant(String externalId, boolean refresh) {
+        return toDto(externalId, scanForCurrentTenant(externalId, refresh).scan());
+    }
+
+    /** Same cache and exceptions as {@link #catalogForCurrentTenant}. */
+    public WorkflowSnapshot workflowsForCurrentTenant(String externalId, boolean refresh) {
+        Resolved resolved = scanForCurrentTenant(externalId, refresh);
+        return new WorkflowSnapshot(externalId, resolved.instance().getVersion(), resolved.scan().scannedAt(),
+                resolved.scan().workflows());
+    }
+
+    private record Resolved(Instance instance, Scan scan) {
+    }
+
+    private Resolved scanForCurrentTenant(String externalId, boolean refresh) {
         String tenantId = TenantContext.getTenantId();
         Instance instance = instanceRepository.findByExternalIdAndTenantId(externalId, tenantId)
                 .orElseThrow(() -> new NoSuchElementException("Instance not found"));
@@ -72,7 +92,7 @@ public class ServiceCatalogService {
             cache.values().removeIf(entry -> !entry.expiresAt().isAfter(now));
             cache.put(cacheKey, scan);
         }
-        return toDto(externalId, scan);
+        return new Resolved(instance, scan);
     }
 
     private Scan scan(Instance instance, Instant now) {
@@ -90,7 +110,7 @@ public class ServiceCatalogService {
             throw new ServiceCatalogException("n8n ist nicht erreichbar oder der API-Key ist ungültig. Bitte Adresse und API-Key der Instanz prüfen.");
         }
         List<Map<String, Object>> list = workflows == null ? List.of() : workflows;
-        return new Scan(now, list.size(), detector.detect(list), now.plus(CACHE_TTL));
+        return new Scan(now, list.size(), detector.detect(list), now.plus(CACHE_TTL), list);
     }
 
     private ServiceCatalogDto toDto(String instanceId, Scan scan) {
