@@ -57,6 +57,53 @@ describe('sortFindings', () => {
   });
 });
 
+describe('rerouted findings', () => {
+  const before = finding({ effect: 'rerouted', shutdownDate: '2027-01-10', daysUntilShutdown: 20, replacements: ['gemini-3-pro'] });
+  const after = finding({ effect: 'rerouted', shutdownDate: '2026-12-01', daysUntilShutdown: -21, replacements: ['gemini-3-pro'] });
+
+  it('words rerouting before and after the date with a hint and no urgency', () => {
+    const b = render(data([before]));
+    expect(b).toContain('Wird am 10.01.2027 umgeleitet auf gemini-3-pro');
+    expect(b).toContain('Der Workflow läuft weiter');
+    expect(b).not.toContain('abgeschaltet');
+    const a = render(data([after]));
+    expect(a).toContain('Umgeleitet auf gemini-3-pro seit 01.12.2026');
+    expect(a).not.toContain('abgeschaltet');
+    expect(a).not.toContain('text-danger');
+    expect(a).not.toContain('⚠');
+  });
+
+  it('falls back to a generic replacement text', () => {
+    const html = render(data([{ ...after, replacements: null }]));
+    expect(html).toContain('Umgeleitet auf ein Ersatzmodell seit 01.12.2026');
+  });
+
+  it('sorts rerouted after shutdown and check findings', () => {
+    const sorted = sortFindings([
+      finding({ workflowName: 'rer', effect: 'rerouted', shutdownDate: '2026-12-01', daysUntilShutdown: -21 }),
+      finding({ workflowName: 'check', shutdownDate: null, daysUntilShutdown: null, level: 'CHECK' }),
+      finding({ workflowName: 'late', effect: 'shutdown', shutdownDate: '2027-06-01', daysUntilShutdown: 160 }),
+    ]);
+    expect(sorted.map(f => f.workflowName)).toEqual(['late', 'check', 'rer']);
+  });
+
+  it('counts only shutdown findings in the summary and names rerouted separately', () => {
+    const html = render(data([
+      after,
+      finding({ workflowId: 'w2', effect: 'shutdown', shutdownDate: '2027-03-01', daysUntilShutdown: 70 }),
+    ]));
+    expect(html).toContain('1 Workflow betroffen');
+    expect(html).toContain('Nächste Abschaltung: 01.03.2027');
+    expect(html).toContain('1 Workflow umgeleitet');
+    expect(render(data([finding()]))).not.toContain('umgeleitet');
+  });
+
+  it('treats unknown effects like shutdown', () => {
+    const html = render(data([finding({ effect: 'weird', shutdownDate: '2026-11-01', daysUntilShutdown: -51 })]));
+    expect(html).toContain('Bereits abgeschaltet seit 51 Tagen');
+  });
+});
+
 describe('AiModelsSection', () => {
   it('shows summary, row columns, link and inactive marker', () => {
     const html = render(data([finding({ workflowActive: false })]));
