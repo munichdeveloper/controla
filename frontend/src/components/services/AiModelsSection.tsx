@@ -12,8 +12,14 @@ export const LEVELS: Record<AiModelLevel, { label: string; hint: string }> = {
   OBSERVED: { label: 'Im Lauf beobachtet', hint: 'Das Modell wurde in einer Ausführung gesehen.' },
 };
 
-/** Already shut down, then by date, then "Bitte prüfen" without date, then no known date. */
+/** Only an explicit `rerouted` is treated differently; missing or unknown effects count as shutdown. */
+export function isRerouted(f: AiModelFinding): boolean {
+  return f.effect === 'rerouted';
+}
+
+/** Already shut down, then by date, then "Bitte prüfen" without date, then no known date, then rerouted. */
 function rank(f: AiModelFinding): number {
+  if (isRerouted(f)) return 4;
   if (f.shutdownDate) return f.daysUntilShutdown != null && f.daysUntilShutdown < 0 ? 0 : 1;
   return f.level === 'CHECK' ? 2 : 3;
 }
@@ -39,6 +45,22 @@ function Deadline({ finding }: { finding: AiModelFinding }) {
     return <span className="text-sm text-warning">Kein Termin bekannt – nicht als unbedenklich zu werten</span>;
   }
   const days = finding.daysUntilShutdown;
+  if (isRerouted(finding)) {
+    const target = finding.replacements && finding.replacements.length > 0
+      ? finding.replacements.join(', ') : 'ein Ersatzmodell';
+    const date = formatDay(finding.shutdownDate);
+    const past = days != null && days <= 0;
+    return (
+      <div>
+        <p className="text-sm text-foreground">
+          {past ? `Umgeleitet auf ${target} seit ${date}` : `Wird am ${date} umgeleitet auf ${target}`}
+        </p>
+        <p className="text-xs text-muted">
+          Der Workflow läuft weiter, Antworten und Preis können sich aber ändern.
+        </p>
+      </div>
+    );
+  }
   let rest = '';
   let urgent = false;
   if (days != null) {
@@ -72,6 +94,13 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
   const busy = isFetching || refresh.isPending;
   const error = refresh.error ?? loadError;
   const findings = data ? sortFindings(data.findings) : [];
+  const shutdowns = findings.filter(f => !isRerouted(f));
+  const reroutedWorkflows = new Set(findings.filter(isRerouted).map(f => f.workflowId)).size;
+  const shutdownWorkflows = new Set(shutdowns.map(f => f.workflowId)).size;
+  const nextShutdown = shutdowns
+    .filter(f => f.shutdownDate && (f.daysUntilShutdown == null || f.daysUntilShutdown >= 0))
+    .map(f => f.shutdownDate as string)
+    .sort()[0] ?? null;
   const listDate = data?.listUpdatedAt ? formatDay(data.listUpdatedAt) : null;
 
   return (
@@ -112,11 +141,12 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
       {data && findings.length > 0 && (
         <>
           <p className="text-sm text-foreground mb-4" data-testid="ai-models-summary">
-            {data.summary.workflows} {data.summary.workflows === 1 ? 'Workflow betroffen' : 'Workflows betroffen'}
+            {shutdownWorkflows} {shutdownWorkflows === 1 ? 'Workflow betroffen' : 'Workflows betroffen'}
             {' · '}
-            {data.summary.nextShutdownDate
-              ? `Nächste Abschaltung: ${formatDay(data.summary.nextShutdownDate)}`
-              : 'Kein Abschalttermin bekannt'}
+            {nextShutdown ? `Nächste Abschaltung: ${formatDay(nextShutdown)}` : 'Kein Abschalttermin bekannt'}
+            {reroutedWorkflows > 0 && (
+              <>{' · '}{reroutedWorkflows} {reroutedWorkflows === 1 ? 'Workflow umgeleitet' : 'Workflows umgeleitet'}</>
+            )}
           </p>
           <div className="overflow-x-auto border border-border rounded-lg">
             <table className="w-full text-left">
