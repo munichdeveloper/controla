@@ -4,7 +4,7 @@ import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/rea
 import { getInstances, createInstance, updateInstance, exportInstanceWorkflows, getInstanceErrorPatterns, getInstanceEvents } from '@/lib/api';
 import { summarizeErrorPatterns, formatErrorCount, pickLatestError } from '@/lib/dashboard/errorSummary';
 import { workflowErrorHint } from '@/lib/errors/workflowErrorHint';
-import { formatRelativeTime, getVersionUpdateState } from '@/lib/utils';
+import { formatRelativeTime, getVersionUpdateState, isHttpUrl } from '@/lib/utils';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { MaintenanceBadge } from '@/components/maintenance/MaintenanceBadge';
 import { useCurrentMaintenance } from '@/components/maintenance/maintenance';
@@ -310,7 +310,7 @@ function LatestErrorPanel({ latestError, event, loading }) {
             </p>
           </div>
           <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2">
-            {workflowId && workflowId !== 'unknown' && (
+            {workflowId && workflowId !== 'unknown' && isHttpUrl(latestError.instance.baseUrl) && (
               <a
                 href={`${latestError.instance.baseUrl.replace(/\/$/, '')}/workflow/${workflowId}`}
                 target="_blank"
