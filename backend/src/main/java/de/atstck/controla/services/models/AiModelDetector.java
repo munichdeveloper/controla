@@ -3,6 +3,7 @@ package de.atstck.controla.services.models;
 import de.atstck.controla.services.models.ModelShutdownList.DefaultModel;
 import de.atstck.controla.services.models.ModelShutdownList.Model;
 import de.atstck.controla.services.models.ModelShutdownList.NodeDefault;
+import de.atstck.controla.services.models.ModelShutdownList.OperationDefault;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -224,28 +225,40 @@ public class AiModelDetector {
             }
             return new Hit(provider, raw, AiModelLevel.CERTAIN, AiModelReason.MODEL_IN_NODE, List.of());
         }
-        return provider == null ? null : defaultModel(ctx, provider, type, typeVersion);
+        return provider == null ? null : defaultModel(ctx, provider, type, typeVersion, params);
     }
 
     /** n8n does not store the model while the default is unchanged. */
-    private Hit defaultModel(Context ctx, String provider, String type, Object typeVersion) {
+    private Hit defaultModel(Context ctx, String provider, String type, Object typeVersion, Map<?, ?> params) {
         BigDecimal version = decimal(typeVersion);
-        Optional<NodeDefault> nodeDefault = version == null ? Optional.empty() : ctx.list().nodeDefaults().stream()
-                .filter(d -> d.nodeType().equals(type) && d.minTypeVersion().compareTo(version) <= 0
-                        && (d.maxTypeVersion() == null || d.maxTypeVersion().compareTo(version) >= 0))
-                .findFirst();
-        if (nodeDefault.isEmpty()) {
+        Optional<List<DefaultModel>> defaults = version == null ? Optional.empty() : ctx.list().operationDefaults().stream()
+                .filter(d -> d.nodeType().equals(type) && d.resource().equals(str(params.get("resource")))
+                        && (d.operation().equals(str(params.get("operation")))
+                        || d.defaultOperation() && params.get("operation") == null)
+                        && inRange(version, d.minTypeVersion(), d.maxTypeVersion()))
+                .map(OperationDefault::defaults)
+                .findFirst()
+                .or(() -> ctx.list().nodeDefaults().stream()
+                        .filter(d -> d.nodeType().equals(type)
+                                && inRange(version, d.minTypeVersion(), d.maxTypeVersion()))
+                        .map(NodeDefault::defaults)
+                        .findFirst());
+        if (defaults.isEmpty()) {
             return new Hit(provider, null, AiModelLevel.CHECK, AiModelReason.DEFAULT_MODEL_UNKNOWN, List.of());
         }
         if (ctx.n8nVersion().isEmpty()) {
             return new Hit(provider, null, AiModelLevel.CHECK, AiModelReason.N8N_VERSION_UNKNOWN, List.of());
         }
         N8nVersion instance = ctx.n8nVersion().get();
-        Optional<DefaultModel> best = nodeDefault.get().defaults().stream()
+        Optional<DefaultModel> best = defaults.get().stream()
                 .filter(d -> N8nVersion.parse(d.sinceN8n()).map(since -> since.compareTo(instance) <= 0).orElse(false))
                 .max(Comparator.comparing(d -> N8nVersion.parse(d.sinceN8n()).orElseThrow()));
         return best.map(d -> new Hit(provider, d.model(), AiModelLevel.LIKELY, AiModelReason.NODE_DEFAULT_MODEL, List.of()))
                 .orElseGet(() -> new Hit(provider, null, AiModelLevel.CHECK, AiModelReason.DEFAULT_MODEL_UNKNOWN, List.of()));
+    }
+
+    private static boolean inRange(BigDecimal version, BigDecimal min, BigDecimal max) {
+        return min.compareTo(version) <= 0 && (max == null || max.compareTo(version) >= 0);
     }
 
     private static String literalModel(Map<?, ?> params) {
