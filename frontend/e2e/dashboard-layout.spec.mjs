@@ -47,6 +47,43 @@ test('dashboard table card matches the error panel height and tiles align with t
   await expect(page.getByText('Archiv (1)', { exact: true })).toBeVisible();
 });
 
+const phoneErrorMessage = 'Monitoring HTTP failed: {"type":"UNAUTHORIZED","message":"Invalid authentication token"} [line 240]';
+
+for (const width of [375, 393]) {
+  test(`dashboard list and error panel stay within the stat tile width on a ${width}px phone`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockApi(page);
+    await page.route('**/api/instances/demo/error-patterns?*', route => route.fulfill({ json: [{
+      errorMessage: phoneErrorMessage, count: 3, lastOccurred: '2026-11-04T10:00:00Z',
+      affectedWorkflows: ['Bestellung verarbeiten'],
+    }] }));
+    await page.route('**/api/instances/demo/events?*', route => route.fulfill({ json: [{
+      id: 'test-event', severity: 'ERROR', occurredAt: '2026-11-04T10:00:00Z',
+      payload: { workflowName: 'Bestellung verarbeiten', workflowId: 'wf1', errorMessage: phoneErrorMessage },
+    }] }));
+    await seedSession(page);
+    await page.goto('/');
+
+    // On phones the table is hidden; its wrapping card is still the list container.
+    const card = page.locator('table').locator('..');
+    await expect(card.locator('ul > li').first()).toBeVisible();
+    const panel = page.locator('aside').filter({ hasText: 'Letzter Fehler' });
+    await expect(panel.getByText(phoneErrorMessage, { exact: true })).toBeVisible();
+
+    const cardBox = await card.boundingBox();
+    const panelBox = await panel.boundingBox();
+    const tileBox = await page.getByTestId('stat-tile').nth(1).boundingBox();
+    expect(Math.abs(cardBox.x + cardBox.width - (tileBox.x + tileBox.width))).toBeLessThanOrEqual(1);
+    expect(Math.abs(panelBox.x + panelBox.width - (tileBox.x + tileBox.width))).toBeLessThanOrEqual(1);
+
+    // The long message wraps inside the panel instead of widening the page.
+    const messageBox = await panel.getByText(phoneErrorMessage, { exact: true }).boundingBox();
+    expect(messageBox.x + messageBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width + 1);
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(scrollWidth).toBeLessThanOrEqual(width);
+  });
+}
+
 for (const { title, errorMessage, hint } of [
   {
     title: 'explains a known n8n error',
