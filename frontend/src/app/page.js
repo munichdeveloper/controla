@@ -3,6 +3,7 @@
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getInstances, createInstance, updateInstance, exportInstanceWorkflows, getInstanceErrorPatterns, getInstanceEvents } from '@/lib/api';
 import { summarizeErrorPatterns, formatErrorCount, pickLatestError } from '@/lib/dashboard/errorSummary';
+import { workflowErrorHint } from '@/lib/errors/workflowErrorHint';
 import { formatRelativeTime, getVersionUpdateState } from '@/lib/utils';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { MaintenanceBadge } from '@/components/maintenance/MaintenanceBadge';
@@ -277,6 +278,9 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
 }
 
 function LatestErrorPanel({ latestError, event, loading }) {
+  const errorMessage = event?.payload?.errorMessage || latestError?.latest.errorMessage;
+  const errorHint = workflowErrorHint(errorMessage);
+  const workflowId = event?.payload?.workflowId;
   return (
     <aside className="rounded-2xl border border-border bg-card p-5 sm:p-6">
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted">
@@ -298,17 +302,31 @@ function LatestErrorPanel({ latestError, event, loading }) {
             {event?.payload?.node ? `Node: ${event.payload.node} · ` : ''}
             {formatRelativeTime(event?.occurredAt || latestError.latest.occurredAt)}
           </p>
-          <div className="mt-4 rounded-lg border border-danger/20 bg-danger/5 p-4">
+          {errorHint && <p className="mt-4 text-sm text-foreground">{errorHint.hint}</p>}
+          <p className="mt-4 text-xs text-muted">Originalmeldung aus n8n</p>
+          <div className="mt-1 rounded-lg border border-danger/20 bg-danger/5 p-4">
             <p className="break-words font-mono text-xs text-danger">
-              {event?.payload?.errorMessage || latestError.latest.errorMessage}
+              {errorMessage}
             </p>
           </div>
-          <Link
-            href={`/instances/${latestError.instance.id}`}
-            className="mt-5 inline-flex text-sm font-medium text-primary hover:underline"
-          >
-            Instanz öffnen →
-          </Link>
+          <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2">
+            {workflowId && workflowId !== 'unknown' && (
+              <a
+                href={`${latestError.instance.baseUrl.replace(/\/$/, '')}/workflow/${workflowId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm font-medium text-primary hover:underline"
+              >
+                Workflow in n8n öffnen
+              </a>
+            )}
+            <Link
+              href={`/instances/${latestError.instance.id}`}
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              Instanz öffnen →
+            </Link>
+          </div>
         </>
       )}
     </aside>
