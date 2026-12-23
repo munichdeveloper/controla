@@ -11,6 +11,7 @@ export function ServicesTab({ active, onClick }: { active: boolean; onClick: () 
     <button
       type="button"
       onClick={onClick}
+      aria-current={active ? 'true' : undefined}
       className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
         active
           ? 'border-primary text-primary'

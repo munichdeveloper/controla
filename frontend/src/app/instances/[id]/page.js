@@ -18,6 +18,7 @@ import { workflowErrorHint } from '@/lib/errors/workflowErrorHint';
 import { useState, useMemo, Fragment, useRef } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/PageHeader';
+import { ScrollableTabBar } from '@/components/ScrollableTabBar';
 import { useParams } from 'next/navigation';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { formatDistanceToNow } from 'date-fns';
@@ -395,10 +396,10 @@ export default function InstanceDetailPage() {
       )}
 
       {/* Tabs */}
-      <div className="mb-8 overflow-x-auto">
-        <nav aria-label="Instanzdetails" className="flex w-max min-w-full gap-4 border-b border-border sm:gap-8">
+      <ScrollableTabBar label="Instanzdetails" activeKey={activeTab}>
           <button
             onClick={() => setActiveTab('overview')}
+            aria-current={activeTab === 'overview' ? 'true' : undefined}
             className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
               activeTab === 'overview'
                 ? 'border-primary text-primary'
@@ -409,6 +410,7 @@ export default function InstanceDetailPage() {
           </button>
           <button
             onClick={() => setActiveTab('workflows')}
+            aria-current={activeTab === 'workflows' ? 'true' : undefined}
             className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
               activeTab === 'workflows'
                 ? 'border-primary text-primary'
@@ -419,6 +421,7 @@ export default function InstanceDetailPage() {
           </button>
           <button
             onClick={() => setActiveTab('errors')}
+            aria-current={activeTab === 'errors' ? 'true' : undefined}
             className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
               activeTab === 'errors'
                 ? 'border-primary text-primary'
@@ -429,6 +432,7 @@ export default function InstanceDetailPage() {
           </button>
           <button
             onClick={() => setActiveTab('patterns')}
+            aria-current={activeTab === 'patterns' ? 'true' : undefined}
             className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
               activeTab === 'patterns'
                 ? 'border-primary text-primary'
@@ -441,6 +445,7 @@ export default function InstanceDetailPage() {
           {diagnosticsEnabled && (
             <button
               onClick={() => setActiveTab('diagnostics')}
+              aria-current={activeTab === 'diagnostics' ? 'true' : undefined}
               className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                 activeTab === 'diagnostics'
                   ? 'border-primary text-primary'
@@ -452,6 +457,7 @@ export default function InstanceDetailPage() {
           )}
                {companionEnabled && <button
                  onClick={() => setActiveTab('companion')}
+                 aria-current={activeTab === 'companion' ? 'true' : undefined}
                  className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                    activeTab === 'companion'
                      ? 'border-primary text-primary'
@@ -462,6 +468,7 @@ export default function InstanceDetailPage() {
                </button>}
                {incidentsEnabled && <button
                  onClick={() => setActiveTab('incidents')}
+                 aria-current={activeTab === 'incidents' ? 'true' : undefined}
                  className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                    activeTab === 'incidents'
                      ? 'border-primary text-primary'
@@ -472,6 +479,7 @@ export default function InstanceDetailPage() {
                </button>}
                {uptimeEnabled && <button
                  onClick={() => setActiveTab('uptime')}
+                 aria-current={activeTab === 'uptime' ? 'true' : undefined}
                  className={`-mb-px shrink-0 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
                    activeTab === 'uptime'
                      ? 'border-primary text-primary'
@@ -480,8 +488,7 @@ export default function InstanceDetailPage() {
                >
                  Uptime
                </button>}
-        </nav>
-      </div>
+      </ScrollableTabBar>
 
       {/* Content */}
       {activeTab === 'overview' && (
