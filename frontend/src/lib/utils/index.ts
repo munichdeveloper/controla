@@ -177,3 +177,15 @@ export function getSeverityColor(severity: string): string {
   }
 }
 
+/**
+ * Nur absolute http(s)-URLs dürfen als Link dargestellt werden (ältere Instanzen können andere Werte enthalten).
+ */
+export function isHttpUrl(value: string | null | undefined): value is string {
+  if (!value || !/^https?:\/\//i.test(value.trim())) return false;
+  try {
+    new URL(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
