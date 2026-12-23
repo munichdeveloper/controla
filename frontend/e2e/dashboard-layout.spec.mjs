@@ -46,3 +46,42 @@ test('dashboard table card matches the error panel height and tiles align with t
   await expect(table.getByRole('link', { name: 'Archivierte Instanz', exact: true })).toHaveCount(0);
   await expect(page.getByText('Archiv (1)', { exact: true })).toBeVisible();
 });
+
+for (const { title, errorMessage, hint } of [
+  {
+    title: 'explains a known n8n error',
+    errorMessage: 'The resource you are requesting could not be found',
+    hint: 'Die angefragte Ressource wurde nicht gefunden. Prüfe im Workflow die Adresse oder ID, die der Node abfragt.',
+  },
+  { title: 'adds no hint to an unknown error', errorMessage: 'Something unexpected happened', hint: null },
+]) {
+  test(`latest error panel ${title} and links to the workflow`, async ({ page }) => {
+    const api = await mockApi(page);
+    api.instances[0].baseUrl = 'https://n8n.example.com/';
+    await page.route('**/api/instances/demo/error-patterns?*', route => route.fulfill({ json: [{
+      errorMessage, count: 1, lastOccurred: '2026-11-04T10:00:00Z',
+      affectedWorkflows: ['Bestellung verarbeiten'],
+    }] }));
+    await page.route('**/api/instances/demo/events?*', route => route.fulfill({ json: [{
+      id: 'test-event', severity: 'ERROR', occurredAt: '2026-11-04T10:00:00Z',
+      payload: { workflowName: 'Bestellung verarbeiten', workflowId: 'wf1', errorMessage },
+    }] }));
+    await seedSession(page);
+    await page.goto('/');
+
+    const panel = page.locator('aside').filter({ hasText: 'Letzter Fehler' });
+    const link = panel.getByRole('link', { name: 'Workflow in n8n öffnen' });
+    await expect(link).toHaveAttribute('href', 'https://n8n.example.com/workflow/wf1');
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(panel.getByText('Originalmeldung aus n8n')).toBeVisible();
+    await expect(panel.getByText(errorMessage, { exact: true })).toBeVisible();
+    await expect(panel.getByRole('link', { name: 'Instanz öffnen →' })).toBeVisible();
+    if (hint) {
+      await expect(panel.getByText(hint, { exact: true })).toBeVisible();
+    } else {
+      await expect(panel).not.toContainText('Der angebundene Dienst');
+      await expect(panel).not.toContainText('Die angefragte Ressource');
+    }
+  });
+}
