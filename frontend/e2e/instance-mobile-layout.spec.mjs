@@ -101,3 +101,68 @@ for (const edition of ['Community Edition', 'Hosted Ops']) {
     await expectNoPageOverflow(page);
   });
 }
+
+const tabBarFeatures = premium => ({
+  'diagnostics.report': true,
+  'services.catalog': true,
+  'companion.manage': premium,
+  'instances.incidents': premium,
+  'instances.uptime': premium,
+});
+
+async function openTabBar(page, { width, edition }) {
+  await page.setViewportSize({ width, height: 812 });
+  await mockApi(page, { edition, features: tabBarFeatures(edition === 'Hosted Ops') });
+  await seedSession(page);
+  await page.goto('/instances/demo');
+  const tabs = page.getByRole('navigation', { name: 'Instanzdetails' });
+  await expect(tabs.getByRole('button', { name: 'Diagnose', exact: true })).toHaveCount(1);
+  if (edition === 'Hosted Ops') await expect(tabs.getByRole('button', { name: 'Uptime', exact: true })).toHaveCount(1);
+  return { tabs, scroller: tabs.locator('..'), left: page.getByTestId('tab-fade-left'), right: page.getByTestId('tab-fade-right') };
+}
+
+test('instance tab bar marks hidden tabs with a gradient at 390px', async ({ page }) => {
+  const { scroller, left, right } = await openTabBar(page, { width: 390, edition: 'Community Edition' });
+  await expect(right).toBeVisible();
+  await expect(left).toHaveCount(0);
+
+  await scroller.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+  await expect(left).toBeVisible();
+  await expect(right).toHaveCount(0);
+});
+
+test('instance tab bar shows a gradient at 768px with all Premium tabs', async ({ page }) => {
+  const { left, right } = await openTabBar(page, { width: 768, edition: 'Hosted Ops' });
+  await expect(right).toBeVisible();
+  await expect(left).toHaveCount(0);
+});
+
+for (const edition of ['Community Edition', 'Hosted Ops']) {
+  test(`instance tab bar has no gradient without overflow in ${edition}`, async ({ page }) => {
+    const { left, right } = await openTabBar(page, { width: 1280, edition });
+    await expect(left).toHaveCount(0);
+    await expect(right).toHaveCount(0);
+  });
+}
+
+test('instance tab bar scrolls the activated tab into view at 390px', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { tabs, scroller } = await openTabBar(page, { width: 390, edition: 'Community Edition' });
+  await page.route('**/api/instances/demo/diagnostics', route => route.fulfill({ json: {
+    instanceId: 'demo', generatedAt: '2026-11-04T10:00:00Z', durationMs: 10,
+    overallStatus: 'OK', conclusions: [], checks: [],
+  } }));
+  const diagnose = tabs.getByRole('button', { name: 'Diagnose', exact: true });
+  await expect(diagnose).not.toBeInViewport({ ratio: 1 });
+
+  // click() would scroll the button into view itself and hide a missing scroll in the bar.
+  await diagnose.dispatchEvent('click');
+  await expect(diagnose).toHaveAttribute('aria-current', 'true');
+  await expect.poll(() => scroller.evaluate(element => {
+    const bar = element.getBoundingClientRect();
+    const tab = element.querySelector('[aria-current]').getBoundingClientRect();
+    const fade = side => element.parentElement.querySelector(`[data-testid="tab-fade-${side}"]`)?.offsetWidth ?? 0;
+    return tab.left >= bar.left + fade('left') - 0.5 && tab.right <= bar.right - fade('right') + 0.5;
+  })).toBe(true);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
