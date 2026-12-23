@@ -190,6 +190,114 @@ class AiModelDetectorTest {
         assertThat(since.model()).isEqualTo("gpt-6.1-terra");
     }
 
+    private static final String OPENAI = "@n8n/n8n-nodes-langchain.openAi";
+
+    /** Detector on the shipped model-shutdowns.json, refresh disabled. */
+    private AiModelDetector bundledDetector() {
+        return new AiModelDetector(
+                new ModelShutdownService(mock(RestTemplate.class), false, "https://lists.example.com/x.json", clock),
+                observedProvider, clock);
+    }
+
+    private AiModelFinding bundled(String n8nVersion, Object typeVersion, Map<String, Object> params) {
+        List<AiModelFinding> findings = bundledDetector()
+                .detect("i1", n8nVersion, List.of(workflow(node("Generate audio", OPENAI, typeVersion, params))));
+        assertThat(findings).hasSize(1);
+        return findings.get(0);
+    }
+
+    @Test
+    void bundledListNamesDefaultModelOfGenerateAudio() {
+        for (Map<String, Object> params : List.<Map<String, Object>>of(
+                Map.of("resource", "audio", "options", Map.of()),
+                Map.of("resource", "audio", "operation", "generate", "options", Map.of()))) {
+            for (Object typeVersion : List.of(1, 1.8, 2, 2.3)) {
+                AiModelFinding f = bundled("3.5.5", typeVersion, params);
+
+                assertThat(f.level()).isEqualTo(AiModelLevel.LIKELY);
+                assertThat(f.reason()).isEqualTo(AiModelReason.NODE_DEFAULT_MODEL);
+                assertThat(f.model()).isEqualTo("tts-1");
+                assertThat(f.shutdownDate()).hasToString("2027-01-06");
+                assertThat(f.effect()).isEqualTo("shutdown");
+                assertThat(f.daysUntilShutdown()).isEqualTo(15);
+                assertThat(f.replacements()).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    void bundledListDoesNotOverrideExplicitModelOrExpression() {
+        AiModelFinding explicit = bundled("3.5.5", 2.3, Map.of("resource", "audio", "model", "tts-1-hd"));
+        assertThat(explicit.level()).isEqualTo(AiModelLevel.CERTAIN);
+        assertThat(explicit.model()).isEqualTo("tts-1-hd");
+        assertThat(explicit.shutdownDate()).hasToString("2027-01-06");
+
+        AiModelFinding expression = bundled("3.5.5", 2.3, Map.of("resource", "audio", "model", "={{ $json.model }}"));
+        assertThat(expression.level()).isEqualTo(AiModelLevel.CHECK);
+        assertThat(expression.reason()).isEqualTo(AiModelReason.EXPRESSION);
+        assertThat(expression.model()).isNull();
+    }
+
+    @Test
+    void bundledListGivesNoDateForUnknownVersions() {
+        Map<String, Object> params = Map.of("resource", "audio");
+        AiModelFinding noN8n = bundled(null, 2.3, params);
+        assertThat(noN8n.reason()).isEqualTo(AiModelReason.N8N_VERSION_UNKNOWN);
+        AiModelFinding newNode = bundled("3.5.5", 9, params);
+        assertThat(newNode.reason()).isEqualTo(AiModelReason.DEFAULT_MODEL_UNKNOWN);
+        for (AiModelFinding f : List.of(noN8n, newNode)) {
+            assertThat(f.level()).isEqualTo(AiModelLevel.CHECK);
+            assertThat(f.model()).isNull();
+            assertThat(f.shutdownDate()).isNull();
+        }
+    }
+
+    @Test
+    void bundledListKeepsOtherOperations() {
+        for (Map<String, Object> params : List.<Map<String, Object>>of(
+                Map.of(), Map.of("operation", "generate"), Map.of("resource", "image"),
+                Map.of("resource", "image", "operation", "generate"),
+                Map.of("resource", "audio", "operation", "other"))) {
+            AiModelFinding f = bundled("3.5.5", 2.3, params);
+            assertThat(f.model()).as(params.toString()).isNull();
+            assertThat(f.reason()).isEqualTo(AiModelReason.DEFAULT_MODEL_UNKNOWN);
+        }
+        for (String operation : List.of("transcribe", "translate")) {
+            AiModelFinding f = bundled("3.5.5", 2.3, Map.of("resource", "audio", "operation", operation));
+            assertThat(f.level()).isEqualTo(AiModelLevel.CERTAIN);
+            assertThat(f.model()).isEqualTo("whisper-1");
+        }
+    }
+
+    @Test
+    void bundledListPrefersObservedModel() {
+        observed.add(new ObservedModelProvider.ObservedModel("w1", "Generate audio", "tts-1-hd", clock.instant()));
+
+        AiModelFinding f = bundled("3.5.5", 2.3, Map.of("resource", "audio"));
+
+        assertThat(f.level()).isEqualTo(AiModelLevel.OBSERVED);
+        assertThat(f.model()).isEqualTo("tts-1-hd");
+    }
+
+    @Test
+    void listWithoutOperationDefaultsBehavesAsBefore() {
+        // LIST has no operationDefaults section
+        AiModelFinding f = single("3.5.5", node("Generate audio", OPENAI, 2.3, Map.of("resource", "audio")));
+
+        assertThat(f.level()).isEqualTo(AiModelLevel.CHECK);
+        assertThat(f.reason()).isEqualTo(AiModelReason.DEFAULT_MODEL_UNKNOWN);
+        assertThat(f.model()).isNull();
+    }
+
+    @Test
+    void bundledTtsModelsHaveNoReplacement() {
+        ModelShutdownList list = new ModelShutdownService(mock(RestTemplate.class), false,
+                "https://lists.example.com/x.json", clock).current();
+        for (String id : List.of("tts-1", "tts-1-hd")) {
+            assertThat(list.find("openai", id).orElseThrow().replacements()).isEmpty();
+        }
+    }
+
     @Test
     void missingModelWithoutKnownDefaultOrVersionIsCheck() {
         assertThat(single(null, node("Chat", OPENAI_CHAT, 1.2, Map.of())).reason())
