@@ -181,6 +181,7 @@ public class InstanceService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public InstanceSummaryDto createInstance(CreateInstanceDto createDto) {
         String tenantId = TenantContext.getTenantId();
+        String baseUrl = requireHttpUrl(createDto.getBaseUrl());
 
         // Check license limits
         int maxInstances = licenseService.getMaxInstances();
@@ -191,7 +192,7 @@ public class InstanceService {
             Instant now = Instant.now();
             long currentCount = occupiedSlots(tenantId, now);
             if (currentCount >= maxInstances) {
-                Instant availableAt = lockedUrlAvailableAt(tenantId, createDto.getBaseUrl(), now);
+                Instant availableAt = lockedUrlAvailableAt(tenantId, baseUrl, now);
                 if (availableAt != null) throw new InstanceSlotLockedException(availableAt);
                 throw new InstanceLimitExceededException(maxInstances, licenseService.getEditionName());
             }
@@ -205,7 +206,7 @@ public class InstanceService {
         instance.setTenantId(tenantId);
         instance.setExternalId("inst_" + UUID.randomUUID().toString().substring(0, 8));
         instance.setName(createDto.getName());
-        instance.setBaseUrl(createDto.getBaseUrl());
+        instance.setBaseUrl(baseUrl);
         instance.setApiKey(encryptedApiKey);
         instance.setStatus("unknown");
         instance.setVersion("unknown");
@@ -223,12 +224,14 @@ public class InstanceService {
         Instance instance = verifyOwnership(id);
         if (instance.getArchivedAt() != null) throw new IllegalStateException("Archivierte Instanzen können nicht bearbeitet werden.");
         String tenantId = TenantContext.getTenantId();
+        // Validate before touching the managed entity, so a rejected request changes nothing.
+        String baseUrl = updateDto.getBaseUrl() == null ? null : requireHttpUrl(updateDto.getBaseUrl());
 
         if (updateDto.getName() != null) {
             instance.setName(updateDto.getName());
         }
-        if (updateDto.getBaseUrl() != null) {
-            instance.setBaseUrl(updateDto.getBaseUrl());
+        if (baseUrl != null) {
+            instance.setBaseUrl(baseUrl);
         }
         if (updateDto.getApiKey() != null && !updateDto.getApiKey().isEmpty()) {
             SecretKey key = cryptoService.getMasterKey();
@@ -308,6 +311,24 @@ public class InstanceService {
         if (latest == null) return null;
         Instant until = availableAt(tenantId, latest);
         return until.isAfter(now) ? until : null;
+    }
+
+    /** Returns the trimmed URL if it is an absolute http(s) URL with a host. */
+    private static String requireHttpUrl(String baseUrl) {
+        if (baseUrl == null) throw new InvalidBaseUrlException();
+        String trimmed = baseUrl.trim();
+        try {
+            java.net.URI uri = new java.net.URI(trimmed);
+            String scheme = uri.getScheme();
+            boolean http = "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+            // URI reports no host for names with "_" (Docker services) or umlauts; check the authority then.
+            boolean hasHost = uri.getHost() != null || (uri.getRawAuthority() != null
+                    && uri.getRawAuthority().matches("([^@]*@)?[\\p{L}\\p{M}\\p{N}._-]+(:\\d*)?"));
+            if (http && hasHost) return trimmed;
+        } catch (java.net.URISyntaxException ignored) {
+            // rejected below
+        }
+        throw new InvalidBaseUrlException();
     }
 
     private String slotUrl(String baseUrl) {

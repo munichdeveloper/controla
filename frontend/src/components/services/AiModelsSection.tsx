@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getInstanceAiModels } from '@/lib/api';
 import type { AiModelFinding, AiModelLevel } from '@/lib/api';
-import { formatRelativeTime } from '@/lib/utils';
+import { formatRelativeTime, isHttpUrl } from '@/lib/utils';
 
 export const LEVELS: Record<AiModelLevel, { label: string; hint: string }> = {
   CERTAIN: { label: 'Sicher', hint: 'Das Modell steht fest im Knoten.' },
@@ -184,7 +184,7 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
                   return (
                     <tr key={`${f.workflowId}-${f.nodeName}-${f.model ?? ''}-${i}`} className="align-top">
                       <td className="p-3 text-sm">
-                        {baseUrl ? (
+                        {isHttpUrl(baseUrl) ? (
                           <a href={`${baseUrl.replace(/\/$/, '')}/workflow/${f.workflowId}`} target="_blank"
                             rel="noopener noreferrer" className="font-medium text-primary hover:underline">
                             {f.workflowName}

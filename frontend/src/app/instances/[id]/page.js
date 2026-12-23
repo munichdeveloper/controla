@@ -13,7 +13,7 @@ import {
   getInstanceUptimeStats,
   importWorkflow,
 } from '@/lib/api';
-import { formatDate, formatRelativeTime, getStatusColor, getSeverityColor, getVersionUpdateState } from '@/lib/utils';
+import { formatDate, formatRelativeTime, getStatusColor, getSeverityColor, getVersionUpdateState, isHttpUrl } from '@/lib/utils';
 import { workflowErrorHint } from '@/lib/errors/workflowErrorHint';
 import { useState, useMemo, Fragment, useRef } from 'react';
 import Link from 'next/link';
@@ -520,14 +520,18 @@ export default function InstanceDetailPage() {
             </div>
             <div>
               <span className="font-mono text-xs text-muted uppercase tracking-wide">URL</span>
-              <a
-                href={instance.baseUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-primary font-medium text-lg mt-1 hover:underline block break-all"
-              >
-                {instance.baseUrl}
-              </a>
+              {isHttpUrl(instance.baseUrl) ? (
+                <a
+                  href={instance.baseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary font-medium text-lg mt-1 hover:underline block break-all"
+                >
+                  {instance.baseUrl}
+                </a>
+              ) : (
+                <p className="text-foreground font-medium text-lg mt-1 break-all">{instance.baseUrl}</p>
+              )}
             </div>
             <div>
               <span className="font-mono text-xs text-muted uppercase tracking-wide">Zuletzt gesehen</span>
@@ -710,7 +714,7 @@ export default function InstanceDetailPage() {
                         <span className="text-sm text-muted">{formatRelativeTime(event.occurredAt)}</span>
                       </div>
                       <h4 className="text-sm font-semibold text-foreground">
-                        {event.payload?.workflowName ? (
+                        {event.payload?.workflowName && isHttpUrl(instance.baseUrl) ? (
                           <a
                             href={`${instance.baseUrl.replace(/\/$/, '')}/workflow/${event.payload.workflowId}`}
                             target="_blank"
@@ -720,7 +724,7 @@ export default function InstanceDetailPage() {
                             {event.payload.workflowName}
                           </a>
                         ) : (
-                          'Unbekannter Workflow'
+                          event.payload?.workflowName || 'Unbekannter Workflow'
                         )}
                       </h4>
                     </div>

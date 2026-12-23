@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { useLicense } from '@/lib/license/LicenseContext';
 import InstancePage from './page';
 
+const instance = vi.hoisted(() => ({ baseUrl: 'http://x' }));
 vi.mock('@/lib/license/LicenseContext', () => ({ useLicense: vi.fn() }));
 vi.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ user: 'u' }) }));
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'i1' }) }));
@@ -17,7 +18,7 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({
     data: queryKey[0] === 'instance'
-      ? { name: 'n8n', status: 'ONLINE', version: '1.0.0', baseUrl: 'http://x', lastSeenAt: null }
+      ? { name: 'n8n', status: 'ONLINE', version: '1.0.0', baseUrl: instance.baseUrl, lastSeenAt: null }
       : undefined,
     isLoading: false, error: null, refetch: vi.fn(),
   }),
@@ -65,5 +66,21 @@ describe('instance page tabs by feature key', () => {
     const html = render([], true);
     expect(html).not.toContain('>Incidents<');
     expect(html).not.toContain('>Uptime<');
+  });
+});
+
+describe('instance page URL', () => {
+  it('links http(s) base URLs', () => {
+    instance.baseUrl = 'https://n8n.example.com';
+    expect(render([], false)).toContain('href="https://n8n.example.com"');
+  });
+
+  it('shows other stored base URLs as plain text', () => {
+    for (const url of ['javascript:alert(1)//', 'data:text/html,x', 'file:///etc/passwd', 'n8n.example.com']) {
+      instance.baseUrl = url;
+      const html = render([], false);
+      expect(html).toContain(url);
+      expect(html).not.toContain('<a ');
+    }
   });
 });
