@@ -45,21 +45,31 @@ public final class ModelShutdownList {
     public record FixedModel(String nodeType, String resource, String operation, String model) {
     }
 
+    /**
+     * Default models of one operation of a node, like {@link NodeDefault}. {@code defaultOperation}: the operation is
+     * the default of its resource, so n8n may not store it.
+     */
+    public record OperationDefault(String nodeType, String resource, String operation, boolean defaultOperation,
+                                   BigDecimal minTypeVersion, BigDecimal maxTypeVersion, List<DefaultModel> defaults) {
+    }
+
     private final int schemaVersion;
     private final LocalDate updatedAt;
     private final List<Model> models;
     private final List<NodeDefault> nodeDefaults;
     private final List<FixedModel> fixedModels;
+    private final List<OperationDefault> operationDefaults;
     private final Map<String, Model> byKey = new HashMap<>();
     private final Map<String, Model> byId = new HashMap<>();
 
     ModelShutdownList(int schemaVersion, LocalDate updatedAt, List<Model> models, List<NodeDefault> nodeDefaults,
-                      List<FixedModel> fixedModels) {
+                      List<FixedModel> fixedModels, List<OperationDefault> operationDefaults) {
         this.schemaVersion = schemaVersion;
         this.updatedAt = updatedAt;
         this.models = List.copyOf(models);
         this.nodeDefaults = List.copyOf(nodeDefaults);
         this.fixedModels = List.copyOf(fixedModels);
+        this.operationDefaults = List.copyOf(operationDefaults);
         for (Model m : this.models) {
             byKey.putIfAbsent(key(m.provider(), m.id()), m);
             byId.putIfAbsent(m.id().toLowerCase(Locale.ROOT), m);
@@ -89,6 +99,11 @@ public final class ModelShutdownList {
 
     public List<FixedModel> fixedModels() {
         return fixedModels;
+    }
+
+    /** Optional section; empty if the list has none. */
+    public List<OperationDefault> operationDefaults() {
+        return operationDefaults;
     }
 
     /**
@@ -146,25 +161,37 @@ public final class ModelShutdownList {
             }
             List<NodeDefault> defaults = new ArrayList<>();
             for (JsonNode n : array(root, "nodeDefaults")) {
-                List<DefaultModel> list = new ArrayList<>();
-                for (JsonNode d : array(n, "defaults")) {
-                    String since = text(d, "sinceN8n");
-                    if (N8nVersion.parse(since).isEmpty()) {
-                        throw new IllegalArgumentException("invalid sinceN8n");
-                    }
-                    list.add(new DefaultModel(since, text(d, "model")));
-                }
                 defaults.add(new NodeDefault(text(n, "nodeType"), number(n, "minTypeVersion", true),
-                        number(n, "maxTypeVersion", false), list));
+                        number(n, "maxTypeVersion", false), defaultModels(n)));
             }
             List<FixedModel> fixed = new ArrayList<>();
             for (JsonNode n : array(root, "fixedModels")) {
                 fixed.add(new FixedModel(text(n, "nodeType"), text(n, "resource"), text(n, "operation"), text(n, "model")));
             }
-            return new ModelShutdownList(schema, updatedAt, models, defaults, fixed);
+            List<OperationDefault> operations = new ArrayList<>();
+            if (root.has("operationDefaults")) {
+                for (JsonNode n : array(root, "operationDefaults")) {
+                    operations.add(new OperationDefault(text(n, "nodeType"), text(n, "resource"), text(n, "operation"),
+                            n.path("defaultOperation").asBoolean(false), number(n, "minTypeVersion", true),
+                            number(n, "maxTypeVersion", false), defaultModels(n)));
+                }
+            }
+            return new ModelShutdownList(schema, updatedAt, models, defaults, fixed, operations);
         } catch (IOException e) {
             throw new IllegalArgumentException("invalid model shutdown list", e);
         }
+    }
+
+    private static List<DefaultModel> defaultModels(JsonNode parent) {
+        List<DefaultModel> result = new ArrayList<>();
+        for (JsonNode d : array(parent, "defaults")) {
+            String since = text(d, "sinceN8n");
+            if (N8nVersion.parse(since).isEmpty()) {
+                throw new IllegalArgumentException("invalid sinceN8n");
+            }
+            result.add(new DefaultModel(since, text(d, "model")));
+        }
+        return result;
     }
 
     private static Iterable<JsonNode> array(JsonNode parent, String field) {
