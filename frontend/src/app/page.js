@@ -282,7 +282,7 @@ function LatestErrorPanel({ latestError, event, loading }) {
   const errorHint = workflowErrorHint(errorMessage);
   const workflowId = event?.payload?.workflowId;
   return (
-    <aside className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+    <aside className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6">
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted">
         Letzter Fehler{latestError ? ` · ${latestError.instance.name}` : ''}
       </p>
@@ -584,8 +584,8 @@ export default function Dashboard() {
             {stats.slice(3).map(renderStat)}
           </div>
 
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-panel">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="relative min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-panel">
             <table className="hidden w-full text-left text-sm md:table">
               <caption className="sr-only">Verbundene n8n-Instanzen</caption>
               <thead className="border-b border-border bg-background font-mono text-[10px] uppercase tracking-wide text-muted">
