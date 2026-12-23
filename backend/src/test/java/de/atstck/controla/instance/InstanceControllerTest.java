@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class InstanceControllerTest {
@@ -54,6 +55,41 @@ class InstanceControllerTest {
     @AfterEach
     void clearTenant() {
         TenantContext.clear();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"javascript:alert(document.domain)//", "data:text/html,x", "file:///etc/passwd",
+            "n8n.example.com", "//n8n.example.com", "ftp://n8n.example.com", "http:n8n.example.com",
+            "https:///path", "http://:5678", "http://exa mple.com", ""})
+    void rejectsBaseUrlsThatAreNotHttpOnCreateAndUpdate(String baseUrl) throws Exception {
+        Instance existing = new Instance();
+        existing.setName("Existing");
+        existing.setBaseUrl("https://n8n.example.com");
+        when(repository.findByExternalIdAndTenantId("inst_1", TENANT)).thenReturn(java.util.Optional.of(existing));
+        String body = "{\"name\":\"Changed\",\"baseUrl\":\"" + baseUrl + "\",\"apiKey\":\"test-key\"}";
+
+        for (var request : java.util.List.of(post("/api/instances"), put("/api/instances/inst_1"))) {
+            mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("code").value("invalid_base_url"))
+                    .andExpect(jsonPath("message").isNotEmpty());
+        }
+
+        verify(repository, never()).save(any());
+        org.junit.jupiter.api.Assertions.assertEquals("Existing", existing.getName());
+        org.junit.jupiter.api.Assertions.assertEquals("https://n8n.example.com", existing.getBaseUrl());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"http://localhost:5678", "HTTPS://n8n.example.com/path/", "http://my_n8n:5678",
+            "https://müller.example", "http://[::1]:5678"})
+    void acceptsHttpBaseUrls(String baseUrl) throws Exception {
+        configureLicense("Hosted Ops", -1, 0);
+        when(repository.save(any(Instance.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        mvc.perform(post("/api/instances").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"n8n\",\"baseUrl\":\"" + baseUrl + "\",\"apiKey\":\"test-key\"}"))
+                .andExpect(status().isCreated());
     }
 
     @ParameterizedTest(name = "{0}: limit={1}, existing={2}")
