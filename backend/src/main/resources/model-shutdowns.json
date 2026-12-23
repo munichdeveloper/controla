@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-23",
   "attribution": "Shutdown dates from deprecations.info (MIT License, https://deprecations.info)",
   "models": [
     {"provider": "anthropic", "id": "claude-1.0", "aliases": [], "shutdownDate": "2024-11-06", "effect": "shutdown", "replacements": ["claude-haiku-4-5-20251001"], "source": "https://platform.claude.com/docs/en/about-claude/model-deprecations"},
@@ -209,8 +209,8 @@
     {"provider": "openai", "id": "gpt-4o-mini-tts", "aliases": [], "shutdownDate": "2027-01-06", "effect": "shutdown", "replacements": ["gpt-realtime-2.1-mini"], "source": "https://platform.openai.com/docs/deprecations"},
     {"provider": "openai", "id": "gpt-4o-mini-tts-2025-03-20", "aliases": [], "shutdownDate": "2027-01-06", "effect": "shutdown", "replacements": ["gpt-realtime-2.1-mini"], "source": "https://platform.openai.com/docs/deprecations"},
     {"provider": "openai", "id": "gpt-4o-mini-tts-2025-12-15", "aliases": [], "shutdownDate": "2027-01-06", "effect": "shutdown", "replacements": ["gpt-realtime-2.1-mini"], "source": "https://platform.openai.com/docs/deprecations"},
-    {"provider": "openai", "id": "tts-1", "aliases": [], "shutdownDate": "2027-01-06", "effect": "shutdown", "replacements": ["gpt-realtime-2.1-mini"], "source": "https://platform.openai.com/docs/deprecations"},
-    {"provider": "openai", "id": "tts-1-hd", "aliases": [], "shutdownDate": "2027-01-06", "effect": "shutdown", "replacements": ["gpt-realtime-2.1-mini"], "source": "https://platform.openai.com/docs/deprecations"},
+    {"provider": "openai", "id": "tts-1", "aliases": [], "shutdownDate": "2027-01-06", "effect": "shutdown", "replacements": [], "source": "https://platform.openai.com/docs/deprecations", "locked": true},
+    {"provider": "openai", "id": "tts-1-hd", "aliases": [], "shutdownDate": "2027-01-06", "effect": "shutdown", "replacements": [], "source": "https://platform.openai.com/docs/deprecations", "locked": true},
     {"provider": "openai", "id": "gpt-4.1", "aliases": [], "shutdownDate": "2027-01-14", "effect": "shutdown", "replacements": ["gpt-6-luna"], "source": "https://platform.openai.com/docs/deprecations"},
     {"provider": "openai", "id": "gpt-4.1-2025-04-14", "aliases": [], "shutdownDate": "2027-01-14", "effect": "shutdown", "replacements": ["gpt-6-luna"], "source": "https://platform.openai.com/docs/deprecations"},
     {"provider": "openai", "id": "gpt-4.1-mini", "aliases": [], "shutdownDate": "2027-01-14", "effect": "shutdown", "replacements": ["gpt-6-luna"], "source": "https://platform.openai.com/docs/deprecations"},
@@ -267,5 +267,9 @@
   "fixedModels": [
     {"nodeType": "@n8n/n8n-nodes-langchain.openAi", "resource": "audio", "operation": "transcribe", "model": "whisper-1"},
     {"nodeType": "@n8n/n8n-nodes-langchain.openAi", "resource": "audio", "operation": "translate", "model": "whisper-1"}
+  ],
+  "operationDefaults": [
+    {"nodeType": "@n8n/n8n-nodes-langchain.openAi", "resource": "audio", "operation": "generate", "defaultOperation": true, "minTypeVersion": 1, "maxTypeVersion": 1.8, "defaults": [{"sinceN8n": "1.30.0", "model": "tts-1"}]},
+    {"nodeType": "@n8n/n8n-nodes-langchain.openAi", "resource": "audio", "operation": "generate", "defaultOperation": true, "minTypeVersion": 2, "maxTypeVersion": 2.3, "defaults": [{"sinceN8n": "1.30.0", "model": "tts-1"}]}
   ]
 }
