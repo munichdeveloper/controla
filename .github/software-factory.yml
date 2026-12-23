@@ -166,6 +166,14 @@ acceptance:
   deploymentEnvironment: controla:main-dj8r8uho4zxptmbtcwgfkxtz
   # Johannes 2026-12-17 (SF #796, #821): security findings go to this private repository, never to public issues.
   privateRepository: munichdeveloper/controla-security
+  # Johannes 2026-12-18 (SF #892/#893, live since 0.42.0): read-only API tool signs in with the test login; the agent may
+  # create and change its own test data in the test instance to reach the state a criterion needs.
+  testData: may-change
+  api:
+    baseUrl: https://controla.test.digitalsmallbusiness.de
+    login:
+      path: /api/auth/login
+      tokenField: token
   notes: "Test instance used only by the agent; it may create, change and delete
     data there, nothing is reset. Invented data only, never real company or
     personal data. The login is the instance's only account, the administrator
