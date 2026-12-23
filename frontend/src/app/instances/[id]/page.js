@@ -14,6 +14,7 @@ import {
   importWorkflow,
 } from '@/lib/api';
 import { formatDate, formatRelativeTime, getStatusColor, getSeverityColor, getVersionUpdateState } from '@/lib/utils';
+import { workflowErrorHint } from '@/lib/errors/workflowErrorHint';
 import { useState, useMemo, Fragment, useRef } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/PageHeader';
@@ -55,6 +56,12 @@ function VersionBadge({ version, latestVersion }) {
       Update verfügbar: {latestVersion}
     </span>
   );
+}
+
+function ErrorHint({ message }) {
+  const errorHint = workflowErrorHint(message);
+  if (!errorHint) return null;
+  return <p className="mb-2 font-sans text-sm font-normal text-foreground">{errorHint.hint}</p>;
 }
 
 function LockedState() {
@@ -711,6 +718,7 @@ export default function InstanceDetailPage() {
                       </h4>
                     </div>
                   </div>
+                  <ErrorHint message={event.payload?.errorMessage} />
                   <p className="text-sm text-muted mb-2 font-mono bg-background p-2 rounded border border-border">
                     {event.payload?.errorMessage || 'Keine Fehlermeldung verfügbar'}
                   </p>
@@ -790,6 +798,7 @@ export default function InstanceDetailPage() {
                 {patterns.map((pattern, idx) => (
                   <tr key={idx} className="hover:bg-background transition-colors">
                     <td className="px-6 py-4 text-sm text-foreground font-medium font-mono">
+                      <ErrorHint message={pattern.errorMessage} />
                       {pattern.errorMessage}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
