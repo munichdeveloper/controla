@@ -22,9 +22,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtUtil jwtUtil;
     private final CustomUserDetailsService userDetailsService;
 
-    public JwtAuthenticationFilter(JwtUtil jwtUtil, CustomUserDetailsService userDetailsService) {
+    private final TokenRevocationService revocations;
+
+    public JwtAuthenticationFilter(JwtUtil jwtUtil, CustomUserDetailsService userDetailsService,
+                                   TokenRevocationService revocations) {
         this.jwtUtil = jwtUtil;
         this.userDetailsService = userDetailsService;
+        this.revocations = revocations;
     }
 
     /** Token from an {@code Authorization: Bearer} header, or null. The header always wins over the cookie. */
@@ -65,7 +69,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             return userDetails.isEnabled() && userDetails.isAccountNonLocked()
                     && userDetails.isAccountNonExpired() && userDetails.isCredentialsNonExpired()
-                    && jwtUtil.validateToken(jwt, userDetails);
+                    && jwtUtil.validateToken(jwt, userDetails)
+                    && !revocations.isRevoked(jwt);
         } catch (JwtException | IllegalArgumentException e) {
             return false;
         }

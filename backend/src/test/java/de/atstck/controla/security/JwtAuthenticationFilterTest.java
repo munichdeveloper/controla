@@ -1,5 +1,6 @@
 package de.atstck.controla.security;
 
+import de.atstck.controla.user.RevokedTokenRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 class JwtAuthenticationFilterTest {
     private final JwtUtil jwt = new JwtUtil();
@@ -28,7 +30,8 @@ class JwtAuthenticationFilterTest {
             return alice;
         }
     };
-    private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwt, users);
+    private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwt, users,
+            new TokenRevocationService(mock(RevokedTokenRepository.class), jwt));
 
     @BeforeEach
     void configure() {
