@@ -5,6 +5,7 @@ import com.jayway.jsonpath.JsonPath;
 import de.atstck.controla.passwordreset.PasswordResetService;
 import de.atstck.controla.security.*;
 import de.atstck.controla.testing.MutableClock;
+import de.atstck.controla.user.RevokedTokenRepository;
 import de.atstck.controla.user.*;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.Cookie;
@@ -57,8 +58,9 @@ class TwoFactorAuthenticationTest {
     @EnableWebMvc
     @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtUtil.class, AuthCookieService.class,
             CryptoService.class, TwoFactorService.class, TwoFactorController.class, AdminTwoFactorController.class,
-            SessionVersionService.class})
+            SessionVersionService.class, TokenRevocationService.class})
     static class Config {
+        @Bean RevokedTokenRepository revokedTokens() { return mock(RevokedTokenRepository.class); }
         @Bean UserRepository users() { return mock(UserRepository.class); }
         @Bean UserRecoveryCodeRepository recoveryCodes() { return mock(UserRecoveryCodeRepository.class); }
         @Bean MutableClock clock() { return new MutableClock(NOW); }

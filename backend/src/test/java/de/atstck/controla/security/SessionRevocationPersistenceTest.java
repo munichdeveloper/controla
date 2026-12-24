@@ -5,6 +5,8 @@ import de.atstck.controla.passwordreset.PasswordResetServiceImpl;
 import de.atstck.controla.passwordreset.PasswordResetToken;
 import de.atstck.controla.passwordreset.PasswordResetTokenRepository;
 import de.atstck.controla.service.EmailService;
+import de.atstck.controla.user.RevokedToken;
+import de.atstck.controla.user.RevokedTokenRepository;
 import de.atstck.controla.user.User;
 import de.atstck.controla.user.UserRepository;
 import jakarta.persistence.EntityManagerFactory;
@@ -22,6 +24,7 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -29,6 +32,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import javax.sql.DataSource;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
@@ -130,6 +134,24 @@ class SessionRevocationPersistenceTest {
         assertThat(unchanged.getSessionVersion()).isZero();
         assertThat(cachedVersion()).isZero();
         assertThat(tokens.findByToken("test-rollback-token").orElseThrow().isUsed()).isFalse();
+    }
+
+    @Test
+    void revokedTokensArePersistedUntilTheyExpire() {
+        RevokedTokenRepository revoked = context.getBean(RevokedTokenRepository.class);
+        JwtUtil jwt = new JwtUtil();
+        ReflectionTestUtils.setField(jwt, "secret", JwtUtilTest.SECRET);
+        ReflectionTestUtils.setField(jwt, "expiration", 60_000L);
+        TokenRevocationService revocations = new TokenRevocationService(revoked, jwt);
+        String token = jwt.generateToken(details.loadUserByUsername(alice.getUsername()));
+
+        revocations.revoke(token);
+        revocations.revoke(token);
+        revoked.saveAndFlush(new RevokedToken("test-expired-hash", Instant.now().minusSeconds(60)));
+        revocations.removeExpired();
+
+        assertThat(revocations.isRevoked(token)).isTrue();
+        assertThat(revoked.existsById("test-expired-hash")).isFalse();
     }
 
     private int cachedVersion() {

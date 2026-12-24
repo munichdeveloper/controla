@@ -8,6 +8,7 @@ import de.atstck.controla.security.AuthClientIpResolver;
 import de.atstck.controla.security.CryptoService;
 import de.atstck.controla.security.CustomUserDetailsService;
 import de.atstck.controla.security.JwtUtil;
+import de.atstck.controla.security.TokenRevocationService;
 import de.atstck.controla.security.UserKeyCache;
 import de.atstck.controla.user.User;
 import de.atstck.controla.user.UserRepository;
@@ -59,6 +60,7 @@ public class AuthController {
     private final TwoFactorService twoFactorService;
     private final AuthRateLimiter authRateLimiter;
     private final AuthClientIpResolver clientIpResolver;
+    private final TokenRevocationService tokenRevocationService;
 
     public AuthController(
             AuthenticationManager authenticationManager,
@@ -91,7 +93,6 @@ public class AuthController {
                 authRateLimiter, new AuthClientIpResolver(false, "none"));
     }
 
-    @Autowired
     public AuthController(
             AuthenticationManager authenticationManager,
             CustomUserDetailsService userDetailsService,
@@ -105,6 +106,26 @@ public class AuthController {
             TwoFactorService twoFactorService,
             AuthRateLimiter authRateLimiter,
             AuthClientIpResolver clientIpResolver) {
+        this(authenticationManager, userDetailsService, jwtUtil, userRepository, passwordEncoder,
+                cryptoService, userKeyCache, passwordResetService, authCookieService, twoFactorService,
+                authRateLimiter, clientIpResolver, null);
+    }
+
+    @Autowired
+    public AuthController(
+            AuthenticationManager authenticationManager,
+            CustomUserDetailsService userDetailsService,
+            JwtUtil jwtUtil,
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            CryptoService cryptoService,
+            UserKeyCache userKeyCache,
+            PasswordResetService passwordResetService,
+            AuthCookieService authCookieService,
+            TwoFactorService twoFactorService,
+            AuthRateLimiter authRateLimiter,
+            AuthClientIpResolver clientIpResolver,
+            TokenRevocationService tokenRevocationService) {
         this.authenticationManager = authenticationManager;
         this.userDetailsService = userDetailsService;
         this.jwtUtil = jwtUtil;
@@ -117,6 +138,7 @@ public class AuthController {
         this.twoFactorService = twoFactorService;
         this.authRateLimiter = authRateLimiter;
         this.clientIpResolver = clientIpResolver;
+        this.tokenRevocationService = tokenRevocationService;
     }
 
     /**
@@ -252,10 +274,18 @@ public class AuthController {
 
     /**
      * POST /api/auth/logout
-     * Löscht das Session-Cookie; auch ohne gültige Session erreichbar
+     * Sperrt die Session-Token des Requests (Bearer und Cookie) und löscht das Session-Cookie;
+     * auch ohne gültige Session erreichbar
      */
-    @PostMapping("/logout")
     public ResponseEntity<Void> logout() {
+        return logout(currentRequest());
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(HttpServletRequest servletRequest) {
+        if (tokenRevocationService != null && servletRequest != null) {
+            tokenRevocationService.revokeSessionTokens(servletRequest);
+        }
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, authCookieService.clearingCookie().toString())
                 .build();

@@ -8,6 +8,8 @@ import de.atstck.controla.passwordreset.PasswordResetToken;
 import de.atstck.controla.passwordreset.PasswordResetTokenRepository;
 import de.atstck.controla.service.EmailService;
 import de.atstck.controla.passwordreset.PasswordResetService;
+import de.atstck.controla.user.RevokedToken;
+import de.atstck.controla.user.RevokedTokenRepository;
 import de.atstck.controla.user.User;
 import de.atstck.controla.user.UserRepository;
 import jakarta.servlet.Filter;
@@ -36,9 +38,11 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -68,7 +72,7 @@ class SessionCookieSecurityTest {
     @Configuration
     @EnableWebMvc
     @Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtUtil.class, AuthCookieService.class,
-            SessionController.class, SessionVersionService.class, Probe.class})
+            SessionController.class, SessionVersionService.class, TokenRevocationService.class, Probe.class})
     static class TestConfig {
         @Bean
         CustomUserDetailsService userDetailsService(UserRepository repository) {
@@ -99,6 +103,18 @@ class SessionCookieSecurityTest {
         }
 
         @Bean
+        RevokedTokenRepository revokedTokens() {
+            Set<String> hashes = new HashSet<>();
+            RevokedTokenRepository repository = mock(RevokedTokenRepository.class);
+            when(repository.save(any())).thenAnswer(call -> {
+                hashes.add(call.<RevokedToken>getArgument(0).getTokenHash());
+                return call.getArgument(0);
+            });
+            when(repository.existsById(anyString())).thenAnswer(call -> hashes.contains(call.<String>getArgument(0)));
+            return repository;
+        }
+
+        @Bean
         PasswordResetTokenRepository resetTokens(UserRepository users) {
             PasswordResetTokenRepository tokens = mock(PasswordResetTokenRepository.class);
             User alice = users.findByUsername("alice").orElseThrow();
@@ -116,9 +132,11 @@ class SessionCookieSecurityTest {
         @Bean
         AuthController authController(org.springframework.security.authentication.AuthenticationManager manager,
                                       CustomUserDetailsService users, JwtUtil jwt, UserRepository repository,
-                                      PasswordEncoder encoder, AuthCookieService cookies, PasswordResetService resets) {
+                                      PasswordEncoder encoder, AuthCookieService cookies, PasswordResetService resets,
+                                      TokenRevocationService revocations) {
             return new AuthController(manager, users, jwt, repository, encoder, mock(CryptoService.class),
-                    new UserKeyCache(), resets, cookies);
+                    new UserKeyCache(), resets, cookies, null, new AuthRateLimiter(),
+                    new AuthClientIpResolver(false, "none"), revocations);
         }
     }
 
@@ -260,6 +278,63 @@ class SessionCookieSecurityTest {
 
         // The browser drops a cookie answered with Max-Age=0, so the next request carries none.
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutRevokesBearerTokenButNotOtherSessions() throws Exception {
+        String token = headerClientLogin(new ArrayList<>());
+        String otherDevice = headerClientLogin(new ArrayList<>());
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+
+        mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/probe").cookie(session(token))).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/probe").header("Authorization", "Bearer " + otherDevice))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void logoutRevokesCookieToken() throws Exception {
+        Cookie session = cookieLogin().getResponse().getCookie(AuthCookieService.COOKIE_NAME);
+        mvc.perform(post("/api/auth/logout").cookie(session)).andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/probe").cookie(session)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/probe").header("Authorization", "Bearer " + session.getValue()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void revocationCannotBeEvadedByReencodingTheToken() throws Exception {
+        String token = validToken();
+        mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        // The last signature character carries unused bits, so neighbours can decode to the same bytes.
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        String head = token.substring(0, token.length() - 1);
+        for (char last : alphabet.toCharArray()) {
+            mvc.perform(get("/api/probe").header("Authorization", "Bearer " + head + last))
+                    .andExpect(status().isUnauthorized());
+        }
+        for (String variant : List.of(token + "=", token.replace(".", " ."), " " + token)) {
+            mvc.perform(get("/api/probe").header("Authorization", "Bearer " + variant))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    void logoutRevokesTokenIssuedBeforeTheUpdate() throws Exception {
+        String legacy = JwtUtilTest.sessionToken(Map.of("tenantId", "tenant-123"), 60_000);
+        mvc.perform(get("/api/probe").header("Authorization", "Bearer " + legacy)).andExpect(status().isOk());
+        mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + legacy))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/probe").header("Authorization", "Bearer " + legacy))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
