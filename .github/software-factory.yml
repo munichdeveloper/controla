@@ -200,8 +200,8 @@ acceptance:
         the API host controla-api-test directly. n8n test instances (simulated
         n8n, invented data, the API key is only a name): register them in the
         account if missing. Source with six workflows and executions:
-        https://n8n-mock.srv2127002.hstgr.cloud/i/abnahme-premium-quelle, API key
-        abnahme-premium-quelle. Empty target for copy tests:
+        https://n8n-mock.srv2127002.hstgr.cloud/i/abnahme-premium-quelle, API
+        key abnahme-premium-quelle. Empty target for copy tests:
         https://n8n-mock.srv2127002.hstgr.cloud/i/abnahme-premium-ziel, API key
         abnahme-premium-ziel."
   notes: "Test instance used only by the agent; it may create, change and delete
