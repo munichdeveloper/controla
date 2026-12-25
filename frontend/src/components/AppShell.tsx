@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthContext';
 import { ThemeProvider } from '@/lib/theme/ThemeContext';
@@ -210,6 +210,25 @@ export function Footer() {
   );
 }
 
+// Central login guard: every page outside AUTH_ROUTES is only mounted with a valid
+// session, so pages neither flash their content nor start API calls without one.
+export function AuthGuard({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
+  const isPublic = isAuthRoute(pathname);
+  const needsLogin = !isPublic && !isLoading && !isAuthenticated;
+
+  useEffect(() => {
+    if (needsLogin) router.replace('/login');
+  }, [needsLogin, router]);
+
+  if (!isPublic && (isLoading || !isAuthenticated)) {
+    return <p role="status" className="text-muted">Wird geladen…</p>;
+  }
+  return <>{children}</>;
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({
     defaultOptions: {
@@ -235,7 +254,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Navigation />
               <UpdateHint />
               <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-5 py-10 sm:px-8">
-                {children}
+                <AuthGuard>{children}</AuthGuard>
               </main>
               <Footer />
             </div>
