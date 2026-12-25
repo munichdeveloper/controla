@@ -8,6 +8,9 @@ import de.atstck.controla.service.CoreApiClient;
 import de.atstck.controla.service.N8nApiClient;
 import de.atstck.controla.security.CryptoService;
 import javax.crypto.SecretKey;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -128,7 +131,23 @@ public class InstanceService {
             limit = 50;
         }
         // Use direct n8n API client to fetch execution errors
-        return n8nApiClient.getExecutionErrors(instance.getBaseUrl(), apiKey, limit);
+        return fetchErrorsOrFail(instance, apiKey, limit, null);
+    }
+
+    /** A failed n8n request must not look like "no errors", so it is reported instead of swallowed. */
+    private List<EventDto> fetchErrorsOrFail(Instance instance, String apiKey, int limit, Instant since) {
+        try {
+            return n8nApiClient.fetchExecutionErrors(instance.getBaseUrl(), apiKey, limit, since);
+        } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden e) {
+            throw new N8nUnavailableException(
+                    "n8n hat den API-Key abgelehnt. Bitte den API-Key der Instanz prüfen.", e);
+        } catch (ResourceAccessException e) {
+            throw new N8nUnavailableException(
+                    "n8n ist nicht erreichbar. Bitte die Adresse der Instanz prüfen.", e);
+        } catch (RestClientException | IllegalArgumentException e) {
+            throw new N8nUnavailableException(
+                    "Die Ausführungen konnten nicht von n8n abgerufen werden.", e);
+        }
     }
 
     public List<ErrorPatternDto> getInstanceErrorPatterns(String id, String range) {
@@ -148,7 +167,7 @@ public class InstanceService {
         }
 
         // Fetch errors with the max limit for requests that include execution data (100) for patterns
-        List<EventDto> events = n8nApiClient.getExecutionErrors(instance.getBaseUrl(), apiKey, 100, since);
+        List<EventDto> events = fetchErrorsOrFail(instance, apiKey, 100, since);
 
         // Aggregate
         Map<String, ErrorPatternDto> patterns = new HashMap<>();
