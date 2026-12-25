@@ -96,6 +96,35 @@ export function LevelBadge({ level: key }: { level: AiModelLevel }) {
   );
 }
 
+function rowKey(f: AiModelFinding, i: number): string {
+  return `${f.workflowId}-${f.nodeName}-${f.model ?? ''}-${i}`;
+}
+
+function modelText(f: AiModelFinding): string {
+  return f.model ?? 'Modell unbekannt';
+}
+
+function replacementText(f: AiModelFinding): string {
+  return f.replacements && f.replacements.length > 0 ? f.replacements.join(', ') : 'Kein Ersatz genannt';
+}
+
+/** Workflow name as link to the n8n editor when the instance URL is valid, plus the inactive marker. */
+function WorkflowLabel({ finding: f, baseUrl }: { finding: AiModelFinding; baseUrl?: string }) {
+  return (
+    <>
+      {isHttpUrl(baseUrl) ? (
+        <a href={`${baseUrl.replace(/\/$/, '')}/workflow/${f.workflowId}`} target="_blank"
+          rel="noopener noreferrer" className="font-medium text-primary hover:underline break-words">
+          {f.workflowName}
+        </a>
+      ) : <span className="font-medium text-foreground break-words">{f.workflowName}</span>}
+      {!f.workflowActive && (
+        <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-xs text-muted">inaktiv</span>
+      )}
+    </>
+  );
+}
+
 export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; baseUrl?: string }) {
   const queryClient = useQueryClient();
   const queryKey = ['instanceAiModels', instanceId];
@@ -167,7 +196,40 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
               <>{' · '}{reroutedWorkflows} {reroutedWorkflows === 1 ? 'Workflow umgeleitet' : 'Workflows umgeleitet'}</>
             )}
           </p>
-          <div className="overflow-x-auto border border-border rounded-lg">
+          {/* Phones: one card per finding, so every value stays readable without sideways scrolling. */}
+          <ul className="space-y-3 md:hidden" aria-label="KI-Modelle je Workflow">
+            {findings.map((f, i) => (
+              <li key={rowKey(f, i)} className="rounded-lg border border-border p-4 space-y-3 break-words">
+                <div>
+                  <WorkflowLabel finding={f} baseUrl={baseUrl} />
+                  <p className="text-xs text-muted mt-1">Knoten: {f.nodeName}</p>
+                </div>
+                <dl className="space-y-3 text-sm">
+                  <div>
+                    <dt className="text-xs text-muted">Modell</dt>
+                    <dd className="text-foreground">
+                      {modelText(f)}
+                      {f.provider && <span className="block text-xs text-muted">{f.provider}</span>}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Termin</dt>
+                    <dd><Deadline finding={f} /></dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Ersatz</dt>
+                    <dd className="text-muted">{replacementText(f)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Stufe</dt>
+                    <dd><LevelBadge level={f.level} /></dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden md:block overflow-x-auto border border-border rounded-lg">
             <table className="w-full text-left">
               <thead className="bg-background text-xs text-muted">
                 <tr>
@@ -180,35 +242,23 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {findings.map((f, i) => {
-                  return (
-                    <tr key={`${f.workflowId}-${f.nodeName}-${f.model ?? ''}-${i}`} className="align-top">
-                      <td className="p-3 text-sm">
-                        {isHttpUrl(baseUrl) ? (
-                          <a href={`${baseUrl.replace(/\/$/, '')}/workflow/${f.workflowId}`} target="_blank"
-                            rel="noopener noreferrer" className="font-medium text-primary hover:underline">
-                            {f.workflowName}
-                          </a>
-                        ) : <span className="font-medium text-foreground">{f.workflowName}</span>}
-                        {!f.workflowActive && (
-                          <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-xs text-muted">inaktiv</span>
-                        )}
-                      </td>
-                      <td className="p-3 text-sm text-muted">{f.nodeName}</td>
-                      <td className="p-3 text-sm text-foreground">
-                        {f.model ?? 'Modell unbekannt'}
-                        {f.provider && <span className="block text-xs text-muted">{f.provider}</span>}
-                      </td>
-                      <td className="p-3"><Deadline finding={f} /></td>
-                      <td className="p-3 text-sm text-muted">
-                        {f.replacements && f.replacements.length > 0 ? f.replacements.join(', ') : 'Kein Ersatz genannt'}
-                      </td>
-                      <td className="p-3">
-                        <LevelBadge level={f.level} />
-                      </td>
-                    </tr>
-                  );
-                })}
+                {findings.map((f, i) => (
+                  <tr key={rowKey(f, i)} className="align-top">
+                    <td className="p-3 text-sm">
+                      <WorkflowLabel finding={f} baseUrl={baseUrl} />
+                    </td>
+                    <td className="p-3 text-sm text-muted">{f.nodeName}</td>
+                    <td className="p-3 text-sm text-foreground">
+                      {modelText(f)}
+                      {f.provider && <span className="block text-xs text-muted">{f.provider}</span>}
+                    </td>
+                    <td className="p-3"><Deadline finding={f} /></td>
+                    <td className="p-3 text-sm text-muted">{replacementText(f)}</td>
+                    <td className="p-3">
+                      <LevelBadge level={f.level} />
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
