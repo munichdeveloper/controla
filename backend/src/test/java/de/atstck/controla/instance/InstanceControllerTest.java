@@ -13,16 +13,23 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 
 import javax.crypto.SecretKey;
 import java.util.Collections;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -55,6 +62,47 @@ class InstanceControllerTest {
     @AfterEach
     void clearTenant() {
         TenantContext.clear();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "unreachable, events, nicht erreichbar", "unreachable, error-patterns, nicht erreichbar",
+            "unauthorized, events, API-Key abgelehnt", "unauthorized, error-patterns, API-Key abgelehnt",
+            "forbidden, events, API-Key abgelehnt", "server-error, error-patterns, konnten nicht von n8n abgerufen"})
+    void reportsFailedExecutionQueriesInsteadOfAnEmptyList(String failure, String endpoint, String message)
+            throws Exception {
+        existingInstanceWithApiKey();
+        RuntimeException cause = switch (failure) {
+            case "unreachable" -> new ResourceAccessException("I/O error on GET request");
+            case "unauthorized" -> HttpClientErrorException.create(HttpStatus.UNAUTHORIZED, "", null, null, null);
+            case "forbidden" -> HttpClientErrorException.create(HttpStatus.FORBIDDEN, "", null, null, null);
+            default -> HttpServerErrorException.create(HttpStatus.INTERNAL_SERVER_ERROR, "", null, null, null);
+        };
+        when(n8n.fetchExecutionErrors(any(), any(), anyInt(), any())).thenThrow(cause);
+
+        mvc.perform(get("/api/instances/inst_1/" + endpoint))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("code").value("n8n_unavailable"))
+                .andExpect(jsonPath("message").value(containsString(message)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"events", "error-patterns"})
+    void returnsAnEmptyListAfterASuccessfulQueryWithoutFailures(String endpoint) throws Exception {
+        existingInstanceWithApiKey();
+        when(n8n.fetchExecutionErrors(any(), any(), anyInt(), any())).thenReturn(Collections.emptyList());
+
+        mvc.perform(get("/api/instances/inst_1/" + endpoint))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+    }
+
+    private void existingInstanceWithApiKey() {
+        Instance existing = new Instance();
+        existing.setBaseUrl("https://n8n.example.com");
+        existing.setApiKey("encrypted-placeholder");
+        when(repository.findByExternalIdAndTenantId("inst_1", TENANT)).thenReturn(java.util.Optional.of(existing));
+        when(crypto.decrypt(any(), any())).thenReturn("test-key");
     }
 
     @ParameterizedTest
