@@ -586,7 +586,7 @@ export default function Dashboard() {
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
           <div className="relative min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-panel">
-            <table className="hidden w-full text-left text-sm md:table">
+            <table className="hidden w-full text-left text-sm lg:table">
               <caption className="sr-only">Verbundene n8n-Instanzen</caption>
               <thead className="border-b border-border bg-background font-mono text-[10px] uppercase tracking-wide text-muted">
                 <tr>
@@ -625,7 +625,7 @@ export default function Dashboard() {
                         <span className="font-mono text-xs text-muted">{instance.version || '–'}</span>
                         <VersionBadge version={instance.version} latestVersion={instance.latestVersion} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4 text-xs text-muted">{formatRelativeTime(instance.lastSeenAt)}</td>
+                      <td className="whitespace-nowrap px-4 py-4 text-xs text-muted">{instance.lastSeenAt ? formatRelativeTime(instance.lastSeenAt) : 'noch nie'}</td>
                       <td className={`whitespace-nowrap px-4 py-4 font-mono text-xs ${errorSummaries[instance.id]?.count ? 'text-warning' : 'text-muted'}`}>
                         {formatErrorCount(errorSummaries[instance.id])}
                       </td>
@@ -642,7 +642,7 @@ export default function Dashboard() {
               </tbody>
             </table>
 
-            <ul className="divide-y divide-border md:hidden">
+            <ul className="divide-y divide-border lg:hidden">
               {list.map((instance) => (
                 <li key={instance.id} className={`flex items-start justify-between gap-3 p-4 ${instance.status === 'offline' && !maintenanceByInstance[instance.id] ? 'bg-danger/5' : ''}`}>
                   <div className="min-w-0">
@@ -652,7 +652,7 @@ export default function Dashboard() {
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                       <StatusLabel status={instance.status} maintenance={maintenanceByInstance[instance.id]} />
                       <span className="font-mono text-muted">n8n {instance.version || '–'}</span>
-                      <span className="text-muted">{formatRelativeTime(instance.lastSeenAt)}</span>
+                      <span className="text-muted">{instance.lastSeenAt ? formatRelativeTime(instance.lastSeenAt) : 'noch nie'}</span>
                       <span className="text-muted">Fehler 24 h: {formatErrorCount(errorSummaries[instance.id])}</span>
                     </div>
                   </div>
