@@ -231,7 +231,7 @@ public class InstanceService {
         instance.setApiKey(encryptedApiKey);
         instance.setStatus("unknown");
         instance.setVersion("unknown");
-        instance.setLastSeenAt(LocalDateTime.now());
+        // lastSeenAt bleibt leer, bis eine Verbindung tatsächlich erfolgreich war (siehe updateInstanceStatus).
 
         Instance saved = instanceRepository.save(instance);
 

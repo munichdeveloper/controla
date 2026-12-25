@@ -535,8 +535,8 @@ export default function InstanceDetailPage() {
             </div>
             <div>
               <span className="font-mono text-xs text-muted uppercase tracking-wide">Zuletzt gesehen</span>
-              <p className="text-foreground font-medium text-lg mt-1">{formatRelativeTime(instance.lastSeenAt)}</p>
-              <p className="text-xs text-muted mt-0.5">{formatDate(instance.lastSeenAt)}</p>
+              <p className="text-foreground font-medium text-lg mt-1">{instance.lastSeenAt ? formatRelativeTime(instance.lastSeenAt) : 'noch nie'}</p>
+              {instance.lastSeenAt && <p className="text-xs text-muted mt-0.5">{formatDate(instance.lastSeenAt)}</p>}
             </div>
             <div>
               <span className="font-mono text-xs text-muted uppercase tracking-wide">Erstellt am</span>
