@@ -59,6 +59,8 @@ public class InstanceController {
             return slotLocked(e);
         } catch (InvalidBaseUrlException e) {
             return invalidBaseUrl(e);
+        } catch (InvalidInstanceFieldException e) {
+            return invalidField(e);
         } catch (Exception e) {
             return ResponseEntity.status(400).body("Fehler beim Erstellen der Instanz: " + e.getMessage());
         }
@@ -109,6 +111,10 @@ public class InstanceController {
         return ResponseEntity.badRequest().body(Map.of("code", "invalid_base_url", "message", exception.getMessage()));
     }
 
+    private ResponseEntity<?> invalidField(InvalidInstanceFieldException exception) {
+        return ResponseEntity.badRequest().body(Map.of("code", exception.getCode(), "message", exception.getMessage()));
+    }
+
     /**
      * PUT /api/instances/{id}
      * Aktualisiert eine bestehende Instanz (z.B. API Key)
@@ -120,6 +126,8 @@ public class InstanceController {
             return ResponseEntity.ok(updated);
         } catch (InvalidBaseUrlException e) {
             return invalidBaseUrl(e);
+        } catch (InvalidInstanceFieldException e) {
+            return invalidField(e);
         } catch (Exception e) {
             return ResponseEntity.status(400).body("Fehler beim Aktualisieren der Instanz: " + e.getMessage());
         }

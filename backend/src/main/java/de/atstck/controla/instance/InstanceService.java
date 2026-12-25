@@ -200,6 +200,8 @@ public class InstanceService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public InstanceSummaryDto createInstance(CreateInstanceDto createDto) {
         String tenantId = TenantContext.getTenantId();
+        String name = requireName(createDto.getName());
+        if (isBlank(createDto.getApiKey())) throw InvalidInstanceFieldException.apiKey();
         String baseUrl = requireHttpUrl(createDto.getBaseUrl());
 
         // Check license limits
@@ -224,7 +226,7 @@ public class InstanceService {
         Instance instance = new Instance();
         instance.setTenantId(tenantId);
         instance.setExternalId("inst_" + UUID.randomUUID().toString().substring(0, 8));
-        instance.setName(createDto.getName());
+        instance.setName(name);
         instance.setBaseUrl(baseUrl);
         instance.setApiKey(encryptedApiKey);
         instance.setStatus("unknown");
@@ -244,15 +246,20 @@ public class InstanceService {
         if (instance.getArchivedAt() != null) throw new IllegalStateException("Archivierte Instanzen können nicht bearbeitet werden.");
         String tenantId = TenantContext.getTenantId();
         // Validate before touching the managed entity, so a rejected request changes nothing.
+        String name = updateDto.getName() == null ? null : requireName(updateDto.getName());
+        // An omitted API key keeps the stored one; a blank one is rejected.
+        if (updateDto.getApiKey() != null && isBlank(updateDto.getApiKey())) {
+            throw InvalidInstanceFieldException.apiKey();
+        }
         String baseUrl = updateDto.getBaseUrl() == null ? null : requireHttpUrl(updateDto.getBaseUrl());
 
-        if (updateDto.getName() != null) {
-            instance.setName(updateDto.getName());
+        if (name != null) {
+            instance.setName(name);
         }
         if (baseUrl != null) {
             instance.setBaseUrl(baseUrl);
         }
-        if (updateDto.getApiKey() != null && !updateDto.getApiKey().isEmpty()) {
+        if (updateDto.getApiKey() != null) {
             SecretKey key = cryptoService.getMasterKey();
             String encryptedApiKey = cryptoService.encrypt(updateDto.getApiKey(), key);
             instance.setApiKey(encryptedApiKey);
@@ -330,6 +337,16 @@ public class InstanceService {
         if (latest == null) return null;
         Instant until = availableAt(tenantId, latest);
         return until.isAfter(now) ? until : null;
+    }
+
+    /** Returns the name without surrounding whitespace if anything remains. */
+    private static String requireName(String name) {
+        if (isBlank(name)) throw InvalidInstanceFieldException.name();
+        return name.strip();
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     /** Returns the trimmed URL if it is an absolute http(s) URL with a host. */
