@@ -93,7 +93,7 @@ interface WorkflowTableProps {
 export function WorkflowTable({
   workflows, groups, baseUrl, selectedIds, onSelectAll, onSelect, collapsedGroups, onToggleGroup, showArchivedBadge,
 }: WorkflowTableProps) {
-  const th = 'px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide';
+  const th = 'px-4 xl:px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide';
   return (
     <div className="overflow-x-auto">
       <table className="min-w-full divide-y divide-border">
@@ -149,7 +149,7 @@ export function WorkflowTable({
                 const archived = showArchivedBadge && workflow.archived === true;
                 return (
                   <tr key={workflow.id} className="hover:bg-background transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 xl:px-6 py-4 whitespace-nowrap">
                       <input
                         type="checkbox"
                         className="rounded border-border text-primary focus:ring-primary/40"
@@ -157,7 +157,7 @@ export function WorkflowTable({
                         onChange={() => onSelect(workflow.id)}
                       />
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 xl:px-6 py-4 min-w-0">
                       <div className="text-sm font-medium text-foreground">
                         {isHttpUrl(baseUrl) ? (
                           <a
@@ -173,9 +173,9 @@ export function WorkflowTable({
                         )}
                         {archived && <ArchivedBadge />}
                       </div>
-                      <div className="text-xs text-muted font-mono mt-0.5">{workflow.id}</div>
+                      <div className="text-xs text-muted font-mono mt-0.5 break-all">{workflow.id}</div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 xl:px-6 py-4 whitespace-nowrap">
                       <span title={workflow.active ? ACTIVE_TOOLTIP : undefined} className={`px-2.5 py-0.5 text-xs font-medium rounded-full border ${
                         workflow.active
                           ? 'bg-primary/5 text-primary border-primary/20'
@@ -184,14 +184,14 @@ export function WorkflowTable({
                         {workflow.active ? 'Aktiv' : 'Inaktiv'}
                       </span>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
+                    <td className="px-4 xl:px-6 py-4 text-sm text-muted">
                       {workflow.lastRunAt ? formatRelativeTime(workflow.lastRunAt) : workflow.runStatsAvailable === false ? (
                         <span title={STATS_UNKNOWN_TOOLTIP}>unbekannt</span>
                       ) : (
                         <span title={NEVER_RAN_TOOLTIP}>Nie</span>
                       )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
+                    <td className="px-4 xl:px-6 py-4 text-sm text-muted">
                       {workflow.lastErrorAt ? formatRelativeTime(workflow.lastErrorAt) : workflow.runStatsAvailable === false ? (
                         <span title={STATS_UNKNOWN_TOOLTIP}>unbekannt</span>
                       ) : (
