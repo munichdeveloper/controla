@@ -81,6 +81,65 @@ class InstanceControllerTest {
     }
 
     @ParameterizedTest
+    @CsvSource(value = {
+            "'{\"name\":\"\",\"apiKey\":\"test-key\"}', invalid_name",
+            "'{\"name\":\"   \",\"apiKey\":\"test-key\"}', invalid_name",
+            "'{\"name\":\"Changed\",\"apiKey\":\"\"}', invalid_api_key",
+            "'{\"name\":\"Changed\",\"apiKey\":\"   \"}', invalid_api_key"
+    })
+    void rejectsBlankNameAndApiKeyOnCreateAndUpdate(String fields, String code) throws Exception {
+        Instance existing = new Instance();
+        existing.setName("Existing");
+        existing.setApiKey("stored-key");
+        when(repository.findByExternalIdAndTenantId("inst_1", TENANT)).thenReturn(java.util.Optional.of(existing));
+        String body = fields.replaceFirst("\\{", "{\"baseUrl\":\"https://n8n.example.com\",");
+
+        for (var request : java.util.List.of(post("/api/instances"), put("/api/instances/inst_1"))) {
+            mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("code").value(code))
+                    .andExpect(jsonPath("message").isNotEmpty());
+        }
+
+        verify(repository, never()).save(any());
+        org.junit.jupiter.api.Assertions.assertEquals("Existing", existing.getName());
+        org.junit.jupiter.api.Assertions.assertEquals("stored-key", existing.getApiKey());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"baseUrl\":\"https://n8n.example.com\",\"apiKey\":\"test-key\"}",
+            "{\"name\":\"New\",\"baseUrl\":\"https://n8n.example.com\"}"})
+    void rejectsMissingNameOrApiKeyOnCreate(String body) throws Exception {
+        mvc.perform(post("/api/instances").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("message").isNotEmpty());
+
+        verify(repository, never()).save(any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void trimsNameOnCreateAndUpdateAndKeepsOmittedApiKey() throws Exception {
+        configureLicense("Hosted Ops", -1, 0);
+        Instance existing = new Instance();
+        existing.setName("Existing");
+        existing.setBaseUrl("https://n8n.example.com");
+        existing.setApiKey("stored-key");
+        when(repository.findByExternalIdAndTenantId("inst_1", TENANT)).thenReturn(java.util.Optional.of(existing));
+        when(repository.save(any(Instance.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        mvc.perform(post("/api/instances").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"  New  \",\"baseUrl\":\"https://n8n.example.com\",\"apiKey\":\"test-key\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("name").value("New"));
+        mvc.perform(put("/api/instances/inst_1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"  Renamed \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("name").value("Renamed"));
+
+        org.junit.jupiter.api.Assertions.assertEquals("stored-key", existing.getApiKey());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"http://localhost:5678", "HTTPS://n8n.example.com/path/", "http://my_n8n:5678",
             "https://müller.example", "http://[::1]:5678"})
     void acceptsHttpBaseUrls(String baseUrl) throws Exception {
