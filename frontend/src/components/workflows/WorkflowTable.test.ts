@@ -66,3 +66,11 @@ describe('run stats', () => {
     expect(html).not.toContain('Kein Fehler');
   });
 });
+
+describe('narrow layout', () => {
+  it('lets the last-run and last-error cells wrap instead of forcing horizontal scroll', () => {
+    const html = render([{ id: 'x', name: 'X', active: true, lastErrorAt: new Date(Date.now() - 3 * 3_600_000).toISOString() }], false);
+    expect(html).not.toMatch(/whitespace-nowrap text-sm text-muted/);
+    expect(html).toContain('vor etwa 3 Stunden');
+  });
+});
