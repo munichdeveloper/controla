@@ -45,6 +45,22 @@ describe('maintenance API', () => {
     await expect(createMaintenanceWindow('inst_a', { startsAt: 'a', endsAt: 'b' }))
       .rejects.toMatchObject({ status: 409, message: 'Überschneidung mit einem anderen Wartungsfenster' });
   });
+
+  it('uses German fallback texts when a JSON error has no message', async () => {
+    const body = { status: 409, error: 'Conflict', path: '/api/premium/instances/inst_a/maintenance-windows' };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body, { status: 409 })));
+    await expect(createMaintenanceWindow('inst_a', { startsAt: 'a', endsAt: 'b' }))
+      .rejects.toMatchObject({ status: 409, message: 'Der Zeitraum überschneidet sich mit einem anderen Wartungsfenster.' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body, { status: 400 })));
+    await expect(createMaintenanceWindow('inst_a', { startsAt: 'a', endsAt: 'b' }))
+      .rejects.toMatchObject({ status: 400, message: expect.stringContaining('Ungültiger Zeitraum') });
+  });
+
+  it('keeps the message of a JSON error that has one', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ message: 'Server-Text', error: 'Conflict' }, { status: 409 })));
+    await expect(createMaintenanceWindow('inst_a', { startsAt: 'a', endsAt: 'b' }))
+      .rejects.toMatchObject({ status: 409, message: 'Server-Text' });
+  });
 });
 
 describe('maintenance badge', () => {

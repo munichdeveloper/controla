@@ -125,7 +125,8 @@ async function fetchApi<T>(path: string, options?: RequestInit, redirectOnUnauth
     }
     const message = typeof errorBody?.message === 'string' ? errorBody.message
       : typeof errorBody?.error === 'string' ? errorBody.error : errorText;
-    throw new ApiError(message || `API error: ${response.status} ${response.statusText}`, response.status);
+    const parsed = errorBody && typeof errorBody === 'object' ? errorBody : undefined;
+    throw new ApiError(message || `API error: ${response.status} ${response.statusText}`, response.status, undefined, undefined, parsed);
   }
 
   if (response.status === 204) return undefined as T;
@@ -520,11 +521,29 @@ export async function getMaintenanceWindows(externalId: string): Promise<Mainten
   return fetchApi<MaintenanceWindow[]>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`);
 }
 
+/** German texts for rejected windows, used when the backend sends no "message" field. */
+const MAINTENANCE_REJECTION_TEXTS: Record<number, string> = {
+  400: 'Ungültiger Zeitraum: Das Ende muss nach dem Start liegen und darf nicht in der Vergangenheit liegen.',
+  409: 'Der Zeitraum überschneidet sich mit einem anderen Wartungsfenster.',
+};
+
 export async function createMaintenanceWindow(externalId: string, data: CreateMaintenanceWindowRequest): Promise<MaintenanceWindow> {
-  return fetchApi<MaintenanceWindow>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+  try {
+    return await fetchApi<MaintenanceWindow>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  } catch (error) {
+    // A JSON error body without "message" (e.g. only status, error, path) would show the bare reason phrase.
+    if (error instanceof ApiError) {
+      const text = MAINTENANCE_REJECTION_TEXTS[error.status];
+      const body = error.details;
+      if (text && body && typeof body === 'object' && typeof (body as { message?: unknown }).message !== 'string') {
+        throw new ApiError(text, error.status, error.code, error.availableAt, body);
+      }
+    }
+    throw error;
+  }
 }
 
 export async function deleteMaintenanceWindow(externalId: string, id: number | string): Promise<void> {
