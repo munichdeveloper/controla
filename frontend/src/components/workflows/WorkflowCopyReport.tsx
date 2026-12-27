@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { getInstances, getWorkflowCopy, listWorkflowCopies, startWorkflowCopy } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
@@ -16,6 +17,30 @@ export const POLL_INTERVAL_MS = 2000;
 /** Poll every 2 seconds while the run is RUNNING; any other status (or no data yet) ends the polling. */
 export function workflowCopyRefetchInterval(run: { status: WorkflowCopyRunStatus } | undefined): number | false {
   return run?.status === 'RUNNING' ? POLL_INTERVAL_MS : false;
+}
+
+/**
+ * Query of the runs of one source. It reloads on every mount (reopened tab) despite the global staleTime, and polls
+ * while a listed run is RUNNING, so status and counts arrive even after the copy dialog was closed.
+ */
+export function workflowCopyListOptions(sourceInstanceId: string, limit: number) {
+  return {
+    queryKey: ['workflowCopies', sourceInstanceId, limit],
+    queryFn: () => listWorkflowCopies({ sourceInstanceId, limit }),
+    refetchOnMount: 'always' as const,
+    refetchInterval: (query: { state: { data?: WorkflowCopyRunListEntry[] } }) =>
+      workflowCopyRefetchInterval(query.state.data?.find(run => run.status === 'RUNNING')),
+  };
+}
+
+/** Starts a copy and reloads the runs of the source, also if the dialog is closed before the response arrives. */
+export function workflowCopyStartOptions(
+  queryClient: QueryClient, sourceInstanceId: string, start: () => Promise<WorkflowCopyStart>,
+) {
+  return {
+    mutationFn: () => start(),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['workflowCopies', sourceInstanceId] }); },
+  };
 }
 
 /** UUID generated in the browser; falls back for insecure contexts where randomUUID is missing. */
@@ -306,11 +331,7 @@ export function WorkflowCopyHistory({ sourceInstanceId, limit = 10 }: { sourceIn
   const { isFeatureEnabled } = useLicense();
   const enabled = isFeatureEnabled(FEATURES.WORKFLOW_COPY);
   const [openRun, setOpenRun] = useState<WorkflowCopyRunListEntry | null>(null);
-  const runs = useQuery({
-    queryKey: ['workflowCopies', sourceInstanceId, limit],
-    queryFn: () => listWorkflowCopies({ sourceInstanceId, limit }),
-    enabled,
-  });
+  const runs = useQuery({ ...workflowCopyListOptions(sourceInstanceId, limit), enabled });
   const instances = useQuery({ queryKey: ['workflowCopyTargets'], queryFn: () => getInstances(), enabled });
   if (!enabled) return null;
   const known = instances.data ?? [];
