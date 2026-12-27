@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationObserver, QueryClient, QueryClientProvider, QueryObserver, environmentManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, getWorkflowCopy, listWorkflowCopies, startWorkflowCopy } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
@@ -10,7 +10,7 @@ import type { WorkflowCopyPlanRequest, WorkflowCopyRun, WorkflowCopyRunListEntry
 import { CopyButton, WorkflowCopyError } from './WorkflowCopyDialog';
 import {
   WorkflowCopyHistory, WorkflowCopyHistoryList, WorkflowCopyReport, createCopyStarter, newIdempotencyKey,
-  workflowCopyRefetchInterval,
+  workflowCopyListOptions, workflowCopyRefetchInterval, workflowCopyStartOptions,
 } from './WorkflowCopyReport';
 
 vi.mock('@/lib/license/LicenseContext', () => ({ useLicense: vi.fn() }));
@@ -227,6 +227,73 @@ describe('earlier runs', () => {
     vi.stubGlobal('fetch', fetch);
     await expect(listWorkflowCopies({ sourceInstanceId: 'inst_a', limit: 10 })).resolves.toEqual([listEntry]);
     expect(fetch.mock.calls[0][0]).toBe('/api/premium/workflow-copies?sourceInstanceId=inst_a&limit=10');
+  });
+});
+
+describe('list refresh', () => {
+  // Without window, TanStack Query assumes a server and never polls.
+  beforeEach(() => environmentManager.setIsServer(() => false));
+  afterEach(() => {
+    environmentManager.setIsServer(() => typeof window === 'undefined');
+    vi.useRealTimers();
+  });
+
+  const running: WorkflowCopyRunListEntry = {
+    ...listEntry, status: 'RUNNING', finishedAt: null, created: 0, updated: 0, skipped: 0, failed: 0,
+  };
+
+  /** Same staleTime as the app; `server` is what the list endpoint returns. */
+  function setup() {
+    vi.useFakeTimers();
+    const server = { runs: [] as WorkflowCopyRunListEntry[] };
+    const fetch = vi.fn().mockImplementation(async () => Response.json(server.runs));
+    vi.stubGlobal('fetch', fetch);
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000 } } });
+    const openTab = () => {
+      const observer = new QueryObserver(client, workflowCopyListOptions('inst_a', 10));
+      const close = observer.subscribe(() => {});
+      return { observer, close };
+    };
+    const startCopy = () => new MutationObserver(client, workflowCopyStartOptions(client, 'inst_a', async () => {
+      server.runs = [running];
+      return { id: 'run-1', status: 'RUNNING' };
+    })).mutate();
+    return { server, fetch, openTab, startCopy };
+  }
+
+  it('shows a started run at once and its final status and counts after the end', async () => {
+    const { server, fetch, openTab, startCopy } = setup();
+    const tab = openTab();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tab.observer.getCurrentResult().data).toEqual([]);
+
+    await startCopy();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tab.observer.getCurrentResult().data).toEqual([running]);
+
+    server.runs = [listEntry];
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(tab.observer.getCurrentResult().data).toEqual([listEntry]);
+
+    const calls = fetch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(fetch).toHaveBeenCalledTimes(calls);
+    tab.close();
+  });
+
+  it('reloads when the tab is opened again after the run ended', async () => {
+    const { server, openTab, startCopy } = setup();
+    const first = openTab();
+    await vi.advanceTimersByTimeAsync(0);
+    await startCopy();
+    await vi.advanceTimersByTimeAsync(0);
+    first.close();
+
+    server.runs = [listEntry];
+    const second = openTab();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(second.observer.getCurrentResult().data).toEqual([listEntry]);
+    second.close();
   });
 });
 
