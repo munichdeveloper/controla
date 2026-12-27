@@ -206,7 +206,7 @@ class AlertSettingsServiceTest {
     }
 
     @Test
-    void failedResendKeepsSentAtNullSoItCanBeRetried() {
+    void failedResendKeepsSentAtNullAndCanBeRetriedAfterAMinute() {
         service.updateAlertSettings(dto("jane@example.com"));
         clock.advance(Duration.ofMinutes(5));
         mailFails.set(true);
@@ -214,5 +214,14 @@ class AlertSettingsServiceTest {
         assertThatThrownBy(service::resendVerification)
                 .isInstanceOf(AlertSettingsService.VerificationMailFailedException.class);
         assertThat(store.get(TENANT).getEmailVerificationSentAt()).isNull();
+
+        clock.advance(Duration.ofSeconds(59));
+        assertThatThrownBy(service::resendVerification)
+                .isInstanceOf(AlertSettingsService.ResendTooFrequentException.class);
+
+        clock.advance(Duration.ofSeconds(1));
+        mailFails.set(false);
+        service.resendVerification();
+        assertThat(sent).hasSize(2);
     }
 }
