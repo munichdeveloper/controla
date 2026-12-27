@@ -31,6 +31,8 @@ export interface Workflow {
   active: boolean;
   lastErrorAt: string | null;
   lastRunAt: string | null;
+  /** false: executions could not be loaded, lastRunAt/lastErrorAt are unknown. Missing means available. */
+  runStatsAvailable?: boolean;
 }
 
 export interface Event {
