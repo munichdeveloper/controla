@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { formatRelativeTime } from '@/lib/utils';
+import { formatRelativeTime, isHttpUrl } from '@/lib/utils';
 
 export interface WorkflowRow {
   id: string;
@@ -159,14 +159,18 @@ export function WorkflowTable({
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm font-medium text-foreground">
-                        <a
-                          href={`${baseUrl.replace(/\/$/, '')}/workflow/${workflow.id}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={archived ? 'text-muted hover:underline' : 'text-primary hover:underline'}
-                        >
-                          {workflow.name}
-                        </a>
+                        {isHttpUrl(baseUrl) ? (
+                          <a
+                            href={`${baseUrl.replace(/\/$/, '')}/workflow/${workflow.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={archived ? 'text-muted hover:underline' : 'text-primary hover:underline'}
+                          >
+                            {workflow.name}
+                          </a>
+                        ) : (
+                          <span className={archived ? 'text-muted' : 'text-foreground'}>{workflow.name}</span>
+                        )}
                         {archived && <ArchivedBadge />}
                       </div>
                       <div className="text-xs text-muted font-mono mt-0.5">{workflow.id}</div>
