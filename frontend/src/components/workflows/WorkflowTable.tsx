@@ -9,7 +9,15 @@ export interface WorkflowRow {
   archived?: boolean;
   lastRunAt?: string | null;
   lastErrorAt?: string | null;
+  /** false: executions could not be loaded, so lastRunAt/lastErrorAt are unknown. Missing means available. */
+  runStatsAvailable?: boolean;
 }
+
+export const ACTIVE_TOOLTIP =
+  'In n8n aktiviert: Trigger sind scharf. Sagt nichts darüber, ob der Workflow schon gelaufen ist.';
+export const NEVER_RAN_TOOLTIP =
+  'Keine gespeicherte Ausführung in n8n gefunden (n8n speichert je nach Einstellung nicht jede Ausführung).';
+export const STATS_UNKNOWN_TOOLTIP = 'Die Ausführungen konnten nicht aus n8n geladen werden.';
 
 export type WorkflowStatusFilter = 'active' | 'inactive' | 'all';
 
@@ -164,7 +172,7 @@ export function WorkflowTable({
                       <div className="text-xs text-muted font-mono mt-0.5">{workflow.id}</div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`px-2.5 py-0.5 text-xs font-medium rounded-full border ${
+                      <span title={workflow.active ? ACTIVE_TOOLTIP : undefined} className={`px-2.5 py-0.5 text-xs font-medium rounded-full border ${
                         workflow.active
                           ? 'bg-primary/5 text-primary border-primary/20'
                           : 'bg-background text-muted border-border'
@@ -173,10 +181,18 @@ export function WorkflowTable({
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
-                      {workflow.lastRunAt ? formatRelativeTime(workflow.lastRunAt) : 'Nie'}
+                      {workflow.lastRunAt ? formatRelativeTime(workflow.lastRunAt) : workflow.runStatsAvailable === false ? (
+                        <span title={STATS_UNKNOWN_TOOLTIP}>unbekannt</span>
+                      ) : (
+                        <span title={NEVER_RAN_TOOLTIP}>Nie</span>
+                      )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
-                      {workflow.lastErrorAt ? formatRelativeTime(workflow.lastErrorAt) : 'Kein Fehler'}
+                      {workflow.lastErrorAt ? formatRelativeTime(workflow.lastErrorAt) : workflow.runStatsAvailable === false ? (
+                        <span title={STATS_UNKNOWN_TOOLTIP}>unbekannt</span>
+                      ) : (
+                        'Kein Fehler'
+                      )}
                     </td>
                   </tr>
                 );
