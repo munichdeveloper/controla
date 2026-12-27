@@ -1,6 +1,8 @@
 package de.atstck.controla.instance;
 
 import de.atstck.controla.alerts.InstanceAlertHandler;
+import de.atstck.controla.dto.CreateInstanceDto;
+import de.atstck.controla.dto.InstanceSummaryDto;
 import de.atstck.controla.license.LicenseService;
 import de.atstck.controla.security.CryptoService;
 import de.atstck.controla.security.TenantContext;
@@ -299,5 +301,72 @@ class InstanceServiceTest {
         verify(instanceAlertHandler, never()).handleInstanceOnline(any());
         assertEquals("error", instance.getStatus());
     }
-}
 
+    @Test
+    void testCreateInstanceLeavesLastSeenAtEmptyUntilFirstSuccessfulContact() {
+        TenantContext.setTenantId("test-tenant");
+
+        when(licenseService.getMaxInstances()).thenReturn(-1);
+        when(cryptoService.getMasterKey()).thenReturn(secretKey);
+        when(cryptoService.encrypt(any(), any())).thenReturn("encrypted-key");
+        when(instanceRepository.save(any(Instance.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        InstanceSummaryDto created = instanceService.createInstance(
+                new CreateInstanceDto("Unreachable", "https://qa.example.invalid", "test-key"));
+
+        assertNull(created.getLastSeenAt());
+    }
+
+    @Test
+    void testFirstSuccessfulContactSetsLastSeenAt() {
+        TenantContext.setTenantId("test-tenant");
+
+        Instance instance = new Instance();
+        instance.setId(1L);
+        instance.setExternalId("inst_test");
+        instance.setTenantId("test-tenant");
+        instance.setName("Test Instance");
+        instance.setBaseUrl("http://localhost:5678");
+        instance.setApiKey("encrypted-key");
+        instance.setStatus("unknown");
+        instance.setVersion("unknown");
+        assertNull(instance.getLastSeenAt());
+
+        when(cryptoService.getMasterKey()).thenReturn(secretKey);
+        when(cryptoService.decrypt(any(), any())).thenReturn("decrypted-api-key");
+        when(n8nApiClient.getSystemInfo(any(), any()))
+                .thenReturn(new SystemInfo("online", "1.0.0"));
+
+        instanceService.updateInstanceStatus(instance);
+
+        assertEquals("online", instance.getStatus());
+        assertNotNull(instance.getLastSeenAt());
+    }
+
+    @Test
+    void testLastSeenAtKeepsLastSuccessfulContactWhenInstanceGoesOffline() {
+        TenantContext.setTenantId("test-tenant");
+
+        LocalDateTime lastContact = LocalDateTime.now().minusHours(2);
+        Instance instance = new Instance();
+        instance.setId(1L);
+        instance.setExternalId("inst_test");
+        instance.setTenantId("test-tenant");
+        instance.setName("Test Instance");
+        instance.setBaseUrl("http://localhost:5678");
+        instance.setApiKey("encrypted-key");
+        instance.setStatus("online");
+        instance.setVersion("1.0.0");
+        instance.setLastSeenAt(lastContact);
+
+        when(cryptoService.getMasterKey()).thenReturn(secretKey);
+        when(cryptoService.decrypt(any(), any())).thenReturn("decrypted-api-key");
+        when(n8nApiClient.getSystemInfo(any(), any()))
+                .thenReturn(new SystemInfo("offline", "1.0.0"));
+
+        instanceService.updateInstanceStatus(instance);
+
+        assertEquals("offline", instance.getStatus());
+        assertEquals(lastContact, instance.getLastSeenAt());
+    }
+}
