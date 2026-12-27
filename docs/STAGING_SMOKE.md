@@ -5,7 +5,7 @@
 Geprüft wird nur lesend:
 
 - `/api/license` antwortet mit Edition und Features
-- die Login-Seite lädt und ein falsches Passwort wird mit „Ungültige Anmeldedaten“ abgelehnt
+- die Login-Seite lädt und ein falsches Passwort wird mit „Benutzername oder Passwort ist ungültig.“ abgelehnt
 - mit dem Staging-Zugang: Anmelden, Instanzübersicht lädt (`GET /api/instances` = 200), Sitzung übersteht Reload, Abmelden
 - keine API-Antwort mit 5xx während der Tests
 

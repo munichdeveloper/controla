@@ -39,7 +39,7 @@ test('login page loads and rejects a wrong password', async ({ page }) => {
   const login = page.waitForResponse(r => r.url().includes('/api/auth/login'), { timeout: 20_000 });
   await signIn(page).click();
   expect([400, 401, 403]).toContain((await login).status());
-  await expect(page.getByText('Ungültige Anmeldedaten', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Benutzername oder Passwort ist ungültig.' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
