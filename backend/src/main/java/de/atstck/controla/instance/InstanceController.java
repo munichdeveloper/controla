@@ -100,6 +100,11 @@ public class InstanceController {
                 "availableAt", exception.getAvailableAt()));
     }
 
+    @ExceptionHandler(N8nUnavailableException.class)
+    public ResponseEntity<?> n8nUnavailable(N8nUnavailableException exception) {
+        return ResponseEntity.status(502).body(Map.of("code", "n8n_unavailable", "message", exception.getMessage()));
+    }
+
     private ResponseEntity<?> invalidBaseUrl(InvalidBaseUrlException exception) {
         return ResponseEntity.badRequest().body(Map.of("code", "invalid_base_url", "message", exception.getMessage()));
     }
@@ -161,6 +166,8 @@ public class InstanceController {
         try {
             List<EventDto> events = instanceService.getInstanceEvents(id, type, limit);
             return ResponseEntity.ok(events);
+        } catch (N8nUnavailableException e) {
+            throw e;
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }
@@ -178,6 +185,8 @@ public class InstanceController {
         try {
             List<ErrorPatternDto> patterns = instanceService.getInstanceErrorPatterns(id, range);
             return ResponseEntity.ok(patterns);
+        } catch (N8nUnavailableException e) {
+            throw e;
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }
