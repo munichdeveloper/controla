@@ -204,8 +204,9 @@ public class AlertSettingsService {
         if (settings.isEmailVerified()) {
             throw new VerificationNotPendingException("Die E-Mail-Adresse ist bereits bestätigt.");
         }
-        LocalDateTime lastSent = settings.getEmailVerificationSentAt();
-        if (lastSent != null && lastSent.plus(RESEND_INTERVAL).isAfter(now())) {
+        // Failed deliveries count too: every attempt issues a token, so its expiry tells when it was made.
+        LocalDateTime expiresAt = settings.getEmailVerificationExpiresAt();
+        if (expiresAt != null && expiresAt.minus(TOKEN_VALIDITY).plus(RESEND_INTERVAL).isAfter(now())) {
             throw new ResendTooFrequentException();
         }
         String token = issueToken(settings);
