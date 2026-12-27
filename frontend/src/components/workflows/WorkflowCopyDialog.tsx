@@ -2,11 +2,11 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, getInstances, planWorkflowCopy, preflightWorkflowCopy } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
-import { WorkflowCopyRunView, createCopyStarter } from './WorkflowCopyReport';
+import { WorkflowCopyRunView, createCopyStarter, workflowCopyStartOptions } from './WorkflowCopyReport';
 import type {
   InstanceSummary, WorkflowCopyPlanPackage, WorkflowCopyCheck, WorkflowCopyCheckStatus, WorkflowCopyPlan, WorkflowCopyPreflight, WorkflowCopyStart,
 } from '@/lib/types';
@@ -355,7 +355,9 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
     : null,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [plan.data]);
-  const copy = useMutation({ mutationFn: () => (starter as () => Promise<WorkflowCopyStart>)() });
+  const queryClient = useQueryClient();
+  const copy = useMutation(workflowCopyStartOptions(queryClient, sourceInstanceId,
+    starter as () => Promise<WorkflowCopyStart>));
 
   useEffect(() => { dialog.current?.showModal(); }, []);
 
