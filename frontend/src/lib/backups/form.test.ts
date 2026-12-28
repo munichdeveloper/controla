@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { backupErrorHint } from './runStatus';
-import { buildPayload, formFromSettings, isSecretConfigured, supportsExtendedBackup, validateRetention } from './form';
+import { GENERIC_SAVE_ERROR, buildPayload, describeSaveError, formFromSettings, isSecretConfigured, supportsExtendedBackup, validateRetention } from './form';
 
 const legacy = { enabled: true, googleDriveFolderId: 'f', intervalHours: 24 };
 
@@ -41,6 +41,25 @@ describe('backup form', () => {
     expect(validateRetention('2.5')).not.toBeNull();
     expect(buildPayload({ ...formFromSettings(legacy), retentionCount: '7' }, true).retentionCount).toBe(7);
     expect(buildPayload(formFromSettings(legacy), true).retentionCount).toBeNull();
+  });
+
+  it('places a rejected save at the field the backend names, else at the form', () => {
+    const visible = { retentionCount: true, s3Endpoint: true };
+    const rejected = (message: string) => describeSaveError({ message, details: { message } }, visible);
+    expect(rejected('retentionCount must be between 1 and 365').field).toBe('retentionCount');
+    expect(rejected('Die Aufbewahrung ist ungültig.').field).toBe('retentionCount');
+    expect(rejected('S3 endpoint host cannot be resolved').field).toBe('s3Endpoint');
+    expect(rejected('S3 bucket is missing')).toEqual({ field: 'form', message: 'S3 bucket is missing' });
+    expect(describeSaveError({ message: 'S3 endpoint invalid' }, { ...visible, s3Endpoint: false }).field).toBe('form');
+  });
+
+  it('shows a German hint when the backend sends no message text', () => {
+    const visible = { retentionCount: true, s3Endpoint: true };
+    const generic = { field: 'form', message: GENERIC_SAVE_ERROR };
+    expect(describeSaveError({ message: 'Bad Request', details: { status: 400, error: 'Bad Request' } }, visible)).toEqual(generic);
+    expect(describeSaveError({ message: 'Bad Request', details: { message: 'Bad Request' } }, visible)).toEqual(generic);
+    expect(describeSaveError({ message: 'API error: 400 ' }, visible)).toEqual(generic);
+    expect(describeSaveError({ message: '<html></html>' }, visible)).toEqual(generic);
   });
 
   it('names S3 for TARGET_NOT_CONFIGURED', () => {

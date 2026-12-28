@@ -115,3 +115,33 @@ export function buildPayload(form: BackupFormData, extended: boolean): BackupSet
     serviceAccountJson: secret(form.serviceAccountJson),
   };
 }
+
+export const GENERIC_SAVE_ERROR = 'Speichern nicht möglich. Bitte prüfe deine Eingaben.';
+
+export interface SaveError {
+  field: 'retentionCount' | 's3Endpoint' | 'form';
+  message: string;
+}
+
+/** The text the backend wrote itself; status names like "Bad Request" and HTML error pages do not count. */
+function backendMessage(error: { message?: string; details?: unknown }): string {
+  const body = error.details as { message?: unknown; detail?: unknown } | undefined;
+  // Without a parsed body the error message is the plain text response (or the API client's fallback).
+  const text = body ? [body.message, body.detail].find((v) => typeof v === 'string' && v.trim() !== '') : error.message;
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  return /^(bad request$|api error:|<)/i.test(trimmed) ? '' : trimmed;
+}
+
+/**
+ * Decides where a rejected save (400) is shown. A field gets the error only if the backend text names it
+ * and the field is visible; everything else is a message for the whole form.
+ */
+export function describeSaveError(
+  error: { message?: string; details?: unknown },
+  visible: { retentionCount: boolean; s3Endpoint: boolean },
+): SaveError {
+  const message = backendMessage(error);
+  if (visible.retentionCount && /retention|aufbewahr/i.test(message)) return { field: 'retentionCount', message };
+  if (visible.s3Endpoint && /endpoint/i.test(message)) return { field: 's3Endpoint', message };
+  return { field: 'form', message: message || GENERIC_SAVE_ERROR };
+}
