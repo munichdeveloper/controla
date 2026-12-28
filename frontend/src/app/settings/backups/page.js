@@ -15,6 +15,7 @@ import {
   EMPTY_FORM,
   SECRET_PLACEHOLDER,
   buildPayload,
+  describeSaveError,
   formFromSettings,
   isSecretConfigured,
   supportsExtendedBackup,
@@ -35,7 +36,7 @@ export default function BackupSettingsPage() {
   const backupsEnabled = isFeatureEnabled(FEATURES.BACKUP_SCHEDULED);
 
   const [formData, setFormData] = useState(EMPTY_FORM);
-  const [retentionError, setRetentionError] = useState(null);
+  const [saveError, setSaveError] = useState(null);
   const [showSuccess, setShowSuccess] = useState(false);
 
   const { data: settings, isLoading: settingsLoading } = useQuery({
@@ -64,8 +65,8 @@ export default function BackupSettingsPage() {
       setTimeout(() => setShowSuccess(false), 3000);
     },
     onError: (error) => {
-      // A 400 from the backend carries the validation message for the retention field.
-      if (error?.status === 400) setRetentionError(error.message);
+      if (error?.status !== 400) return;
+      setSaveError(describeSaveError(error, { retentionCount: extended, s3Endpoint: isS3 }));
     },
   });
 
@@ -80,18 +81,24 @@ export default function BackupSettingsPage() {
   const run = describeBackupRun(settings);
   const failedById = Object.fromEntries((run?.failedInstances ?? []).map((f) => [f.externalId, f]));
 
+  const errorFor = (field) => (saveError?.field === field ? saveError.message : null);
+
   const handleSubmit = (e) => {
     e.preventDefault();
+    setSaveError(null);
     if (extended) {
       const error = validateRetention(formData.retentionCount);
-      setRetentionError(error);
-      if (error) return;
+      if (error) {
+        setSaveError({ field: 'retentionCount', message: error });
+        return;
+      }
     }
     mutation.mutate(buildPayload(formData, extended));
   };
 
   const handleChange = (field, value) => {
-    if (field === 'retentionCount') setRetentionError(null);
+    // A general message may concern any input; a field message only its own field.
+    setSaveError((prev) => (prev && (prev.field === 'form' || prev.field === field) ? null : prev));
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -105,7 +112,9 @@ export default function BackupSettingsPage() {
         onChange={(e) => handleChange(field, e.target.value)}
         className={INPUT_CLASS}
         placeholder={placeholder}
+        aria-invalid={errorFor(field) ? 'true' : undefined}
       />
+      {errorFor(field) && <p role="alert" className="mt-1 text-sm text-danger">{errorFor(field)}</p>}
     </div>
   );
 
@@ -424,11 +433,11 @@ export default function BackupSettingsPage() {
                     value={formData.retentionCount}
                     onChange={(e) => handleChange('retentionCount', e.target.value)}
                     className={INPUT_CLASS}
-                    aria-invalid={retentionError ? 'true' : undefined}
+                    aria-invalid={errorFor('retentionCount') ? 'true' : undefined}
                     aria-describedby="retentionCountHelp"
                     placeholder="Alle behalten"
                   />
-                  {retentionError && <p role="alert" className="mt-1 text-sm text-danger">{retentionError}</p>}
+                  {errorFor('retentionCount') && <p role="alert" className="mt-1 text-sm text-danger">{errorFor('retentionCount')}</p>}
                   <p id="retentionCountHelp" className="mt-1 text-sm text-muted">
                     Ältere Sicherungen werden nach einem erfolgreichen Export gelöscht. Leer lassen, um alle Sicherungen zu behalten (1 bis 365).
                   </p>
@@ -436,7 +445,8 @@ export default function BackupSettingsPage() {
               )}
             </div>
 
-            <div className="pt-4 border-t border-border flex justify-end">
+            <div className="pt-4 border-t border-border flex items-center justify-end gap-4">
+              {errorFor('form') && <p role="alert" className="text-sm text-danger break-words min-w-0">{errorFor('form')}</p>}
               <button
                 type="submit"
                 disabled={mutation.isPending}
