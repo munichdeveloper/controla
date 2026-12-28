@@ -1,12 +1,16 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, getInstances, planWorkflowCopy, preflightWorkflowCopy } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
 import { WorkflowCopyRunView, createCopyStarter, workflowCopyStartOptions } from './WorkflowCopyReport';
+import {
+  INITIAL_COPY_PLAN, NO_SELECTION, copyPlanReducer, isIncomplete, isOutdated, shownCredential, shownWorkflowAction, toOverrides,
+} from './workflowCopyOverrides';
+import type { CopyPlanEvent, CopyPlanState, CopySelection } from './workflowCopyOverrides';
 import type {
   InstanceSummary, WorkflowCopyPlanPackage, WorkflowCopyCheck, WorkflowCopyCheckStatus, WorkflowCopyPlan, WorkflowCopyPreflight, WorkflowCopyStart,
 } from '@/lib/types';
@@ -43,6 +47,21 @@ const LABELS: Record<string, string> = {
   UNKNOWN: 'Unbekannt',
   NOT_ALLOWED: 'Installation nicht erlaubt',
   UNKNOWN_PERMISSION: 'Erlaubnis unklar',
+};
+
+/** Option texts of the action dropdowns. */
+const WORKFLOW_OPTIONS: Record<string, string> = {
+  CREATE: 'Anlegen',
+  CREATE_AS_NEW: 'Als Kopie anlegen',
+  UPDATE: 'Überschreiben',
+  CREATE_ARCHIVED: 'Anlegen und archivieren',
+  SKIP: 'Überspringen',
+};
+
+const CREDENTIAL_OPTIONS: Record<string, string> = {
+  PLACEHOLDER: 'Platzhalter anlegen',
+  MAP: 'Vorhandene zuordnen',
+  EXISTS: 'Vorhanden',
 };
 
 /** Known backend codes get a German label; unknown codes are shown as delivered. */
@@ -246,7 +265,80 @@ export function NotAllowedNotice({ plan }: { plan: WorkflowCopyPlan }) {
   );
 }
 
-function PlanSection({ title, empty, headers, rows }: { title: string; empty: string; headers: string[]; rows: ReactNode[][] }) {
+function ActionSelect({ label: ariaLabel, value, options, disabled, onChange }: {
+  label: string;
+  value: string;
+  options: { value: string; text: string }[];
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <select aria-label={ariaLabel} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}
+      className="block rounded-lg border border-border bg-card p-1 text-sm text-foreground disabled:opacity-50">
+      {options.map(option => <option key={option.value} value={option.value}>{option.text}</option>)}
+    </select>
+  );
+}
+
+/** Options for the allowed actions; a current value outside of them stays visible. */
+function actionOptions(allowed: string[], current: string, texts: Record<string, string>) {
+  return (allowed.includes(current) ? allowed : [current, ...allowed])
+    .map(value => ({ value, text: texts[value] ?? label(value) }));
+}
+
+/** Makes the action columns of the dry run editable. */
+export interface PlanEditing {
+  state: CopyPlanState;
+  disabled: boolean;
+  onChange: (event: CopyPlanEvent) => void;
+}
+
+function hasChoice(actions: string[] | undefined): actions is string[] {
+  return (actions?.length ?? 0) > 1;
+}
+
+function workflowActionCell(workflow: WorkflowCopyPlan['workflows'][number], editing?: PlanEditing) {
+  if (!editing || !hasChoice(workflow.allowedActions)) return label(workflow.action);
+  const value = shownWorkflowAction(editing.state, workflow);
+  return (
+    <ActionSelect label={`Aktion für ${workflow.name}`} value={value} disabled={editing.disabled}
+      options={actionOptions(workflow.allowedActions, value, WORKFLOW_OPTIONS)}
+      onChange={action => editing.onChange({ type: 'workflow', sourceId: workflow.sourceId, action })} />
+  );
+}
+
+function credentialActionCell(credential: WorkflowCopyPlan['credentials'][number], editing?: PlanEditing) {
+  const allowed = credential.allowedActions;
+  if (!editing || !allowed) return label(credential.action);
+  const { action, targetId } = shownCredential(editing.state, credential);
+  const candidates = credential.mapCandidates ?? [];
+  const chooseTarget = action === 'MAP' && candidates.length > 0 && (hasChoice(allowed) || candidates.length > 1);
+  if (!hasChoice(allowed) && !chooseTarget) return label(credential.action);
+  const change = (next: string, nextTarget?: string) =>
+    editing.onChange({ type: 'credential', sourceId: credential.sourceId, action: next, targetId: nextTarget });
+  return (
+    <div className="space-y-1">
+      {hasChoice(allowed) ? (
+        <ActionSelect label={`Aktion für ${credential.name}`} value={action} disabled={editing.disabled}
+          options={actionOptions(allowed, action, CREDENTIAL_OPTIONS)} onChange={next => change(next)} />
+      ) : label(action)}
+      {chooseTarget && (
+        <ActionSelect label={`Zuordnung für ${credential.name}`} value={targetId ?? ''} disabled={editing.disabled}
+          options={[{ value: '', text: 'Bitte wählen…' }, ...candidates.map(candidate => ({ value: candidate.id, text: candidate.name }))]}
+          onChange={next => change('MAP', next)} />
+      )}
+    </div>
+  );
+}
+
+/** Name cell, with a marker for rows the user changed. */
+function changedMarker(changed: boolean) {
+  return changed && <span data-changed="true" className="ml-2 rounded bg-warning/10 px-1 text-xs font-medium text-warning">Geändert</span>;
+}
+
+function PlanSection({ title, empty, headers, rows, changed }: {
+  title: string; empty: string; headers: string[]; rows: ReactNode[][]; changed?: boolean[];
+}) {
   return (
     <section>
       <h3 className="mb-1 text-sm font-semibold">{title}</h3>
@@ -260,7 +352,7 @@ function PlanSection({ title, empty, headers, rows }: { title: string; empty: st
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((cells, index) => (
-                <tr key={index} className="align-top">
+                <tr key={index} className={changed?.[index] ? 'align-top bg-warning/10' : 'align-top'}>
                   {cells.map((cell, cellIndex) => <td key={cellIndex} className="p-2">{cell}</td>)}
                 </tr>
               ))}
@@ -273,22 +365,30 @@ function PlanSection({ title, empty, headers, rows }: { title: string; empty: st
 }
 
 /** Dry-run result. Optional lists the backend does not deliver yet are omitted. */
-export function PlanView({ plan }: { plan: WorkflowCopyPlan }) {
+export function PlanView({ plan, editing }: { plan: WorkflowCopyPlan; editing?: PlanEditing }) {
   const { communityPackages, tags, folders } = plan;
+  const selection: CopySelection = editing?.state.selection ?? NO_SELECTION;
+  const workflowChanged = plan.workflows.map(workflow => selection.workflows[workflow.sourceId] !== undefined);
+  const credentialChanged = plan.credentials.map(credential => selection.credentials[credential.sourceId] !== undefined);
   return (
     <div className="space-y-5">
       <PlanSection title="Workflows" empty="Keine Workflows." headers={['Name', 'Grund', 'Aktion']}
-        rows={plan.workflows.map(workflow => [
+        changed={workflowChanged}
+        rows={plan.workflows.map((workflow, index) => [
           <>
             <span className="font-medium">{workflow.name}</span>
+            {changedMarker(workflowChanged[index])}
             {workflow.note && <span className="block text-xs text-muted">{workflow.note}</span>}
           </>,
           label(workflow.reason),
-          label(workflow.action),
+          workflowActionCell(workflow, editing),
         ])} />
       <PlanSection title="Zugangsdaten" empty="Keine Zugangsdaten." headers={['Name', 'Typ', 'Aktion']}
-        rows={plan.credentials.map(credential => [
-          credential.name, credential.type, label(credential.action),
+        changed={credentialChanged}
+        rows={plan.credentials.map((credential, index) => [
+          <>{credential.name}{changedMarker(credentialChanged[index])}</>,
+          credential.type,
+          credentialActionCell(credential, editing),
         ])} />
       {communityPackages && (
         <PlanSection title="Community-Pakete" empty="Keine Community-Pakete." headers={['Paket', 'Version (Quelle)', 'Version (Ziel)', 'Aktion', 'Verwendet von']}
@@ -344,17 +444,27 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
     retry: false,
     gcTime: 0,
   });
-  const plan = useMutation({
-    mutationFn: () => planWorkflowCopy({
+  const [planState, dispatch] = useReducer(copyPlanReducer, INITIAL_COPY_PLAN);
+  const request = (selection: CopySelection) => {
+    const overrides = toOverrides(selection);
+    return {
       sourceInstanceId, targetInstanceId: targetId as string, workflowIds, includeDependencies,
-    }),
+      ...(overrides && { overrides }),
+    };
+  };
+  const plan = useMutation({
+    mutationFn: (selection: CopySelection) => planWorkflowCopy(request(selection)),
+    onSuccess: (data, selection) => {
+      dispatch({ type: 'planned', plan: data, selection });
+      copy.reset();
+    },
   });
+  const result = planState.result;
+  const outdated = isOutdated(planState);
   // One starter per dry-run result: its Idempotency-Key is created once and reused on every further click.
-  const starter = useMemo(() => plan.data && targetId !== null
-    ? createCopyStarter({ sourceInstanceId, targetInstanceId: targetId, workflowIds, includeDependencies })
-    : null,
+  const starter = useMemo(() => result && targetId !== null ? createCopyStarter(request(result.selection)) : null,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [plan.data]);
+  [result]);
   const queryClient = useQueryClient();
   const copy = useMutation(workflowCopyStartOptions(queryClient, sourceInstanceId,
     starter as () => Promise<WorkflowCopyStart>));
@@ -362,6 +472,7 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
   useEffect(() => { dialog.current?.showModal(); }, []);
 
   const targets = copyTargets(instances.data ?? [], sourceInstanceId);
+  const discardPlan = () => { dispatch({ type: 'reset' }); plan.reset(); copy.reset(); };
 
   return (
     <dialog ref={dialog} aria-labelledby={`${id}-title`} aria-modal="true"
@@ -379,7 +490,7 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
       {instances.error && <WorkflowCopyError error={instances.error} />}
       {instances.data && (
         <TargetList instances={targets} selectedId={targetId} disabled={plan.isPending}
-          onSelect={selected => { setTargetId(selected); plan.reset(); copy.reset(); }} />
+          onSelect={selected => { setTargetId(selected); discardPlan(); }} />
       )}
 
       {targetId !== null && (
@@ -389,25 +500,46 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
           {preflight.error && <WorkflowCopyError error={preflight.error} />}
           {preflight.data && (
             <PreflightStep preflight={preflight.data} includeDependencies={includeDependencies} pending={plan.isPending}
-              onIncludeDependencies={value => { setIncludeDependencies(value); plan.reset(); copy.reset(); }}
-              onPlan={() => plan.mutate()} />
+              onIncludeDependencies={value => { setIncludeDependencies(value); discardPlan(); }}
+              onPlan={() => { discardPlan(); plan.mutate(NO_SELECTION); }} />
           )}
         </div>
       )}
 
-      {plan.error && <WorkflowCopyError error={plan.error} />}
-      {plan.data && (
+      {plan.error && !result && <WorkflowCopyError error={plan.error} />}
+      {result && (
         <div className="mt-6">
           <h3 className="mb-2 text-sm font-semibold">3. Probelauf</h3>
-          <PlanView plan={plan.data} />
+          <PlanView plan={result.plan} editing={{
+            state: planState,
+            disabled: plan.isPending || copy.isPending,
+            // A change also discards the error of an earlier recalculation.
+            onChange: event => { dispatch(event); plan.reset(); },
+          }} />
+          {outdated && (
+            <button type="button" disabled={plan.isPending || isIncomplete(planState.selection)}
+              onClick={() => plan.mutate(planState.selection)}
+              className="mt-3 rounded-lg border border-border px-4 py-2 text-sm disabled:opacity-50">
+              {plan.isPending ? 'Plan wird berechnet…' : 'Plan neu berechnen'}
+            </button>
+          )}
+          {isIncomplete(planState.selection) && (
+            <p className="mt-1 text-xs text-muted">Wähle für jede Zuordnung einen vorhandenen Eintrag auf dem Ziel.</p>
+          )}
+          {plan.error && <WorkflowCopyError error={plan.error} />}
         </div>
       )}
 
-      {plan.data && preflight.data && (
+      {result && preflight.data && (
         <div className="mt-6">
           <h3 className="mb-2 text-sm font-semibold">4. Kopieren</h3>
-          <NotAllowedNotice plan={plan.data} />
-          <CopyButton ok={preflight.data.ok} pending={copy.isPending} onCopy={() => copy.mutate()} />
+          <NotAllowedNotice plan={result.plan} />
+          {outdated && (
+            <p role="status" className="mb-2 text-sm text-warning">
+              Aktionen wurden geändert. Berechne zuerst den Plan neu, dann kannst du kopieren.
+            </p>
+          )}
+          <CopyButton ok={preflight.data.ok && !outdated} pending={copy.isPending} onCopy={() => copy.mutate()} />
           {copy.error && <WorkflowCopyError error={copy.error} />}
           {copy.data && (
             <div className="mt-4">
