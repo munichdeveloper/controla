@@ -465,6 +465,25 @@ export interface WorkflowCopyPlanRequest {
   targetInstanceId: string;
   workflowIds: string[];
   includeDependencies: boolean;
+  /** Actions changed by the user; missing when the proposal is kept. */
+  overrides?: WorkflowCopyOverrides;
+}
+
+export interface WorkflowCopyOverrides {
+  workflows: WorkflowCopyWorkflowOverride[];
+  credentials: WorkflowCopyCredentialOverride[];
+}
+
+export interface WorkflowCopyWorkflowOverride {
+  sourceId: string;
+  action: string;
+}
+
+export interface WorkflowCopyCredentialOverride {
+  sourceId: string;
+  action: string;
+  /** Credential on the target, only for MAP. */
+  targetId?: string;
 }
 
 export interface WorkflowCopyPlanWorkflow {
@@ -474,6 +493,9 @@ export interface WorkflowCopyPlanWorkflow {
   action: string;
   reason: string;
   note: string | null;
+  /** CREATE, CREATE_AS_NEW, UPDATE, CREATE_ARCHIVED, SKIP; missing with older backends. */
+  allowedActions?: string[];
+  targetId?: string | null;
 }
 
 export interface WorkflowCopyPlanCredential {
@@ -482,6 +504,9 @@ export interface WorkflowCopyPlanCredential {
   type: string;
   action: string;
   targetId: string | null;
+  /** PLACEHOLDER, MAP, EXISTS; missing with older backends. */
+  allowedActions?: string[];
+  mapCandidates?: { id: string; name: string }[];
 }
 
 export interface WorkflowCopyPlanPackage {
