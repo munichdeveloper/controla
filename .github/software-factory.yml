@@ -166,6 +166,8 @@ acceptance:
   deploymentEnvironment: controla:main-dj8r8uho4zxptmbtcwgfkxtz
   # Johannes 2026-12-17 (SF #796, #821): security findings go to this private repository, never to public issues.
   privateRepository: munichdeveloper/controla-security
+  # Johannes 2026-12-26 (SF #1088/#1089, live since 0.45.0): "acceptance not possible" follow-ups go to this private repository.
+  followUpRepository: munichdeveloper/controla-abnahme
   # Johannes 2026-12-18 (SF #892/#893, live since 0.42.0): read-only API tool signs in with the test login; the agent may
   # create and change its own test data in the test instance to reach the state a criterion needs.
   testData: may-change
