@@ -49,6 +49,12 @@ export const FEATURES = {
    * Idempotency-Key), GET /api/premium/workflow-copies and /{id} (earlier runs, report). Gates the
    * "Kopieren" button, the report and the list of earlier runs. CE never reports this key. */
   WORKFLOW_COPY: 'workflow.copy',
+  /** Premium: stores workflow errors permanently, only with the customer's consent.
+   * GET /api/premium/history/error-consent returns status (UNDECIDED, GRANTED, DECLINED), decidedAt and
+   * storedErrors; PUT /api/premium/history/error-consent takes {granted, textVersion} (at most 50 characters),
+   * answers like GET and, with granted=false, deletes the stored errors immediately. Gates the consent card on
+   * the instance overview, the page /settings/privacy and its navigation entry. CE never reports this key. */
+  HISTORY_ERRORS: 'history.errors',
 } as const;
 
 /** Premium (tier COMMUNITY): GET /api/premium/instances/{externalId}/incidents. Gates the "Incidents" tab
