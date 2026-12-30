@@ -13,11 +13,13 @@ import { useLicense } from '@/lib/license/LicenseContext';
 import { editionLabel } from '@/lib/license/edition';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Skeleton } from '@/components/Skeleton';
 import { FEATURES } from '@/lib/license/features';
 import { ApiKeyScopeCheck } from '@/components/instances/ApiKeyScopeCheck';
 import { InstanceArchive, InstanceLifecycleActions, useSlotClock } from '@/components/instances/InstanceLifecycle';
+import { isSetupDismissed } from '@/lib/setup/dismissal';
+import { needsSetup } from '@/lib/setup/steps';
 
 function AddInstanceModal({ isOpen, onClose, onSuccess }) {
   const [name, setName] = useState('');
@@ -345,11 +347,22 @@ export default function Dashboard() {
   }, [isAuthenticated, authLoading, router]);
 
   const includeArchived = isFeatureEnabled(FEATURES.INSTANCES_ARCHIVE) || isFeatureEnabled(FEATURES.INSTANCES_DELETE);
-  const { data: allInstances, isLoading, error } = useQuery({
+  const { data: allInstances, isLoading, isFetching, error } = useQuery({
     queryKey: ['instances', { includeArchived }],
     queryFn: () => getInstances(includeArchived),
     enabled: isAuthenticated,
   });
+
+  // New users go to the setup wizard. Decided once per visit, on the first current list:
+  // removing the last instance here does not throw the user out of the overview.
+  const setupDecided = useRef(false);
+  useEffect(() => {
+    if (setupDecided.current || !user || licenseLoading || !license || isFetching || error || !allInstances) return;
+    setupDecided.current = true;
+    if (needsSetup({ instanceCount: allInstances.length, maxInstances, dismissed: isSetupDismissed(user.username) })) {
+      router.replace('/setup');
+    }
+  }, [user, licenseLoading, license, isFetching, error, allInstances, maxInstances, router]);
 
   const instances = allInstances?.filter(instance => !instance.archivedAt);
 
@@ -566,12 +579,13 @@ export default function Dashboard() {
             Verbinde deine erste n8n-Instanz über ihre URL und einen API-Key. Controla prüft danach Status, Version und Workflows.
           </p>
           {canAddMore && (
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="mt-6 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover"
+            // The step is named so that users with only archived instances reach it, too.
+            <Link
+              href="/setup?step=instance"
+              className="mt-6 inline-block rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover"
             >
-              Erste Instanz hinzufügen
-            </button>
+              Einrichtung starten
+            </Link>
           )}
         </div>
       ) : (
