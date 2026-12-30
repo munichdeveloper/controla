@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { Skeleton } from '@/components/Skeleton';
 import { FEATURES } from '@/lib/license/features';
+import { ErrorConsentCard } from '@/components/privacy/ErrorConsentCard';
 import { ApiKeyScopeCheck } from '@/components/instances/ApiKeyScopeCheck';
 import { InstanceArchive, InstanceLifecycleActions, useSlotClock } from '@/components/instances/InstanceLifecycle';
 
@@ -516,6 +517,8 @@ export default function Dashboard() {
 
   return (
     <div>
+      <ErrorConsentCard hasInstances={list.length > 0} />
+
       {hasLockedInstances && (
         <div className="mb-6 bg-warning/5 border border-warning/20 rounded-xl p-4 flex items-center justify-between gap-4">
           <div className="flex items-center">
