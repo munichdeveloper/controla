@@ -46,13 +46,15 @@ export default function AlertSettingsPage() {
   });
 
   const emailChannel = settings?.channels?.email;
+  // Stored address, whether notifications are active or paused.
+  const storedEmail = emailChannel ?? settings?.pausedEmail;
 
   useEffect(() => {
     if (settings) {
       // Map API structure to form state
       const emailChannel = settings.channels?.email;
       setFormData({
-        email: emailChannel?.address || '',
+        email: emailChannel?.address || settings.pausedEmail?.address || '',
         enabled: !!emailChannel,
         notifyOnInstanceOffline: settings.events?.instanceOffline || false,
         notifyOnWorkflowError: settings.events?.workflowError || false,
@@ -156,12 +158,17 @@ export default function AlertSettingsPage() {
               onChange={(e) => handleChange('email', e.target.value)}
               className="w-full px-4 py-2 border border-border rounded-lg focus:ring-primary/40 focus:border-primary transition-colors"
               placeholder="alerts@example.com"
-              required
+              required={formData.enabled}
             />
             <p className="text-xs text-muted mt-1">
               An diese E-Mail-Adresse werden Benachrichtigungen gesendet
             </p>
-            {emailChannel && emailChannel.verified === true && (
+            {!formData.enabled && formData.email !== (storedEmail?.address || '') && (
+              <p className="text-sm mt-2 text-muted">
+                Eine geänderte Adresse wird erst gespeichert, wenn Benachrichtigungen aktiviert sind.
+              </p>
+            )}
+            {storedEmail?.verified === true && (
               <p className="text-sm mt-2 text-green-700 font-medium">Bestätigt</p>
             )}
             {emailChannel && emailChannel.verified === false && (

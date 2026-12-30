@@ -23,6 +23,10 @@
               "type" : "boolean"
             },
             "type" : "object"
+          },
+          "pausedEmail" : {
+            "additionalProperties" : { },
+            "type" : "object"
           }
         },
         "type" : "object"

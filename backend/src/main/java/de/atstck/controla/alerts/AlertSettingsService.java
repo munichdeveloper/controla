@@ -177,6 +177,11 @@ public class AlertSettingsService {
             }
         }
 
+        if (settings.getEmail() == null) {
+            // The column is mandatory; disabled settings may be saved before any address is known.
+            settings.setEmail("");
+        }
+
         String token = null;
         if (newAddress) {
             // Must happen before save so token hash and expiry are persisted with the new address.
@@ -311,13 +316,17 @@ public class AlertSettingsService {
         Map<String, Map<String, Object>> channels = new HashMap<>();
 
         // Email (from columns)
-        if (entity.isEnabled() && entity.getEmail() != null) {
+        if (entity.getEmail() != null && !entity.getEmail().isBlank()) {
             Map<String, Object> emailConfig = new HashMap<>();
             emailConfig.put("address", entity.getEmail());
             emailConfig.put("verified", entity.isEmailVerified());
             LocalDateTime sentAt = entity.getEmailVerificationSentAt();
             emailConfig.put("verificationSentAt", sentAt != null ? sentAt.toInstant(ZoneOffset.UTC).toString() : null);
-            channels.put("email", emailConfig);
+            if (entity.isEnabled()) {
+                channels.put("email", emailConfig);
+            } else {
+                dto.setPausedEmail(emailConfig);
+            }
         }
 
         // Extended Settings (other channels)
