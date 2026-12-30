@@ -76,13 +76,14 @@ function Navigation() {
     <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <div className="flex min-h-16 items-center justify-between gap-6 py-3">
-          <div className="flex items-center gap-8">
+          {/* Six links need the lg breakpoint; below it the menu button takes over. */}
+          <div className="flex shrink-0 items-center gap-8">
             <Link href="/" aria-label="Controla Instanzübersicht" className="flex items-center gap-3">
               <Brand />
-              {/* Hidden below xl: at 768-1279 px the header row has no room for the badge. */}
+              {/* Hidden below xl: at 1024-1279 px the header row has no room for the badge. */}
               <span className="hidden xl:inline"><EditionChip /></span>
             </Link>
-            <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 md:flex">
+            <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 lg:flex">
               {links.map((link) => {
                 const active = isActive(pathname, link.href);
                 return (
@@ -90,7 +91,7 @@ function Navigation() {
                     key={link.href}
                     href={link.href}
                     aria-current={active ? 'page' : undefined}
-                    className={`rounded-lg px-3 py-2 text-sm transition-colors ${
+                    className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors ${
                       active ? 'bg-soft font-medium text-foreground' : 'text-muted hover:text-primary'
                     }`}
                   >
@@ -100,7 +101,8 @@ function Navigation() {
               })}
             </nav>
           </div>
-          <div className="flex items-center gap-3">
+          {/* min-w-0 lets a long user name truncate instead of widening the page. */}
+          <div className="flex min-w-0 items-center gap-3">
             {!isPremium && (
               <a
                 target="_blank"
@@ -111,14 +113,14 @@ function Navigation() {
                 Upgrade
               </a>
             )}
-            <ThemeToggle />
+            <ThemeToggle className="shrink-0" />
             <span className="hidden max-w-[14rem] truncate text-sm text-muted lg:inline" title={user?.username}>
               {user?.username}
             </span>
             <button
               type="button"
               onClick={logout}
-              className="hidden h-10 rounded-lg border border-border px-4 text-sm font-medium text-foreground transition-colors hover:border-danger hover:text-danger md:inline-flex md:items-center"
+              className="hidden h-10 rounded-lg border border-border px-4 text-sm font-medium text-foreground transition-colors hover:border-danger hover:text-danger lg:inline-flex lg:items-center"
             >
               Abmelden
             </button>
@@ -127,13 +129,13 @@ function Navigation() {
               aria-expanded={open}
               aria-controls="mobile-navigation"
               onClick={() => setOpen((value) => !value)}
-              className="h-10 rounded-lg border border-border px-4 text-sm md:hidden"
+              className="h-10 rounded-lg border border-border px-4 text-sm lg:hidden"
             >
               {open ? 'Schließen' : 'Menü'}
             </button>
           </div>
         </div>
-        <div id="mobile-navigation" hidden={!open} className="pb-4 md:hidden">
+        <div id="mobile-navigation" hidden={!open} className="pb-4 lg:hidden">
           <div className="grid gap-1">
             {links.map((link) => (
               <Link
