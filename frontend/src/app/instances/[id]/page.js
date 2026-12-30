@@ -256,7 +256,7 @@ export default function InstanceDetailPage() {
       setSelectedWorkflows([]);
     } catch (err) {
       console.error(err);
-      alert('Export fehlgeschlagen');
+      alert(err instanceof ApiError ? `Export fehlgeschlagen: ${err.message}` : 'Export fehlgeschlagen');
     } finally {
       setIsExporting(false);
     }
