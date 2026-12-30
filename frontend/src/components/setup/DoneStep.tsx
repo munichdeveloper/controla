@@ -3,11 +3,18 @@
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { getAlertSettings } from '@/lib/api';
+import { useErrorConsent } from '@/components/privacy/useErrorConsent';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
 import { SETUP_ALERT_EVENTS, type StoredAlertSettings } from '@/lib/setup/alerts';
 import type { InstanceSummary } from '@/lib/types';
 import { errorClass, primaryButtonClass } from './styles';
+
+const CONSENT_TEXT = {
+  GRANTED: 'Workflow-Fehler werden gespeichert',
+  DECLINED: 'Workflow-Fehler werden nicht gespeichert',
+  UNDECIDED: 'Workflow-Fehler: noch nicht entschieden',
+} as const;
 
 const NEXT_LINKS = [
   { href: '/settings/backups', label: 'Backups einrichten', feature: FEATURES.BACKUP_SCHEDULED },
@@ -16,6 +23,7 @@ const NEXT_LINKS = [
 
 export function DoneStep({ instances }: { instances: InstanceSummary[] }) {
   const { isFeatureEnabled } = useLicense();
+  const consent = useErrorConsent();
   // The summary shows what the backend has stored, not what was clicked.
   const { data, isFetchedAfterMount } = useQuery({
     queryKey: ['alertSettings'],
@@ -72,6 +80,13 @@ export function DoneStep({ instances }: { instances: InstanceSummary[] }) {
             ))}
           </ul>
         </div>
+      )}
+
+      {consent.enabled && (
+        <p className="text-sm text-muted">
+          {CONSENT_TEXT[consent.data?.status ?? 'UNDECIDED']}.{' '}
+          <Link href="/settings/privacy" className="font-medium text-primary hover:underline">Datenschutz-Einstellungen</Link>
+        </p>
       )}
 
       <Link href="/" className={`inline-block ${primaryButtonClass}`}>Zur Instanzübersicht</Link>
