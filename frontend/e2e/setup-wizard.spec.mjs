@@ -237,6 +237,7 @@ test('the wizard fits a phone and links only available features', async ({ page 
   expect(await fits()).toBe(true);
   await button(page, 'Speichern und weiter').click();
   await expect(page.getByRole('link', { name: 'Backups einrichten' })).toHaveAttribute('href', '/settings/backups');
-  await expect(page.getByRole('link', { name: 'Zwei-Faktor-Anmeldung aktivieren' })).toHaveAttribute('href', '/settings/security');
+  // premium/frontend has no security page yet, so the wizard must not link to it.
+  await expect(page.getByRole('link', { name: 'Zwei-Faktor-Anmeldung aktivieren' })).toHaveCount(0);
   expect(await fits()).toBe(true);
 });
