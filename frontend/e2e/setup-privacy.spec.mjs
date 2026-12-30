@@ -135,3 +135,15 @@ test('reload on the privacy step stays there and creates no second instance', as
   await expect(page.getByText('Schritt 2 von 4')).toBeVisible();
   expect(creations(api)).toHaveLength(1);
 });
+
+test('after a failed load, later keeps the setup going to the summary', async ({ page }) => {
+  const api = await newUser(page, { features: withConsent });
+  api.failConsentLoad = true;
+  await connect(page);
+  await button(page, 'Später entscheiden').click({ timeout: 20_000 });
+  await expect(heading(page, 'Alarme einrichten')).toBeVisible();
+  await button(page, 'Überspringen').click();
+  await expect(heading(page, 'Einrichtung abgeschlossen')).toBeVisible();
+  await expect(page.getByText('Workflow-Fehler: noch nicht entschieden')).toBeVisible();
+  expect(consentSaves(api)).toHaveLength(0);
+});

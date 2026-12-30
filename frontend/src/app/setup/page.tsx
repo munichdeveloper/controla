@@ -51,7 +51,9 @@ function SetupFlow() {
   // Without the key the consent endpoint is never called (the query stays disabled).
   const errorConsent = useErrorConsent();
   const consentOpenNow = errorConsent.enabled && (errorConsent.isError || errorConsent.data?.status === 'UNDECIDED');
-  const consentLoading = errorConsent.enabled && errorConsent.isPending;
+  // Only the first load holds the wizard back. A refetch after a failed load is pending again;
+  // waiting for it would unmount the step, whose next mount would refetch, endlessly.
+  const consentLoading = errorConsent.enabled && !errorConsent.isFetched;
   // Once shown, the step keeps its place in the count, even after the answer.
   const [consentShown, setConsentShown] = useState(false);
   if (consentOpenNow && !consentShown) setConsentShown(true);
