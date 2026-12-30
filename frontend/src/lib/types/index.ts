@@ -603,3 +603,17 @@ export interface ApiKeyCheckResult {
   missing: ApiKeyMissingFeature[];
   error: string | null;
 }
+
+export type ErrorConsentStatus = 'UNDECIDED' | 'GRANTED' | 'DECLINED';
+
+/** Premium (feature key history.errors): consent to store workflow errors. */
+export interface ErrorConsent {
+  status: ErrorConsentStatus;
+  decidedAt: string | null;
+  storedErrors: number;
+}
+
+export interface ErrorConsentDecision {
+  granted: boolean;
+  textVersion: string;
+}
