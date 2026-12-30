@@ -2,12 +2,16 @@
  * Steps of the setup wizard (/setup). Pure functions: a new step only needs an
  * entry in SETUP_STEPS and a component in components/setup.
  */
-export type SetupStepId = 'instance' | 'alerts' | 'done';
+import { FEATURES } from '@/lib/license/features';
+
+export type SetupStepId = 'instance' | 'privacy' | 'alerts' | 'done';
 
 export interface SetupContext {
   isFeatureEnabled: (key: string) => boolean;
   /** At least one instance that is not archived. */
   hasInstance: boolean;
+  /** Workflow-error consent is undecided (or could not be loaded) and the step is still part of this run. */
+  errorConsentOpen: boolean;
 }
 
 interface SetupStep {
@@ -19,6 +23,7 @@ const always = () => true;
 
 const SETUP_STEPS: SetupStep[] = [
   { id: 'instance', isVisible: always },
+  { id: 'privacy', isVisible: ({ isFeatureEnabled, errorConsentOpen }) => isFeatureEnabled(FEATURES.HISTORY_ERRORS) && errorConsentOpen },
   { id: 'alerts', isVisible: always },
   { id: 'done', isVisible: always },
 ];
