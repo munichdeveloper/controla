@@ -26,7 +26,9 @@ export async function mockApi(page, options = {}) {
       'system.version': premium,
       'auth.emailLogin': premium,
     },
-    instances: [{ ...demo }],
+    instances: options.instances ?? [{ ...demo }],
+    // Answer of POST /instances/api-key-check (feature instances.apiKeyCheck).
+    keyCheck: { keyValid: true, scopesKnown: true, scopes: ['workflow:list'], missing: [], error: null },
     alerts: { channels: { email: { address: 'alerts@example.com', verified: true, verificationSentAt: '2026-11-04T10:00:00Z' } }, events: { instanceOffline: true, workflowError: false, invalidApiKey: false } },
     backups: { enabled: true, googleDriveFolderId: 'test-folder', intervalHours: 24 },
     calls: [], errors: [], failSave: false, failInstances: false,
@@ -83,10 +85,14 @@ export async function mockApi(page, options = {}) {
         .map(item => ({ ...item, name: options.scopedInstances ? `Instanz für ${username}` : item.name })));
     }
     if (path === '/instances' && method === 'POST') {
+      if (state.createConflict) return reply({ code: 'instance_limit_exceeded', message: 'Instanzlimit erreicht.' }, 409);
       const input = request.postDataJSON();
       const created = { ...demo, ...input, id: 'created', name: `Gespeichert: ${input.name}` };
       state.instances.push(created);
       return reply(created);
+    }
+    if (path === '/instances/api-key-check' && method === 'POST') {
+      return state.failKeyCheck ? text('Prüfung nicht möglich', 503) : reply(state.keyCheck);
     }
     if (/^\/instances\/[^/]+$/.test(path)) {
       const instance = state.instances.find(item => path.endsWith(`/${item.id}`));
