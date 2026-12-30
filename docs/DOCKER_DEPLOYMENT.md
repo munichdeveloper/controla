@@ -438,6 +438,30 @@ For production deployment:
    docker exec controla-postgres pg_dump -U controla_user controla > backup-$(date +%Y%m%d).sql
    ```
 
+## CE test instance (Coolify)
+
+https://controla.test.digitalsmallbusiness.de does not build on the server. It uses
+[`docker-compose.coolify-test.yml`](../docker-compose.coolify-test.yml), which pulls
+`ghcr.io/munichdeveloper/controla:${CONTROLA_IMAGE_TAG:-main}`.
+
+For every push to `main`, the `Publish Docker image` workflow builds, tests and publishes the image.
+Its `deploy-test` job then runs [`deploy/coolify_test_deploy.py`](../deploy/coolify_test_deploy.py),
+which triggers Coolify, waits up to 10 minutes per attempt and retries up to three times (after 2, 5
+and 10 minutes; not on HTTP 401, 403 or 404). The result is recorded as a GitHub deployment in the
+environment `controla:main-dj8r8uho4zxptmbtcwgfkxtz`.
+
+| Actions secret | Value |
+|----------------|-------|
+| `COOLIFY_TEST_DEPLOY_WEBHOOK` | Deploy webhook URL of the **test** application. Never use `COOLIFY_DEPLOY_WEBHOOK`, which belongs to production. |
+| `COOLIFY_TOKEN` | Coolify API token that may trigger and read deployments |
+
+If either secret is missing, the job succeeds with a notice and records no deployment.
+
+In the Coolify application, select `docker-compose.coolify-test.yml`, turn off auto deploy and make
+sure Coolify creates no GitHub deployments of its own. `NEXT_PUBLIC_BACKEND_BASE_URL` and
+`BACKEND_URL` are built into the image, so keep the application's values equal to the image defaults
+(`/api` and `http://localhost:8081/api`).
+
 ## See Also
 
 - [ADR-001: Single Container Deployment](04_decisions/ADR-001-single-container-deployment.md)
