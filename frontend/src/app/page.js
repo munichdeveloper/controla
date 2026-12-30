@@ -4,6 +4,7 @@ import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/rea
 import { getInstances, createInstance, updateInstance, exportInstanceWorkflows, getInstanceErrorPatterns, getInstanceEvents } from '@/lib/api';
 import { summarizeErrorPatterns, formatErrorCount, pickLatestError } from '@/lib/dashboard/errorSummary';
 import { workflowErrorHint } from '@/lib/errors/workflowErrorHint';
+import { getInstanceStatus, isDisruptedStatus } from '@/lib/instanceStatus';
 import { formatRelativeTime, getVersionUpdateState, isHttpUrl } from '@/lib/utils';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { MaintenanceBadge } from '@/components/maintenance/MaintenanceBadge';
@@ -143,15 +144,9 @@ function VersionBadge({ version, latestVersion }) {
   );
 }
 
-const STATUS_LABELS = {
-  online: { label: 'Online', tone: 'text-primary', dot: 'bg-primary' },
-  offline: { label: 'Nicht erreichbar', tone: 'text-danger', dot: 'bg-danger' },
-  locked: { label: 'Gesperrt', tone: 'text-warning', dot: 'bg-warning' },
-};
-
 function StatusLabel({ status, maintenance }) {
   if (maintenance && status !== 'locked') return <MaintenanceBadge maintenance={maintenance} />;
-  const s = STATUS_LABELS[status] || { label: 'Unbekannt', tone: 'text-muted', dot: 'bg-muted' };
+  const s = getInstanceStatus(status);
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${s.tone}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} aria-hidden="true" />
@@ -449,6 +444,7 @@ export default function Dashboard() {
   const list = instances || [];
   const onlineCount = list.filter((i) => i.status === 'online').length;
   const offlineCount = list.filter((i) => i.status === 'offline').length;
+  const errorStatusCount = list.filter((i) => i.status === 'error').length;
   const updateCount = list.filter((i) => getVersionUpdateState(i.version, i.latestVersion) === 'update-available').length;
   const knownErrorCounts = Object.values(errorSummaries).filter((e) => e.count !== null);
   const errorTotal = knownErrorCounts.reduce((sum, e) => sum + e.count, 0);
@@ -459,7 +455,10 @@ export default function Dashboard() {
       label: 'Erreichbar',
       value: onlineCount,
       tone: 'text-primary',
-      hint: offlineCount > 0 ? `${offlineCount} nicht erreichbar` : null,
+      hint: [
+        errorStatusCount > 0 && `${errorStatusCount} mit Störung`,
+        offlineCount > 0 && `${offlineCount} nicht erreichbar`,
+      ].filter(Boolean).join(', ') || null,
     },
     {
       label: 'Fehler 24 h',
@@ -598,12 +597,12 @@ export default function Dashboard() {
               </thead>
               <tbody>
                 {list.map((instance) => {
-                  const offline = instance.status === 'offline' && !maintenanceByInstance[instance.id];
+                  const disrupted = isDisruptedStatus(instance.status) && !maintenanceByInstance[instance.id];
                   return (
                     <tr
                       key={instance.id}
                       onClick={() => router.push(`/instances/${instance.id}`)}
-                      className={`cursor-pointer border-b border-border last:border-0 transition-colors hover:bg-background ${offline ? 'bg-danger/5' : ''}`}
+                      className={`cursor-pointer border-b border-border last:border-0 transition-colors hover:bg-background ${disrupted ? 'bg-danger/5' : ''}`}
                     >
                       <th scope="row" className="w-full min-w-[12rem] max-w-0 px-4 py-4 font-medium">
                         <Link
@@ -644,7 +643,7 @@ export default function Dashboard() {
 
             <ul className="divide-y divide-border lg:hidden">
               {list.map((instance) => (
-                <li key={instance.id} className={`flex items-start justify-between gap-3 p-4 ${instance.status === 'offline' && !maintenanceByInstance[instance.id] ? 'bg-danger/5' : ''}`}>
+                <li key={instance.id} className={`flex items-start justify-between gap-3 p-4 ${isDisruptedStatus(instance.status) && !maintenanceByInstance[instance.id] ? 'bg-danger/5' : ''}`}>
                   <div className="min-w-0">
                     <Link href={`/instances/${instance.id}`} className="font-medium text-foreground hover:text-primary">
                       {instance.name}

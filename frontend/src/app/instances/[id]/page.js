@@ -13,6 +13,7 @@ import {
   getInstanceUptimeStats,
   importWorkflow,
 } from '@/lib/api';
+import { getInstanceStatus } from '@/lib/instanceStatus';
 import { formatDate, formatRelativeTime, getStatusColor, getSeverityColor, getVersionUpdateState, isHttpUrl } from '@/lib/utils';
 import { workflowErrorHint } from '@/lib/errors/workflowErrorHint';
 import { useState, useMemo, Fragment, useRef } from 'react';
@@ -145,8 +146,6 @@ const uptimeFields = [
   { key: 'last6Months', label: 'Letzte 6 Monate' },
   { key: 'last12Months', label: 'Letzte 12 Monate' },
 ];
-
-const STATUS_TEXT = { online: 'Online', offline: 'Nicht erreichbar', locked: 'Gesperrt', unknown: 'Unbekannt' };
 
 export default function InstanceDetailPage() {
   const [activeTab, setActiveTab] = useState('overview');
@@ -376,7 +375,7 @@ export default function InstanceDetailPage() {
           ) : (
             <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium ${getStatusColor(instance.status)}`}>
               <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-              {STATUS_TEXT[instance.status] || instance.status}
+              {getInstanceStatus(instance.status).label}
             </span>
           )
         }
@@ -513,8 +512,8 @@ export default function InstanceDetailPage() {
             <div>
               <span className="font-mono text-xs text-muted uppercase tracking-wide">Status</span>
               <div className="mt-1">
-                <span className={`px-2.5 py-0.5 rounded-full text-sm font-medium border ${getStatusColor(instance.status)} capitalize`}>
-                  {instance.status}
+                <span className={`px-2.5 py-0.5 rounded-full text-sm font-medium border ${getStatusColor(instance.status)}`}>
+                  {getInstanceStatus(instance.status).label}
                 </span>
               </div>
             </div>
