@@ -682,7 +682,8 @@ export async function exportInstanceWorkflows(id: string, workflowIds?: string[]
   });
 
   if (!response.ok) {
-    throw new Error('Export fehlgeschlagen');
+    const body = await response.json().catch(() => null);
+    throw new ApiError(body?.message || 'Export fehlgeschlagen', response.status, body?.code);
   }
 
   return response.blob();

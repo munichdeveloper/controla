@@ -153,6 +153,7 @@ export function getStatusColor(status: string): string {
     case 'online':
       return 'bg-primary/10 text-primary';
     case 'offline':
+    case 'error':
       return 'bg-danger/10 text-danger';
     case 'locked':
       return 'bg-warning/10 text-warning';
