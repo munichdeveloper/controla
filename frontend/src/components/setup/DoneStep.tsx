@@ -18,7 +18,6 @@ const CONSENT_TEXT = {
 
 const NEXT_LINKS = [
   { href: '/settings/backups', label: 'Backups einrichten', feature: FEATURES.BACKUP_SCHEDULED },
-  { href: '/settings/security', label: 'Zwei-Faktor-Anmeldung aktivieren', feature: FEATURES.TWO_FACTOR },
 ];
 
 export function DoneStep({ instances }: { instances: InstanceSummary[] }) {
