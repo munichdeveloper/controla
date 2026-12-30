@@ -31,7 +31,9 @@ export async function mockApi(page, options = {}) {
     keyCheck: { keyValid: true, scopesKnown: true, scopes: ['workflow:list'], missing: [], error: null },
     alerts: { channels: { email: { address: 'alerts@example.com', verified: true, verificationSentAt: '2026-11-04T10:00:00Z' } }, events: { instanceOffline: true, workflowError: false, invalidApiKey: false } },
     backups: { enabled: true, googleDriveFolderId: 'test-folder', intervalHours: 24 },
-    calls: [], errors: [], failSave: false, failInstances: false,
+    // Premium consent (feature key history.errors); undecided unless a test says otherwise.
+    errorConsent: options.errorConsent ?? { status: 'UNDECIDED', decidedAt: null, storedErrors: 0 },
+    calls: [], errors: [], failSave: false, failInstances: false, failConsentLoad: false, failConsentSave: false,
   };
   contractErrors.set(page, state.errors);
   await page.context().route('**/api/**', async route => {
@@ -129,6 +131,20 @@ export async function mockApi(page, options = {}) {
         state.backups.googleDriveFolderId = state.backups.googleDriveFolderId.trim();
       }
       return reply(state.backups);
+    }
+    if (path === '/premium/history/error-consent') {
+      if (method === 'PUT') {
+        if (state.failConsentSave) return text('Simulierter Speicherfehler', 503);
+        const { granted } = request.postDataJSON();
+        state.errorConsent = {
+          status: granted ? 'GRANTED' : 'DECLINED',
+          decidedAt: '2026-12-30T10:00:00Z',
+          storedErrors: granted ? state.errorConsent.storedErrors : 0,
+        };
+      } else if (state.failConsentLoad) {
+        return text('Simulierter Ladefehler', 503);
+      }
+      return reply(state.errorConsent);
     }
     if (path === '/premium/instances/backups') return reply({ demo: '2026-11-04T10:00:00Z' });
     if (path === '/premium/instances/demo/backup') return reply({ lastBackupAt: '2026-11-04T10:00:00Z' });

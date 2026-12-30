@@ -1,10 +1,11 @@
 'use client';
 
-import { Suspense, useEffect } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { getInstances } from '@/lib/api';
+import { useErrorConsent } from '@/components/privacy/useErrorConsent';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
@@ -13,11 +14,13 @@ import { resolveSetupStep, visibleSetupSteps, type SetupStepId } from '@/lib/set
 import { AlertStep } from '@/components/setup/AlertStep';
 import { DoneStep } from '@/components/setup/DoneStep';
 import { InstanceStep } from '@/components/setup/InstanceStep';
+import { PrivacyStep } from '@/components/setup/PrivacyStep';
 import { StepFrame } from '@/components/setup/StepFrame';
 import { errorClass } from '@/components/setup/styles';
 
 const TITLES: Record<SetupStepId, string> = {
   instance: 'Instanz verbinden',
+  privacy: 'Datenschutz',
   alerts: 'Alarme einrichten',
   done: 'Einrichtung abgeschlossen',
 };
@@ -45,12 +48,28 @@ function SetupFlow() {
     refetchOnMount: 'always',
   });
 
+  // Without the key the consent endpoint is never called (the query stays disabled).
+  const errorConsent = useErrorConsent();
+  const consentOpenNow = errorConsent.enabled && (errorConsent.isError || errorConsent.data?.status === 'UNDECIDED');
+  // Only the first load holds the wizard back. A refetch after a failed load is pending again;
+  // waiting for it would unmount the step, whose next mount would refetch, endlessly.
+  const consentLoading = errorConsent.enabled && !errorConsent.isFetched;
+  // Once shown, the step keeps its place in the count, even after the answer.
+  const [consentShown, setConsentShown] = useState(false);
+  if (consentOpenNow && !consentShown) setConsentShown(true);
+
   const instances = isFetchedAfterMount ? data : undefined;
   const active = instances?.filter((instance) => !instance.archivedAt) ?? [];
-  const steps = visibleSetupSteps({ isFeatureEnabled, hasInstance: active.length > 0 });
-  const target = instances
+  const steps = visibleSetupSteps({
+    isFeatureEnabled,
+    hasInstance: active.length > 0,
+    errorConsentOpen: consentOpenNow || consentShown,
+  });
+  const target = instances && !consentLoading
     ? resolveSetupStep(requested, steps, { total: instances.length, active: active.length })
     : null;
+
+  const nextAfterPrivacy = useCallback(() => router.push('/setup?step=alerts'), [router]);
 
   // The address always names the step shown, so reload and back work.
   useEffect(() => {
@@ -69,6 +88,7 @@ function SetupFlow() {
   return (
     <StepFrame key={target} position={steps.indexOf(target) + 1} total={steps.length} title={TITLES[target]}>
       {target === 'instance' && <InstanceStep onLater={later} />}
+      {target === 'privacy' && <PrivacyStep onDone={nextAfterPrivacy} onLater={nextAfterPrivacy} />}
       {target === 'alerts' && <AlertStep onDone={() => router.push('/setup?step=done')} />}
       {target === 'done' && <DoneStep instances={active} />}
     </StepFrame>
