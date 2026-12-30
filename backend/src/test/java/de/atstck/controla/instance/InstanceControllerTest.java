@@ -307,6 +307,40 @@ class InstanceControllerTest {
         verify(repository, never()).save(any(Instance.class));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "unreachable, workflows, Adresse der Instanz prüfen", "unreachable, export, Adresse der Instanz prüfen",
+            "unauthorized, workflows, API-Key abgelehnt", "unauthorized, export, API-Key abgelehnt",
+            "forbidden, workflows, API-Key abgelehnt", "forbidden, export, API-Key abgelehnt",
+            "server-error, workflows, Workflows konnten nicht von n8n", "server-error, export, Workflows konnten nicht von n8n"})
+    void reportsFailedWorkflowRequestsWithTheirCause(String failure, String endpoint, String message)
+            throws Exception {
+        existingInstanceWithApiKey();
+        RuntimeException cause = switch (failure) {
+            case "unreachable" -> new ResourceAccessException("connection refused");
+            case "unauthorized" -> HttpClientErrorException.create(HttpStatus.UNAUTHORIZED, "", null, null, null);
+            case "forbidden" -> HttpClientErrorException.create(HttpStatus.FORBIDDEN, "", null, null, null);
+            default -> new HttpServerErrorException(HttpStatus.INTERNAL_SERVER_ERROR);
+        };
+        // N8nApiClient wraps the request failure of both workflow calls in a RuntimeException
+        when(n8n.getWorkflows(anyString(), anyString())).thenThrow(new RuntimeException("wrapped", cause));
+        when(n8n.getRawWorkflows(anyString(), anyString())).thenThrow(new RuntimeException("wrapped", cause));
+
+        mvc.perform(get("/api/instances/inst_1/" + endpoint))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("code").value("n8n_unavailable"))
+                .andExpect(jsonPath("message").value(containsString(message)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"workflows", "export", "events", "error-patterns"})
+    void unknownInstanceIsNotFound(String endpoint) throws Exception {
+        mvc.perform(get("/api/instances/missing/" + endpoint))
+                .andExpect(status().isNotFound());
+
+        verifyNoInteractions(n8n);
+    }
+
     private void configureLicense(String edition, int limit, int existing) {
         when(license.getEditionName()).thenReturn(edition);
         when(license.getMaxInstances()).thenReturn(limit);

@@ -156,6 +156,8 @@ public class InstanceController {
         try {
             List<WorkflowDto> workflows = instanceService.getInstanceWorkflows(id);
             return ResponseEntity.ok(workflows);
+        } catch (N8nUnavailableException | NoSuchElementException e) {
+            throw e;
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }
@@ -174,7 +176,7 @@ public class InstanceController {
         try {
             List<EventDto> events = instanceService.getInstanceEvents(id, type, limit);
             return ResponseEntity.ok(events);
-        } catch (N8nUnavailableException e) {
+        } catch (N8nUnavailableException | NoSuchElementException e) {
             throw e;
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
@@ -193,7 +195,7 @@ public class InstanceController {
         try {
             List<ErrorPatternDto> patterns = instanceService.getInstanceErrorPatterns(id, range);
             return ResponseEntity.ok(patterns);
-        } catch (N8nUnavailableException e) {
+        } catch (N8nUnavailableException | NoSuchElementException e) {
             throw e;
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
@@ -214,6 +216,8 @@ public class InstanceController {
             return ResponseEntity.ok()
                     .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"workflows-" + id + ".zip\"")
                     .body(zipData);
+        } catch (N8nUnavailableException | NoSuchElementException e) {
+            throw e;
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }

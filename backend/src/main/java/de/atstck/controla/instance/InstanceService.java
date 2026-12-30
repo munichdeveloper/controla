@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.text.Collator;
 import java.time.Instant;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -92,7 +93,8 @@ public class InstanceService {
         instanceRepository.lockInstanceCreation(tenantId);
         // Lade alle Instanzen aus der lokalen Datenbank für den aktuellen Tenant
         List<Instance> instances = instanceRepository.findByTenantId(tenantId).stream()
-                .filter(instance -> includeArchived || instance.getArchivedAt() == null).toList();
+                .filter(instance -> includeArchived || instance.getArchivedAt() == null)
+                .sorted(listOrder()).toList();
 
         // Update status for all instances
         instances.forEach(this::updateInstanceStatus);
@@ -101,6 +103,14 @@ public class InstanceService {
         return instances.stream()
                 .map(this::toSummaryDto)
                 .toList();
+    }
+
+    /** Fixed list order: by name, then by id; independent of status and last contact. */
+    private static Comparator<Instance> listOrder() {
+        Collator collator = Collator.getInstance(Locale.GERMAN);
+        collator.setStrength(Collator.SECONDARY); // ignore case
+        return Comparator.comparing(Instance::getName, collator::compare)
+                .thenComparing(Instance::getId);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -117,7 +127,11 @@ public class InstanceService {
         if (instance.getArchivedAt() != null) return Collections.emptyList();
         String apiKey = getDecryptedApiKey(instance);
         if (apiKey == null) return Collections.emptyList();
-        return n8nApiClient.getWorkflows(instance.getBaseUrl(), apiKey);
+        try {
+            return n8nApiClient.getWorkflows(instance.getBaseUrl(), apiKey);
+        } catch (RuntimeException e) {
+            throw workflowFailure(e);
+        }
     }
 
     public List<EventDto> getInstanceEvents(String id, String type, Integer limit) {
@@ -138,16 +152,28 @@ public class InstanceService {
     private List<EventDto> fetchErrorsOrFail(Instance instance, String apiKey, int limit, Instant since) {
         try {
             return n8nApiClient.fetchExecutionErrors(instance.getBaseUrl(), apiKey, limit, since);
-        } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden e) {
-            throw new N8nUnavailableException(
-                    "n8n hat den API-Key abgelehnt. Bitte den API-Key der Instanz prüfen.", e);
-        } catch (ResourceAccessException e) {
-            throw new N8nUnavailableException(
-                    "n8n ist nicht erreichbar. Bitte die Adresse der Instanz prüfen.", e);
         } catch (RestClientException | IllegalArgumentException e) {
-            throw new N8nUnavailableException(
-                    "Die Ausführungen konnten nicht von n8n abgerufen werden.", e);
+            throw n8nUnavailable(e, "Die Ausführungen konnten nicht von n8n abgerufen werden.");
         }
+    }
+
+    /** The workflow calls of {@link N8nApiClient} wrap the request failure in a plain RuntimeException. */
+    private RuntimeException workflowFailure(RuntimeException failure) {
+        Throwable cause = failure.getCause();
+        if (cause instanceof RestClientException || cause instanceof IllegalArgumentException) {
+            return n8nUnavailable((RuntimeException) cause, "Die Workflows konnten nicht von n8n abgerufen werden.");
+        }
+        return failure;
+    }
+
+    private N8nUnavailableException n8nUnavailable(RuntimeException cause, String fallbackMessage) {
+        String message = fallbackMessage;
+        if (cause instanceof HttpClientErrorException.Unauthorized || cause instanceof HttpClientErrorException.Forbidden) {
+            message = "n8n hat den API-Key abgelehnt. Bitte den API-Key der Instanz prüfen.";
+        } else if (cause instanceof ResourceAccessException) {
+            message = "n8n ist nicht erreichbar. Bitte die Adresse der Instanz prüfen.";
+        }
+        return new N8nUnavailableException(message, cause);
     }
 
     public List<ErrorPatternDto> getInstanceErrorPatterns(String id, String range) {
@@ -409,7 +435,11 @@ public class InstanceService {
     public byte[] exportWorkflows(String id, List<String> workflowIds) {
         Instance instance = verifyOwnership(id);
         if (instance.getArchivedAt() != null) throw new IllegalStateException("Die Überwachung dieser Instanz ist pausiert.");
-        return exportWorkflows(instance, workflowIds);
+        try {
+            return exportWorkflows(instance, workflowIds);
+        } catch (RuntimeException e) {
+            throw workflowFailure(e);
+        }
     }
 
     public byte[] exportWorkflows(Instance instance, List<String> workflowIds) {
