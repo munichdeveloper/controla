@@ -4,7 +4,7 @@ export interface InstanceSummary {
   id: string;
   name: string;
   baseUrl: string;
-  status: 'online' | 'offline' | 'unknown';
+  status: 'online' | 'offline' | 'error' | 'locked' | 'unknown';
   version: string;
   latestVersion?: string;
   lastSeenAt: string;
@@ -16,7 +16,7 @@ export interface InstanceDetail {
   id: string;
   name: string;
   baseUrl: string;
-  status: 'online' | 'offline' | 'unknown';
+  status: 'online' | 'offline' | 'error' | 'locked' | 'unknown';
   version: string;
   latestVersion?: string;
   lastSeenAt: string;
