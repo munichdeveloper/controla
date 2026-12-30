@@ -8,7 +8,8 @@ import { FEATURES } from '@/lib/license/features';
 import type { ErrorConsent } from '@/lib/types';
 import { ERROR_CONSENT_TEXT_VERSION } from './ErrorConsentChoice';
 
-const QUERY_KEY = ['errorConsent'];
+/** Shared cache entry: the setup wizard and the overview card read the same consent. */
+export const QUERY_KEY = ['errorConsent'];
 
 /** Current consent. Loads nothing without the feature key or while `active` is false. */
 export function useErrorConsent(active = true) {

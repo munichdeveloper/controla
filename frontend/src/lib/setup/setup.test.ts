@@ -11,13 +11,26 @@ const enabled = (edition: string) => (key: string) => editions[edition][key] ===
 describe('visibleSetupSteps', () => {
   it.each(Object.keys(editions))('lists instance, alerts and done for %s, with and without an instance', (edition) => {
     for (const hasInstance of [false, true]) {
-      expect(visibleSetupSteps({ isFeatureEnabled: enabled(edition), hasInstance })).toEqual(['instance', 'alerts', 'done']);
+      expect(visibleSetupSteps({ isFeatureEnabled: enabled(edition), hasInstance, errorConsentOpen: false }))
+        .toEqual(['instance', 'alerts', 'done']);
     }
   });
 });
 
+describe('privacy step', () => {
+  const withErrors = (key: string) => key === 'history.errors';
+  const open = (isFeatureEnabled: (key: string) => boolean, errorConsentOpen: boolean) =>
+    visibleSetupSteps({ isFeatureEnabled, hasInstance: true, errorConsentOpen });
+
+  it('sits between instance and alerts, only with the key and an open consent', () => {
+    expect(open(withErrors, true)).toEqual(['instance', 'privacy', 'alerts', 'done']);
+    expect(open(() => false, true)).toEqual(['instance', 'alerts', 'done']);
+    expect(open(withErrors, false)).toEqual(['instance', 'alerts', 'done']);
+  });
+});
+
 describe('resolveSetupStep', () => {
-  const steps = visibleSetupSteps({ isFeatureEnabled: enabled('community'), hasInstance: false });
+  const steps = visibleSetupSteps({ isFeatureEnabled: enabled('community'), hasInstance: false, errorConsentOpen: false });
   const none = { total: 0, active: 0 };
   const one = { total: 1, active: 1 };
 
