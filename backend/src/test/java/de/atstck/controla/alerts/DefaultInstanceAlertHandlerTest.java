@@ -53,4 +53,15 @@ class DefaultInstanceAlertHandlerTest {
 
         verify(mailSender, org.mockito.Mockito.times(2)).send(any(SimpleMailMessage.class));
     }
+
+    @Test
+    void noAlertsAreSentWhileDisabledEvenToVerifiedAddress() {
+        settings.setEmailVerifiedAt(LocalDateTime.now());
+        settings.setEnabled(false);
+
+        handler.handleInstanceOffline(instance);
+        handler.handleInstanceOnline(instance);
+
+        verify(mailSender, never()).send(any(SimpleMailMessage.class));
+    }
 }

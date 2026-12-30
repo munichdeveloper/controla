@@ -224,4 +224,43 @@ class AlertSettingsServiceTest {
         service.resendVerification();
         assertThat(sent).hasSize(2);
     }
+
+    private static AlertSettingsDto disabledDto() {
+        AlertSettingsDto dto = new AlertSettingsDto();
+        dto.setEvents(new HashMap<>(Map.of("instanceOffline", true)));
+        dto.setChannels(new HashMap<>());
+        return dto;
+    }
+
+    @Test
+    void disablingKeepsAddressAndVerificationForReactivation() {
+        service.updateAlertSettings(dto("jane@example.com"));
+        service.confirmEmail(lastToken());
+
+        service.updateAlertSettings(disabledDto());
+        AlertSettingsDto paused = service.getAlertSettings();
+
+        assertThat(store.get(TENANT).isEnabled()).isFalse();
+        assertThat(paused.getChannels()).isEmpty();
+        assertThat(paused.getPausedEmail())
+                .containsEntry("address", "jane@example.com")
+                .containsEntry("verified", true);
+
+        AlertSettingsDto active = service.updateAlertSettings(dto("jane@example.com"));
+
+        assertThat(sent).hasSize(1);
+        assertThat(active.getPausedEmail()).isNull();
+        assertThat(active.getChannels().get("email")).containsEntry("verified", true);
+    }
+
+    @Test
+    void disabledSettingsCanBeSavedWithoutAnyAddress() {
+        AlertSettingsDto result = service.updateAlertSettings(disabledDto());
+
+        // The email column is NOT NULL.
+        assertThat(store.get(TENANT).getEmail()).isEmpty();
+        assertThat(result.getChannels()).isEmpty();
+        assertThat(result.getPausedEmail()).isNull();
+        assertThat(sent).isEmpty();
+    }
 }

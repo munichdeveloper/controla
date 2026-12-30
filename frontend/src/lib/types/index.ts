@@ -77,6 +77,8 @@ export interface AlertSettings {
   notifyOnWorkflowError: boolean;
   notifyOnInvalidApiKey: boolean;
   channels?: { email?: AlertEmailChannel };
+  /** Response only: stored address while notifications are disabled. */
+  pausedEmail?: AlertEmailChannel;
 }
 
 export interface BackupFailedInstance {
