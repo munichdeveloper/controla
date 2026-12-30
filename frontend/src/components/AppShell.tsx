@@ -21,6 +21,7 @@ const allLinks = [
   { label: 'Sicherheit', href: '/settings/security', feature: FEATURES.SESSION_REVOCATION },
   // Hosted plans without scheduled backups hide the entry; CE keeps it as upgrade teaser.
   { label: 'Backups', href: '/settings/backups', feature: FEATURES.BACKUP_SCHEDULED },
+  { label: 'Datenschutz', href: '/settings/privacy', feature: FEATURES.HISTORY_ERRORS },
 ] as const;
 
 // Auth pages render their own centered layout without the app chrome,

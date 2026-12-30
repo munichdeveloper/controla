@@ -29,6 +29,8 @@ import {
   DiagnosticSnapshot,
   DiagnosticSnapshotSummary,
   ContainerAlertSettings,
+  ErrorConsent,
+  ErrorConsentDecision,
   ModelShutdownAlertSettings,
   ModelShutdownOverview,
   SystemVersionInfo,
@@ -880,6 +882,19 @@ export async function updateContainerAlertSettings(settings: ContainerAlertSetti
   return fetchApi<ContainerAlertSettings>('/premium/alerts/container-settings', {
     method: 'PUT',
     body: JSON.stringify(settings),
+  });
+}
+
+/** Premium (feature key history.errors): consent to store workflow errors. */
+export async function getErrorConsent(): Promise<ErrorConsent> {
+  return fetchApi<ErrorConsent>('/premium/history/error-consent');
+}
+
+/** Premium (feature key history.errors): granted=false deletes the stored errors immediately. */
+export async function updateErrorConsent(decision: ErrorConsentDecision): Promise<ErrorConsent> {
+  return fetchApi<ErrorConsent>('/premium/history/error-consent', {
+    method: 'PUT',
+    body: JSON.stringify(decision),
   });
 }
 
