@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import javax.crypto.SecretKey;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -368,5 +369,30 @@ class InstanceServiceTest {
 
         assertEquals("offline", instance.getStatus());
         assertEquals(lastContact, instance.getLastSeenAt());
+    }
+
+    @Test
+    void testInstanceListIsSortedByNameThenId() {
+        TenantContext.setTenantId("test-tenant");
+        Instance c = listed(1L, "Charlie");
+        Instance b2 = listed(4L, "bravo");
+        Instance b1 = listed(3L, "Bravo");
+        Instance a = listed(5L, "Änne");
+        when(instanceRepository.findByTenantId("test-tenant"))
+                .thenReturn(List.of(c, b2, b1, a), List.of(a, b1, c, b2));
+
+        for (int call = 0; call < 2; call++) {
+            assertEquals(List.of("inst_5", "inst_3", "inst_4", "inst_1"),
+                    instanceService.getInstances(true).stream().map(dto -> dto.getId()).toList());
+        }
+    }
+
+    private static Instance listed(Long id, String name) {
+        Instance instance = new Instance();
+        instance.setId(id);
+        instance.setExternalId("inst_" + id);
+        instance.setTenantId("test-tenant");
+        instance.setName(name);
+        return instance;
     }
 }

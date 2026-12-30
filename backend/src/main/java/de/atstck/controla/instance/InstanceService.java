@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.text.Collator;
 import java.time.Instant;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -92,7 +93,8 @@ public class InstanceService {
         instanceRepository.lockInstanceCreation(tenantId);
         // Lade alle Instanzen aus der lokalen Datenbank für den aktuellen Tenant
         List<Instance> instances = instanceRepository.findByTenantId(tenantId).stream()
-                .filter(instance -> includeArchived || instance.getArchivedAt() == null).toList();
+                .filter(instance -> includeArchived || instance.getArchivedAt() == null)
+                .sorted(listOrder()).toList();
 
         // Update status for all instances
         instances.forEach(this::updateInstanceStatus);
@@ -101,6 +103,14 @@ public class InstanceService {
         return instances.stream()
                 .map(this::toSummaryDto)
                 .toList();
+    }
+
+    /** Fixed list order: by name, then by id; independent of status and last contact. */
+    private static Comparator<Instance> listOrder() {
+        Collator collator = Collator.getInstance(Locale.GERMAN);
+        collator.setStrength(Collator.SECONDARY); // ignore case
+        return Comparator.comparing(Instance::getName, collator::compare)
+                .thenComparing(Instance::getId);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
