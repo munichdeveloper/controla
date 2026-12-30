@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { useLicense } from '@/lib/license/LicenseContext';
 import InstancePage from './page';
 
-const instance = vi.hoisted(() => ({ baseUrl: 'http://x' }));
+const instance = vi.hoisted(() => ({ baseUrl: 'http://x', status: 'online' }));
 vi.mock('@/lib/license/LicenseContext', () => ({ useLicense: vi.fn() }));
 vi.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ user: 'u' }) }));
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'i1' }) }));
@@ -18,7 +18,7 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({
     data: queryKey[0] === 'instance'
-      ? { name: 'n8n', status: 'ONLINE', version: '1.0.0', baseUrl: instance.baseUrl, lastSeenAt: null }
+      ? { name: 'n8n', status: instance.status, version: '1.0.0', baseUrl: instance.baseUrl, lastSeenAt: null }
       : undefined,
     isLoading: false, error: null, refetch: vi.fn(),
   }),
@@ -82,5 +82,14 @@ describe('instance page URL', () => {
       expect(html).toContain(url);
       expect(html).not.toContain('<a ');
     }
+  });
+});
+
+describe('instance page status', () => {
+  it('shows error as Störung in the header and under Basis-Informationen', () => {
+    instance.status = 'error';
+    const html = render([], false);
+    expect(html).toContain('>Störung</span>');
+    expect(html).not.toMatch(/>error</i);
   });
 });
