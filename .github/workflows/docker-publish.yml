@@ -8,13 +8,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: docker-publish-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   publish:
     runs-on: ubuntu-latest
+    concurrency:
+      group: docker-publish-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
       packages: write
@@ -24,7 +23,13 @@ jobs:
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
-          docker build --tag "$IMAGE:sha-$GITHUB_SHA" .
+          # Retry transient failures, for example a registry answering 502.
+          for attempt in 1 2 3; do
+            docker build --tag "$IMAGE:sha-$GITHUB_SHA" . && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "::warning::docker build failed (attempt $attempt of 3), retrying"
+            sleep $((attempt * 60))
+          done
       - name: Validate Hostinger configuration
         run: python3 .github/scripts/check-hostinger.py
       - name: Test image before publishing
@@ -42,3 +47,29 @@ jobs:
             docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:main"
             docker push "$IMAGE:main"
           fi
+
+  deploy-test:
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Four attempts of 10 minutes plus pauses of 2, 5 and 10 minutes.
+    timeout-minutes: 75
+    concurrency:
+      group: deploy-test
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      deployments: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Deploy test instance
+        timeout-minutes: 65
+        env:
+          COOLIFY_TEST_DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_TEST_DEPLOY_WEBHOOK }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: python3 deploy/coolify_test_deploy.py
+      - name: Close an unfinished GitHub deployment
+        if: always()
+        run: python3 deploy/coolify_test_deploy.py finalize
