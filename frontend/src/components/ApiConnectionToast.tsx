@@ -14,7 +14,7 @@ export function ApiConnectionToast() {
     return (
       <div
         role="status"
-        className="fixed top-4 right-4 left-4 sm:left-auto sm:max-w-sm z-50 rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted shadow-lg"
+        className="fixed top-16 right-4 left-4 sm:left-auto sm:max-w-sm z-50 rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted shadow-lg"
       >
         {t.licenseLoading}
       </div>
@@ -26,7 +26,7 @@ export function ApiConnectionToast() {
   return (
     <div
       role="alert"
-      className="fixed top-4 right-4 left-4 sm:left-auto sm:max-w-sm z-50 flex items-start gap-3 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger shadow-lg"
+      className="fixed top-16 right-4 left-4 sm:left-auto sm:max-w-sm z-50 flex items-start gap-3 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger shadow-lg"
     >
       <p>{t.apiUnreachable}</p>
       <button

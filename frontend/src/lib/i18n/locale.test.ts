@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { act, createElement } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { reloadOnLocaleChange } from '@/components/AppShell';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { apiFetch } from '@/lib/api';
 import { authErrorMessage } from '@/lib/auth/errors';
 import { submitLoginStep } from '@/lib/auth/flows';
-import { defineMessages, getLocale, LOCALE_STORAGE_KEY, setLocale } from '.';
+import { defineMessages, getLocale, LOCALE_STORAGE_KEY, setLocale, useRevealPage } from '.';
+import { LOCALE_BOOT_SCRIPT, LOCALE_PENDING_ATTRIBUTE, LOCALE_PENDING_TIMEOUT_MS } from './boot';
 import { auth } from './messages/auth';
 
 vi.mock('@/lib/theme/ThemeContext', () => ({ useTheme: () => ({ toggleTheme: () => {} }) }));
@@ -42,8 +45,6 @@ beforeEach(() => {
   Object.defineProperty(window, 'localStorage', { configurable: true, get: () => storage });
   storage.clear();
   document.documentElement.lang = 'de';
-  vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('en-US');
-  vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['en-US', 'en']);
 });
 const storage = memoryStorage();
 
@@ -55,26 +56,105 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function browser(...languages: string[]) {
+  vi.spyOn(window.navigator, 'language', 'get').mockReturnValue(languages[0] ?? '');
+  vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(languages);
+}
+
+const DETECTED = [['de-DE', 'de'], ['de-AT', 'de'], ['en-US', 'en'], ['fr-FR', 'en']] as const;
+
+/** Runs the script of app/layout.js and returns the language it decided on. */
+function boot() {
+  const root = document.documentElement;
+  root.removeAttribute(LOCALE_PENDING_ATTRIBUTE);
+  root.lang = 'de';
+  new Function(LOCALE_BOOT_SCRIPT)();
+  expect(root.hasAttribute(LOCALE_PENDING_ATTRIBUTE)).toBe(root.lang === 'en');
+  return root.lang;
+}
+
 describe('getLocale', () => {
-  it('is de without a stored value, even in an English browser', () => {
-    expect(getLocale()).toBe('de');
+  it.each(DETECTED)('follows the browser language %s without a stored value', (language, expected) => {
+    browser(language);
+    expect(getLocale()).toBe(expected);
+    expect(boot()).toBe(expected);
+    expect(storage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
   });
 
-  it.each(['', 'fr', 'EN', 'en-US'])('is de for the invalid value "%s"', (value) => {
+  it('only looks at the first preferred language', () => {
+    browser('fr-FR', 'de-DE');
+    expect(getLocale()).toBe('en');
+  });
+
+  it.each(['', 'fr', 'EN', 'en-US'])('ignores the invalid value "%s"', (value) => {
     storage.setItem(LOCALE_STORAGE_KEY, value);
+    browser('de-DE');
     expect(getLocale()).toBe('de');
+    browser('en-US');
+    expect(getLocale()).toBe('en');
   });
 
-  it('is de when storage is blocked, and still allows a choice for this page view', () => {
+  it('follows the browser when storage is blocked, and still allows a choice for this page view', () => {
     block();
-    expect(getLocale()).toBe('de');
-    setLocale('en');
+    browser('en-US');
     expect(getLocale()).toBe('en');
+    expect(boot()).toBe('en');
+    setLocale('de');
+    expect(getLocale()).toBe('de');
   });
 
-  it('uses a valid stored value', () => {
-    storage.setItem(LOCALE_STORAGE_KEY, 'en');
-    expect(getLocale()).toBe('en');
+  it.each(['de', 'en'] as const)('prefers the stored choice %s over the browser', (stored) => {
+    storage.setItem(LOCALE_STORAGE_KEY, stored);
+    for (const [language] of DETECTED) {
+      browser(language);
+      expect(getLocale()).toBe(stored);
+      expect(boot()).toBe(stored);
+    }
+  });
+});
+
+describe('the page hidden before first paint', () => {
+  it('is shown once it is rendered in English', async () => {
+    const Page = () => { useRevealPage(); return createElement(ThemeToggle); };
+    const container = document.body.appendChild(document.createElement('div'));
+    container.innerHTML = renderToString(createElement(Page));
+    browser('en-US');
+    boot();
+    await act(async () => {
+      const root = hydrateRoot(container, createElement(Page));
+      cleanup = () => { act(() => root.unmount()); container.remove(); };
+    });
+    expect(title()).toBe('Light / dark');
+    expect(document.documentElement.hasAttribute(LOCALE_PENDING_ATTRIBUTE)).toBe(false);
+  });
+
+  it('is shown after a timeout if the app never takes over', () => {
+    vi.useFakeTimers();
+    browser('en-US');
+    boot();
+    vi.advanceTimersByTime(LOCALE_PENDING_TIMEOUT_MS);
+    expect(document.documentElement.hasAttribute(LOCALE_PENDING_ATTRIBUTE)).toBe(false);
+    vi.useRealTimers();
+  });
+});
+
+describe('queries with backend texts', () => {
+  it('are reloaded when the language changes, others are not', async () => {
+    const client = new QueryClient();
+    const load = vi.fn(async () => getLocale());
+    const other = vi.fn(async () => getLocale());
+    const report = new QueryObserver(client, { queryKey: ['diagnostics', 'demo'], queryFn: load });
+    const settings = new QueryObserver(client, { queryKey: ['alertSettings'], queryFn: other });
+    const unsubscribe = [report.subscribe(() => {}), settings.subscribe(() => {}), reloadOnLocaleChange(client)];
+    // Switched while the first load is still in flight.
+    setLocale('en');
+    await vi.waitFor(() => expect(report.getCurrentResult().data).toBe('en'));
+    setLocale('de');
+    await vi.waitFor(() => expect(report.getCurrentResult().data).toBe('de'));
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(other).toHaveBeenCalledTimes(1);
+    unsubscribe.forEach((stop) => stop());
+    client.clear();
   });
 });
 
