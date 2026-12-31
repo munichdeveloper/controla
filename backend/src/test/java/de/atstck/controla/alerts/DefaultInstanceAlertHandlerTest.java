@@ -64,4 +64,40 @@ class DefaultInstanceAlertHandlerTest {
 
         verify(mailSender, never()).send(any(SimpleMailMessage.class));
     }
+
+    @Test
+    void alertMailsFollowTheEmailLocaleAndDefaultToGerman() {
+        settings.setEmailVerifiedAt(LocalDateTime.now());
+
+        assertAlerts(null,
+                "n8n Instanz Offline: n8n",
+                "Die n8n Instanz 'n8n' (https://n8n.example.test) ist nicht mehr erreichbar.",
+                "n8n Instanz wieder Online: n8n",
+                "Die n8n Instanz 'n8n' (https://n8n.example.test) ist wieder erreichbar.");
+        for (String locale : new String[]{"en", "en_US", "en-GB"}) {
+            assertAlerts(locale,
+                    "n8n instance offline: n8n",
+                    "The n8n instance 'n8n' (https://n8n.example.test) is no longer reachable.",
+                    "n8n instance back online: n8n",
+                    "The n8n instance 'n8n' (https://n8n.example.test) is reachable again.");
+        }
+    }
+
+    private void assertAlerts(String locale, String offlineSubject, String offlineText,
+                              String onlineSubject, String onlineText) {
+        org.mockito.Mockito.clearInvocations(mailSender);
+        if (locale != null) {
+            org.springframework.test.util.ReflectionTestUtils.setField(handler, "emailLocale", locale);
+        }
+
+        handler.handleInstanceOffline(instance);
+        handler.handleInstanceOnline(instance);
+
+        var messages = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender, org.mockito.Mockito.times(2)).send(messages.capture());
+        org.assertj.core.api.Assertions.assertThat(messages.getAllValues())
+                .extracting(SimpleMailMessage::getSubject, SimpleMailMessage::getText)
+                .containsExactly(org.assertj.core.api.Assertions.tuple(offlineSubject, offlineText),
+                        org.assertj.core.api.Assertions.tuple(onlineSubject, onlineText));
+    }
 }
