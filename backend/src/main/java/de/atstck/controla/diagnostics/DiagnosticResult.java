@@ -1,5 +1,6 @@
 package de.atstck.controla.diagnostics;
 
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -45,6 +46,11 @@ public record DiagnosticResult(
 
     public static Builder of(DiagnosticCheck check) {
         return new Builder(check.id(), check.category(), check.title());
+    }
+
+    /** Like {@link #of(DiagnosticCheck)} with the title in the given language. */
+    public static Builder of(DiagnosticCheck check, Locale locale) {
+        return new Builder(check.id(), check.category(), check.title(locale));
     }
 
     public static final class Builder {

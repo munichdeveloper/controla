@@ -1,5 +1,7 @@
 package de.atstck.controla.diagnostics.checks;
 
+import java.util.Locale;
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.diagnostics.DiagnosticCategory;
 import de.atstck.controla.diagnostics.DiagnosticCheck;
 import de.atstck.controla.diagnostics.DiagnosticContext;
@@ -68,7 +70,12 @@ public class N8nTlsCheck implements DiagnosticCheck {
 
     @Override
     public String title() {
-        return "TLS-Zertifikat";
+        return title(Locale.GERMAN);
+    }
+
+    @Override
+    public String title(Locale locale) {
+        return ApiMessages.get(locale, "diagnostics.tls.title");
     }
 
     @Override
@@ -88,6 +95,7 @@ public class N8nTlsCheck implements DiagnosticCheck {
 
     @Override
     public DiagnosticResult run(DiagnosticContext context) throws Exception {
+        Locale locale = context.locale();
         URI uri = URI.create(context.baseUrl());
         String host = uri.getHost();
         int port = uri.getPort() > 0 ? uri.getPort() : 443;
@@ -99,9 +107,9 @@ public class N8nTlsCheck implements DiagnosticCheck {
         try {
             address = policy.resolveAllowed(host)[0];
         } catch (TargetNotAllowedException e) {
-            return DiagnosticResult.of(this).details(details).skipped("Zieladresse in dieser Umgebung nicht erlaubt.");
+            return DiagnosticResult.of(this, locale).details(details).skipped(ApiMessages.get(locale, "diagnostics.tls.notAllowed"));
         } catch (java.net.UnknownHostException e) {
-            return DiagnosticResult.of(this).details(details).skipped("Hostname nicht auflösbar – siehe Erreichbarkeit.");
+            return DiagnosticResult.of(this, locale).details(details).skipped(ApiMessages.get(locale, "diagnostics.tls.unresolvable"));
         }
 
         String validationError = null;
@@ -110,8 +118,8 @@ public class N8nTlsCheck implements DiagnosticCheck {
         } catch (SSLHandshakeException e) {
             validationError = e.getMessage();
         } catch (java.io.IOException e) {
-            return DiagnosticResult.of(this).details(details)
-                    .skipped("Keine TLS-Verbindung möglich: " + e.getMessage());
+            return DiagnosticResult.of(this, locale).details(details)
+                    .skipped(ApiMessages.get(locale, "diagnostics.tls.noConnection", e.getMessage()));
         }
 
         // Read the presented certificate even if it is invalid (handshake only, nothing is sent).
@@ -135,18 +143,17 @@ public class N8nTlsCheck implements DiagnosticCheck {
         }
 
         if (validationError != null) {
-            details.put("validationError", validationError);
-            return DiagnosticResult.of(this).details(details)
-                    .hint(hintFor(validationError))
-                    .fail("Das Zertifikat ist ungültig: " + shortReason(validationError));
+            return invalidCertificate(locale, details, validationError);
         }
         if (daysLeft != null && daysLeft < warnDays) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Zertifikat erneuern bzw. die automatische Erneuerung (z. B. Let's Encrypt) prüfen.")
-                    .warn("Das Zertifikat läuft in " + daysLeft + " Tagen ab.");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.tls.expiring.hint"))
+                    .warn(ApiMessages.get(locale, "diagnostics.tls.expiring", daysLeft));
         }
-        return DiagnosticResult.of(this).details(details)
-                .ok(daysLeft != null ? "Gültig, noch " + daysLeft + " Tage." : "Gültig.");
+        return DiagnosticResult.of(this, locale).details(details)
+                .ok(daysLeft != null
+                        ? ApiMessages.get(locale, "diagnostics.tls.validDays", daysLeft)
+                        : ApiMessages.get(locale, "diagnostics.tls.valid"));
     }
 
     private static Certificate[] handshake(InetAddress address, String host, int port, SSLSocketFactory factory,
@@ -196,19 +203,30 @@ public class N8nTlsCheck implements DiagnosticCheck {
         return context.getSocketFactory();
     }
 
-    private static String shortReason(String message) {
-        String m = message == null ? "" : message.toLowerCase();
-        if (m.contains("expired") || m.contains("notafter")) return "abgelaufen";
-        if (m.contains("no subject alternative") || m.contains("no name matching")) return "Hostname passt nicht zum Zertifikat";
-        if (m.contains("pkix") || m.contains("unable to find valid certification path")) return "nicht vertrauenswürdige Zertifizierungsstelle (z. B. selbstsigniert)";
-        return message;
+    DiagnosticResult invalidCertificate(Locale locale, Map<String, Object> details, String validationError) {
+        CertificateProblem problem = CertificateProblem.of(validationError);
+        String reason = problem == CertificateProblem.OTHER
+                ? validationError
+                : ApiMessages.get(locale, "diagnostics.tls.reason." + problem.name());
+        details.put("validationError", validationError);
+        return DiagnosticResult.of(this, locale).details(details)
+                .hint(ApiMessages.get(locale, "diagnostics.tls.hint." + problem.name()))
+                .fail(ApiMessages.get(locale, "diagnostics.tls.invalid", reason));
     }
 
-    private static String hintFor(String message) {
-        String reason = shortReason(message);
-        if (reason.equals("abgelaufen")) return "Zertifikat erneuern.";
-        if (reason.startsWith("Hostname")) return "Zertifikat für den in der Basis-URL verwendeten Hostnamen ausstellen.";
-        if (reason.startsWith("nicht vertrauenswürdige")) return "Zertifikat einer öffentlichen CA verwenden (z. B. Let's Encrypt) oder die Zwischenzertifikate mit ausliefern.";
-        return "Zertifikat und TLS-Konfiguration des Reverse-Proxys prüfen.";
+    /** Why a certificate was rejected, derived from the message of the handshake failure. */
+    enum CertificateProblem {
+        EXPIRED,
+        HOSTNAME_MISMATCH,
+        UNTRUSTED,
+        OTHER;
+
+        static CertificateProblem of(String message) {
+            String m = message == null ? "" : message.toLowerCase(Locale.ROOT);
+            if (m.contains("expired") || m.contains("notafter")) return EXPIRED;
+            if (m.contains("no subject alternative") || m.contains("no name matching")) return HOSTNAME_MISMATCH;
+            if (m.contains("pkix") || m.contains("unable to find valid certification path")) return UNTRUSTED;
+            return OTHER;
+        }
     }
 }

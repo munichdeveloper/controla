@@ -1,5 +1,7 @@
 package de.atstck.controla.diagnostics.checks;
 
+import java.util.Locale;
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.diagnostics.DiagnosticCategory;
 import de.atstck.controla.diagnostics.DiagnosticCheck;
 import de.atstck.controla.diagnostics.DiagnosticContext;
@@ -44,7 +46,12 @@ public class N8nReachabilityCheck implements DiagnosticCheck {
 
     @Override
     public String title() {
-        return "Erreichbarkeit der Basis-URL";
+        return title(Locale.GERMAN);
+    }
+
+    @Override
+    public String title(Locale locale) {
+        return ApiMessages.get(locale, "diagnostics.reachability.title");
     }
 
     @Override
@@ -54,6 +61,7 @@ public class N8nReachabilityCheck implements DiagnosticCheck {
 
     @Override
     public DiagnosticResult run(DiagnosticContext context) {
+        Locale locale = context.locale();
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("baseUrl", context.baseUrl());
         String host;
@@ -64,61 +72,62 @@ public class N8nReachabilityCheck implements DiagnosticCheck {
                 throw new IllegalArgumentException("missing scheme or host");
             }
         } catch (RuntimeException e) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Basis-URL in den Instanz-Einstellungen prüfen, z. B. https://n8n.example.com")
-                    .fail("Die Basis-URL ist ungültig.");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.reachability.invalidUrl.hint"))
+                    .fail(ApiMessages.get(locale, "diagnostics.reachability.invalidUrl"));
         }
 
         try {
             InetAddress[] addresses = policy.resolveAllowed(host);
             details.put("addresses", Arrays.stream(addresses).map(InetAddress::getHostAddress).toList());
         } catch (TargetNotAllowedException e) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Die Instanz muss über eine öffentliche Adresse erreichbar sein.")
-                    .fail(HttpProbe.describe(HttpProbe.Failure.NOT_ALLOWED));
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.reachability.publicAddress.hint"))
+                    .fail(HttpProbe.describe(HttpProbe.Failure.NOT_ALLOWED, locale));
         } catch (UnknownHostException e) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Hostnamen und DNS-Eintrag prüfen.")
-                    .fail("Der Hostname '" + host + "' lässt sich nicht auflösen (DNS).");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.reachability.dns.hint"))
+                    .fail(ApiMessages.get(locale, "diagnostics.reachability.dns", host));
         }
 
         HttpProbe.Result result = probe.get(context.baseUrl(), Map.of());
         details.put("latencyMs", result.latencyMs());
         if (!result.responded()) {
             details.put("error", result.errorMessage());
-            return DiagnosticResult.of(this).details(details)
-                    .hint(hintFor(result.failure()))
-                    .fail(HttpProbe.describe(result.failure()));
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(hintFor(result.failure(), locale))
+                    .fail(HttpProbe.describe(result.failure(), locale));
         }
 
         int status = result.httpStatus();
         details.put("httpStatus", status);
         if (status == 502 || status == 503 || status == 504) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Der Reverse-Proxy antwortet, erreicht n8n aber nicht: läuft der n8n-Container, stimmt das Upstream-Ziel im Proxy?")
-                    .fail("Der Proxy antwortet mit HTTP " + status + ", n8n dahinter antwortet nicht.");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.reachability.proxy.hint"))
+                    .fail(ApiMessages.get(locale, "diagnostics.reachability.proxy", status));
         }
         if (status >= 500) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("n8n-Logs prüfen.")
-                    .warn("Der Server antwortet mit HTTP " + status + ".");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.logs.hint"))
+                    .warn(ApiMessages.get(locale, "diagnostics.reachability.serverError", status));
         }
         if (result.latencyMs() > slowThresholdMs) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Auslastung des Hosts bzw. Netzwerkpfad prüfen.")
-                    .warn("Erreichbar, aber langsam (" + result.latencyMs() + " ms).");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.reachability.slow.hint"))
+                    .warn(ApiMessages.get(locale, "diagnostics.reachability.slow", result.latencyMs()));
         }
-        return DiagnosticResult.of(this).details(details)
-                .ok("Erreichbar (HTTP " + status + ", " + result.latencyMs() + " ms).");
+        return DiagnosticResult.of(this, locale).details(details)
+                .ok(ApiMessages.get(locale, "diagnostics.reachability.ok", status, result.latencyMs()));
     }
 
-    private static String hintFor(HttpProbe.Failure failure) {
-        return switch (failure) {
-            case REFUSED -> "Läuft n8n bzw. der Reverse-Proxy? Stimmen Port und Port-Mapping?";
-            case TIMEOUT, UNREACHABLE -> "Firewall, Security-Groups und Netzwerkpfad zum Host prüfen.";
-            case TLS -> "Siehe Prüfung „TLS-Zertifikat“.";
-            case NOT_ALLOWED -> "Die Instanz muss über eine öffentliche Adresse erreichbar sein.";
-            default -> "Basis-URL und Netzwerk prüfen.";
+    private static String hintFor(HttpProbe.Failure failure, Locale locale) {
+        String key = switch (failure) {
+            case REFUSED -> "refused";
+            case TIMEOUT, UNREACHABLE -> "network";
+            case TLS -> "tls";
+            case NOT_ALLOWED -> "publicAddress";
+            default -> "other";
         };
+        return ApiMessages.get(locale, "diagnostics.reachability." + key + ".hint");
     }
 }

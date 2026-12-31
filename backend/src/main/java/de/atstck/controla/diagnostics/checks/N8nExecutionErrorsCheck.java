@@ -1,5 +1,7 @@
 package de.atstck.controla.diagnostics.checks;
 
+import java.util.Locale;
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.diagnostics.DiagnosticCategory;
 import de.atstck.controla.diagnostics.DiagnosticCheck;
 import de.atstck.controla.diagnostics.DiagnosticContext;
@@ -50,7 +52,12 @@ public class N8nExecutionErrorsCheck implements DiagnosticCheck {
 
     @Override
     public String title() {
-        return "Fehlgeschlagene Ausführungen (24 h)";
+        return title(Locale.GERMAN);
+    }
+
+    @Override
+    public String title(Locale locale) {
+        return ApiMessages.get(locale, "diagnostics.executionErrors.title");
     }
 
     @Override
@@ -60,15 +67,17 @@ public class N8nExecutionErrorsCheck implements DiagnosticCheck {
 
     @Override
     public DiagnosticResult run(DiagnosticContext context) {
+        Locale locale = context.locale();
         String apiKey = context.apiKey();
         if (apiKey == null || apiKey.isBlank()) {
-            return DiagnosticResult.of(this).skipped("Ohne gültigen API-Key nicht prüfbar.");
+            return DiagnosticResult.of(this, locale).skipped(ApiMessages.get(locale, "diagnostics.executionErrors.noKey"));
         }
         List<EventDto> errors = n8nApiClient.fetchExecutionErrorSummaries(
                 context.baseUrl(), apiKey, 250, clock.instant().minus(Duration.ofHours(24)));
 
+        String unknown = ApiMessages.get(locale, "diagnostics.executionErrors.unknownWorkflow");
         Map<String, Long> byWorkflow = errors.stream()
-                .map(e -> String.valueOf(e.getPayload() != null ? e.getPayload().getOrDefault("workflowName", "Unbekannt") : "Unbekannt"))
+                .map(e -> String.valueOf(e.getPayload() != null ? e.getPayload().getOrDefault("workflowName", unknown) : unknown))
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
         List<Map<String, Object>> top = byWorkflow.entrySet().stream()
                 .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
@@ -82,14 +91,15 @@ public class N8nExecutionErrorsCheck implements DiagnosticCheck {
         details.put("limitReached", errors.size() >= 250);
 
         if (errors.isEmpty()) {
-            return DiagnosticResult.of(this).details(details).ok("Keine fehlgeschlagenen Ausführungen in den letzten 24 Stunden.");
+            return DiagnosticResult.of(this, locale).details(details).ok(ApiMessages.get(locale, "diagnostics.executionErrors.none"));
         }
-        String summary = errors.size() + (errors.size() >= 250 ? "+" : "") + " fehlgeschlagene Ausführung(en) in den letzten 24 Stunden.";
+        String summary = ApiMessages.get(locale, "diagnostics.executionErrors.count",
+                errors.size() + (errors.size() >= 250 ? "+" : ""));
         if (errors.size() >= warnThreshold) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Details im Tab „Fehler“ bzw. „Fehlermuster“.")
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.executionErrors.hint"))
                     .warn(summary);
         }
-        return DiagnosticResult.of(this).details(details).ok(summary);
+        return DiagnosticResult.of(this, locale).details(details).ok(summary);
     }
 }

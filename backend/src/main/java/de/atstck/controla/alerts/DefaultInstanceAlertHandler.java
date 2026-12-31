@@ -1,5 +1,8 @@
 package de.atstck.controla.alerts;
 
+import de.atstck.controla.config.ApiMessages;
+import org.springframework.beans.factory.annotation.Value;
+import java.util.Locale;
 import de.atstck.controla.instance.Instance;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,6 +17,10 @@ public class DefaultInstanceAlertHandler implements InstanceAlertHandler {
 
     private final AlertSettingsRepository alertSettingsRepository;
     private final JavaMailSender emailSender;
+
+    /** Language of the alert mails ({@code EMAIL_LOCALE}). */
+    @Value("${app.email.locale:de_DE}")
+    private String emailLocale = "de_DE";
 
     public DefaultInstanceAlertHandler(AlertSettingsRepository alertSettingsRepository, JavaMailSender emailSender) {
         this.alertSettingsRepository = alertSettingsRepository;
@@ -43,8 +50,7 @@ public class DefaultInstanceAlertHandler implements InstanceAlertHandler {
                 }
                 logger.info("Offline alert enabled, sending email: tenantId={}, instanceId={}, instanceName={}",
                         instance.getTenantId(), instance.getExternalId(), instance.getName());
-                sendEmail(settings.getEmail(), "n8n Instanz Offline: " + instance.getName(),
-                        "Die n8n Instanz '" + instance.getName() + "' (" + instance.getBaseUrl() + ") ist nicht mehr erreichbar.");
+                sendAlert(settings.getEmail(), "mail.offline", instance);
             } else {
                 logger.debug("Offline alert skipped by settings: tenantId={}, instanceId={}, instanceName={}, enabled={}, notifyOnInstanceOffline={}",
                         instance.getTenantId(), instance.getExternalId(), instance.getName(), settings.isEnabled(), settings.isNotifyOnInstanceOffline());
@@ -69,8 +75,7 @@ public class DefaultInstanceAlertHandler implements InstanceAlertHandler {
                 }
                 logger.info("Online alert enabled, sending email: tenantId={}, instanceId={}, instanceName={}",
                         instance.getTenantId(), instance.getExternalId(), instance.getName());
-                sendEmail(settings.getEmail(), "n8n Instanz wieder Online: " + instance.getName(),
-                        "Die n8n Instanz '" + instance.getName() + "' (" + instance.getBaseUrl() + ") ist wieder erreichbar.");
+                sendAlert(settings.getEmail(), "mail.online", instance);
             } else {
                 logger.debug("Online alert skipped by settings: tenantId={}, instanceId={}, instanceName={}, enabled={}, notifyOnInstanceOffline={}",
                         instance.getTenantId(), instance.getExternalId(), instance.getName(), settings.isEnabled(), settings.isNotifyOnInstanceOffline());
@@ -93,6 +98,12 @@ public class DefaultInstanceAlertHandler implements InstanceAlertHandler {
     private void logUnverified(String kind, Instance instance, AlertSettings settings) {
         logger.info("{} alert skipped: alert email address not confirmed yet: tenantId={}, instanceId={}, address={}",
                 kind, instance.getTenantId(), instance.getExternalId(), AlertSettingsService.maskEmail(settings.getEmail()));
+    }
+
+    private void sendAlert(String to, String key, Instance instance) {
+        Locale locale = ApiMessages.fromSetting(emailLocale);
+        sendEmail(to, ApiMessages.get(locale, key + ".subject", instance.getName()),
+                ApiMessages.get(locale, key + ".text", instance.getName(), instance.getBaseUrl()));
     }
 
     private void sendEmail(String to, String subject, String text) {

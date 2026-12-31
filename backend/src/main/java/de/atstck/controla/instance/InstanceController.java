@@ -1,5 +1,6 @@
 package de.atstck.controla.instance;
 
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.dto.*;
 import de.atstck.controla.license.CommunityFeatures;
 import de.atstck.controla.license.RequiresFeature;
@@ -93,12 +94,12 @@ public class InstanceController {
 
     @ExceptionHandler(InstanceLimitExceededException.class)
     public ResponseEntity<?> limitExceeded(InstanceLimitExceededException exception) {
-        return ResponseEntity.status(409).body(Map.of("code", "instance_limit_exceeded", "message", exception.getMessage()));
+        return ResponseEntity.status(409).body(Map.of("code", "instance_limit_exceeded", "message", localized(exception)));
     }
 
     @ExceptionHandler(InstanceSlotLockedException.class)
     public ResponseEntity<?> slotLocked(InstanceSlotLockedException exception) {
-        return ResponseEntity.status(409).body(Map.of("code", "instance_slot_locked", "message", exception.getMessage(),
+        return ResponseEntity.status(409).body(Map.of("code", "instance_slot_locked", "message", localized(exception),
                 "availableAt", exception.getAvailableAt()));
     }
 
@@ -108,11 +109,15 @@ public class InstanceController {
     }
 
     private ResponseEntity<?> invalidBaseUrl(InvalidBaseUrlException exception) {
-        return ResponseEntity.badRequest().body(Map.of("code", "invalid_base_url", "message", exception.getMessage()));
+        return ResponseEntity.badRequest().body(Map.of("code", "invalid_base_url", "message", localized(exception)));
     }
 
     private ResponseEntity<?> invalidField(InvalidInstanceFieldException exception) {
-        return ResponseEntity.badRequest().body(Map.of("code", exception.getCode(), "message", exception.getMessage()));
+        return ResponseEntity.badRequest().body(Map.of("code", exception.getCode(), "message", localized(exception)));
+    }
+
+    private static String localized(Exception exception) {
+        return ApiMessages.describe(exception, ApiMessages.requestLocale());
     }
 
     /**
