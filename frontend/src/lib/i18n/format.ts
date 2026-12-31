@@ -30,3 +30,8 @@ export function formatDistance(date: Date, locale: Locale = getLocale()): string
 export function formatNumber(value: number, locale: Locale = getLocale(), options?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(TAGS[locale], options).format(value);
 }
+
+/** Date and time with the month abbreviated in English, e.g. "01.12.2026, 11:00" / "Dec 1, 2026, 11:00 AM". */
+export function formatDateTimeMedium(date: Date, locale: Locale = getLocale()): string {
+  return date.toLocaleString(TAGS[locale], { dateStyle: 'medium', timeStyle: 'short' });
+}
