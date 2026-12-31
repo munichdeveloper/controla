@@ -1,5 +1,7 @@
 'use client';
 
+import { useMessages } from '@/lib/i18n';
+import { companion } from '@/lib/i18n/messages/companion';
 import { CompanionStatus } from '@/lib/types';
 
 interface CompanionIndicatorProps {
@@ -9,13 +11,14 @@ interface CompanionIndicatorProps {
 }
 
 export function CompanionIndicatorDot({ status, label = 'Companion' }: CompanionIndicatorProps) {
+  const t = useMessages(companion);
   if (!status?.configured) {
     return null;
   }
 
   const isConnected = status.connected;
   const color = isConnected ? 'bg-primary' : 'bg-danger';
-  const tooltip = isConnected ? 'Companion verbunden' : 'Companion nicht erreichbar';
+  const tooltip = isConnected ? t.connected : t.unreachable;
 
   return (
     <div className="flex items-center gap-2">
@@ -34,6 +37,7 @@ interface CompanionStatusCardProps {
 }
 
 export function CompanionStatusCard({ status, loading }: CompanionStatusCardProps) {
+  const t = useMessages(companion);
   if (!status?.configured) {
     return null;
   }
@@ -62,13 +66,13 @@ export function CompanionStatusCard({ status, loading }: CompanionStatusCardProp
   return (
     <div className="bg-card p-6 rounded-xl border border-border">
       <h3 className="text-lg font-semibold mb-4 text-foreground">
-        Companion-Status
+        {t.statusTitle}
       </h3>
 
       <div className="grid grid-cols-2 gap-4">
         <div>
           <p className="font-mono text-[10px] text-muted uppercase tracking-wide mb-1">
-            Container-Status
+            {t.containerStatus}
           </p>
           <span className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${containerStatusColor}`}>
             {status.containerStatus}
@@ -77,7 +81,7 @@ export function CompanionStatusCard({ status, loading }: CompanionStatusCardProp
 
         <div>
           <p className="font-mono text-[10px] text-muted uppercase tracking-wide mb-1">
-            Verbindung
+            {t.connection}
           </p>
           <span
             className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
@@ -86,13 +90,13 @@ export function CompanionStatusCard({ status, loading }: CompanionStatusCardProp
                 : 'bg-danger/10 text-danger'
             }`}
           >
-            {status.connected ? '✓ Verbunden' : '✗ Nicht erreichbar'}
+            {status.connected ? t.isConnected : t.isUnreachable}
           </span>
         </div>
 
         <div>
           <p className="font-mono text-[10px] text-muted uppercase tracking-wide mb-1">
-            Gepinnte Version
+            {t.pinnedVersion}
           </p>
           <p className="text-sm font-mono font-semibold text-foreground">
             {status.pinnedVersion || '–'}
@@ -101,7 +105,7 @@ export function CompanionStatusCard({ status, loading }: CompanionStatusCardProp
 
         <div>
           <p className="font-mono text-[10px] text-muted uppercase tracking-wide mb-1">
-            Laufende Version
+            {t.runningVersion}
           </p>
           <p className="text-sm font-mono font-semibold text-foreground">
             {status.runningVersion || '–'}
@@ -112,7 +116,7 @@ export function CompanionStatusCard({ status, loading }: CompanionStatusCardProp
           <div className="col-span-2 mt-2 p-3 bg-soft rounded-md border border-border">
             <p className="text-sm text-foreground">
               <span className="animate-spin mr-2">⟳</span>
-              Update läuft ({status.updatePhase || 'verarbeitet'})
+              {t.updating(status.updatePhase ?? '')}
             </p>
           </div>
         )}

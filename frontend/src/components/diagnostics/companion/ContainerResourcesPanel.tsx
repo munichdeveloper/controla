@@ -1,5 +1,7 @@
 'use client';
 
+import { useMessages } from '@/lib/i18n';
+import { diagnostics } from '@/lib/i18n/messages/diagnostics';
 import { useQuery } from '@tanstack/react-query';
 import { getCompanionHost, getCompanionStats } from '@/lib/api';
 import { CARD, CARD_TITLE, formatBytes } from '@/lib/diagnostics/format';
@@ -28,6 +30,7 @@ interface Props {
 }
 
 export function ContainerResourcesPanel({ externalId, service, showHost }: Props) {
+  const t = useMessages(diagnostics);
   const stats = useQuery({
     queryKey: ['companionStats', externalId, service],
     queryFn: () => getCompanionStats(externalId, service),
@@ -45,45 +48,45 @@ export function ContainerResourcesPanel({ externalId, service, showHost }: Props
 
   return (
     <div className={CARD}>
-      <h3 className={CARD_TITLE}>Ressourcen: {service}</h3>
-      {stats.error && <p className="text-sm text-danger">Werte konnten nicht geladen werden: {(stats.error as Error).message}</p>}
+      <h3 className={CARD_TITLE}>{t.resourcesTitle(service)}</h3>
+      {stats.error && <p className="text-sm text-danger">{t.valuesFailed} {(stats.error as Error).message}</p>}
       {s && (
         <div className="space-y-4">
-          <Meter label="CPU" percent={s.cpuPercent} text={s.cpuPercent === null ? '–' : `${s.cpuPercent.toFixed(1)} %`} />
+          <Meter label="CPU" percent={s.cpuPercent} text={s.cpuPercent === null ? '–' : t.percent(s.cpuPercent)} />
           <Meter
-            label="Arbeitsspeicher"
+            label={t.memory}
             percent={memPercent}
-            text={`${formatBytes(s.memUsageBytes)} / ${formatBytes(s.memLimitBytes)}${memPercent === null ? '' : ` (${memPercent.toFixed(1)} %)`}`}
+            text={`${formatBytes(s.memUsageBytes)} / ${formatBytes(s.memLimitBytes)}${memPercent === null ? '' : ` (${t.percent(memPercent)})`}`}
           />
           <div className="grid grid-cols-3 gap-4 text-sm">
             <div>
-              <p className="text-muted">Netzwerk</p>
+              <p className="text-muted">{t.network}</p>
               <p className="font-mono text-foreground">↓ {formatBytes(s.netRxBytes)} ↑ {formatBytes(s.netTxBytes)}</p>
             </div>
             <div>
-              <p className="text-muted">Block-I/O</p>
+              <p className="text-muted">{t.blockIo}</p>
               <p className="font-mono text-foreground">{formatBytes(s.blockReadBytes)} / {formatBytes(s.blockWriteBytes)}</p>
             </div>
             <div>
-              <p className="text-muted">Prozesse</p>
+              <p className="text-muted">{t.processes}</p>
               <p className="font-mono text-foreground">{s.pids ?? '–'}</p>
             </div>
           </div>
-          <p className="text-xs text-muted">Momentaufnahme, aktualisiert alle 5 Sekunden.</p>
+          <p className="text-xs text-muted">{t.snapshotNote}</p>
         </div>
       )}
 
       {showHost && host.data && (
         <div className="mt-6 pt-4 border-t border-border space-y-4">
-          <h4 className="text-sm font-semibold text-muted">Host &amp; Speicherplatz</h4>
+          <h4 className="text-sm font-semibold text-muted">{t.hostTitle}</h4>
           {host.data.filesystems.map((fs) => {
             const used = fs.totalBytes > 0 ? ((fs.totalBytes - fs.freeBytes) / fs.totalBytes) * 100 : null;
             return (
               <Meter
                 key={fs.label}
-                label={fs.label === 'n8n-data' ? `n8n-Daten (${fs.path})` : `Compose-Verzeichnis (${fs.path})`}
+                label={fs.label === 'n8n-data' ? t.n8nData(fs.path) : t.composeDirectory(fs.path)}
                 percent={used}
-                text={`${formatBytes(fs.freeBytes)} frei von ${formatBytes(fs.totalBytes)}`}
+                text={t.freeOf(formatBytes(fs.freeBytes), formatBytes(fs.totalBytes))}
               />
             );
           })}

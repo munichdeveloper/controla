@@ -1,5 +1,7 @@
+import { messagesFor, type Translation } from '../i18n';
+import { formatDay } from '../i18n/format';
+import { diagnostics, shareReport } from '../i18n/messages/diagnostics';
 import type { DiagnosticReport, DiagnosticResult, DiagnosticStatus } from '../types';
-import { STATUS_LABEL } from './format';
 
 /**
  * Markdown summary of a diagnostic report that is safe to post in a public
@@ -16,15 +18,14 @@ const COMMUNITY_CHECKS = new Set([
   'n8n.execution-errors',
 ]);
 
-const NUMBER_DETAILS: ReadonlyArray<readonly [key: string, label: string]> = [
-  ['httpStatus', 'HTTP-Status'],
-  ['latencyMs', 'Antwortzeit (ms)'],
-  ['daysLeft', 'Restlaufzeit (Tage)'],
-  ['count', 'Anzahl'],
-];
+type Texts = Translation<{ httpStatus: string; latency: string; daysLeft: string; count: string }>;
 
-const REDACTED = '[entfernt]';
-const SOURCE_LINE = 'Erstellt mit [Controla](https://github.com/munichdeveloper/controla), Monitoring für n8n';
+const NUMBER_DETAILS: ReadonlyArray<readonly [key: string, label: keyof Texts]> = [
+  ['httpStatus', 'httpStatus'],
+  ['latencyMs', 'latency'],
+  ['daysLeft', 'daysLeft'],
+  ['count', 'count'],
+];
 
 type Range = [start: number, end: number];
 
@@ -165,8 +166,8 @@ function safeText(raw: string, secrets: Secrets): string {
   let result = '';
   let position = 0;
   for (const [start, end] of merged) {
-    result += escapeMarkdown(text.slice(position, start)) + REDACTED;
-    // "[entfernt](…)" or "[entfernt]:" would be read as a link.
+    result += escapeMarkdown(text.slice(position, start)) + messagesFor(shareReport).removed;
+    // The replacement followed by "(" or ":" would be read as a link.
     if (/^[(:]/.test(text.slice(end))) result += '\\';
     position = end;
   }
@@ -175,10 +176,14 @@ function safeText(raw: string, secrets: Secrets): string {
   return result.replace(/^([-+=])/, '\\$1').replace(/^(\d+)([.)])/, '$1\\$2');
 }
 
-const statusLabel = (status: DiagnosticStatus) => STATUS_LABEL[status] ?? 'Unbekannt';
+function statusLabel(status: DiagnosticStatus): string {
+  const label = messagesFor(diagnostics).status(status);
+  // The lookup returns the code itself for a status it does not know; OK is its own label.
+  return label === status && status !== 'OK' ? messagesFor(shareReport).unknownStatus : label;
+}
 
 function checkLines(check: DiagnosticResult, secrets: Secrets): string[] {
-  const status = check.incomplete ? 'Unvollständig' : statusLabel(check.status);
+  const status = check.incomplete ? messagesFor(diagnostics).incomplete : statusLabel(check.status);
   const lines = [`- **${status}:** ${safeText(check.title, secrets)}`];
   if (!COMMUNITY_CHECKS.has(check.id)) return lines;
 
@@ -186,7 +191,7 @@ function checkLines(check: DiagnosticResult, secrets: Secrets): string[] {
   if (summary) lines.push(`  - ${summary}`);
   const numbers = NUMBER_DETAILS.flatMap(([key, label]) => {
     const value = check.details?.[key];
-    return typeof value === 'number' && Number.isFinite(value) ? [`${label}: ${value}`] : [];
+    return typeof value === 'number' && Number.isFinite(value) ? [`${messagesFor(shareReport)[label]}: ${value}`] : [];
   });
   if (numbers.length > 0) lines.push(`  - ${numbers.join(', ')}`);
   return lines;
@@ -194,26 +199,26 @@ function checkLines(check: DiagnosticResult, secrets: Secrets): string[] {
 
 export function buildShareReport(report: DiagnosticReport, baseUrl?: string | null): string {
   const secrets = collectSecrets(report, baseUrl);
-  const lines = ['## Diagnosebericht', '', `- Gesamtstatus: ${statusLabel(report.overallStatus)}`];
+  const t = messagesFor(shareReport);
+  const lines = [t.heading, '', t.overallStatus(statusLabel(report.overallStatus))];
 
   const checkedAt = new Date(report.generatedAt);
   if (!Number.isNaN(checkedAt.getTime())) {
-    const date = checkedAt.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    lines.push(`- Geprüft am: ${date}`);
+    lines.push(t.checkedOn(formatDay(checkedAt)));
   }
 
   if (report.conclusions.length > 0) {
-    lines.push('', '### Schlussfolgerungen', '');
+    lines.push('', t.conclusions, '');
     for (const conclusion of report.conclusions) {
       lines.push(`- **${statusLabel(conclusion.severity)}:** ${safeText(conclusion.title, secrets)}`);
     }
   }
 
   if (report.checks.length > 0) {
-    lines.push('', '### Prüfungen', '');
+    lines.push('', t.checks, '');
     for (const check of report.checks) lines.push(...checkLines(check, secrets));
   }
 
-  lines.push('', SOURCE_LINE);
+  lines.push('', t.source);
   return lines.join('\n');
 }

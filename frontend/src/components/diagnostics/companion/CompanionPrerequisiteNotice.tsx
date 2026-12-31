@@ -1,8 +1,12 @@
 'use client';
 
+import { useMessages, type Translation } from '@/lib/i18n';
+import { diagnostics } from '@/lib/i18n/messages/diagnostics';
 import type { CompanionSectionState } from '@/lib/diagnostics/gating';
 import { MIN_DIAGNOSTICS_COMPANION_VERSION } from '@/lib/diagnostics/gating';
 import { CARD } from '@/lib/diagnostics/format';
+
+type Texts = (typeof diagnostics)['de'];
 
 interface Props {
   state: CompanionSectionState;
@@ -11,35 +15,33 @@ interface Props {
   onOpenCompanionTab?: () => void;
 }
 
-const TEXT: Partial<Record<CompanionSectionState, { title: string; body: (version?: string | null) => string }>> = {
-  loading: { title: 'Container-Diagnose', body: () => 'Companion-Status wird geladen…' },
-  'needs-setup': {
-    title: 'Companion einrichten',
-    body: () =>
-      'Container-Zustand, Logs, Ressourcen und Docker-Ereignisse liefert der n8n Companion auf dem Docker-Host. Für diese Instanz ist noch kein Companion konfiguriert.',
-  },
-  unreachable: {
-    title: 'Companion nicht erreichbar',
-    body: () => 'Der konfigurierte Companion antwortet nicht. Prüfe Adresse, API-Key und ob der Companion-Container läuft.',
-  },
-  'needs-update': {
-    title: 'Companion-Update nötig',
-    body: (version) =>
-      `Der installierte Companion${version ? ` (Version ${version})` : ''} unterstützt diese Diagnose noch nicht. Benötigt wird mindestens Version ${MIN_DIAGNOSTICS_COMPANION_VERSION}.`,
-  },
-};
+function noticeText(state: CompanionSectionState, t: Translation<Texts>, version?: string | null) {
+  switch (state) {
+    case 'loading':
+      return { title: t.noticeLoadingTitle, body: t.noticeLoading };
+    case 'needs-setup':
+      return { title: t.setupTitle, body: t.setupBody };
+    case 'unreachable':
+      return { title: t.unreachableTitle, body: t.unreachableBody };
+    case 'needs-update':
+      return { title: t.updateTitle, body: t.updateBody(version, MIN_DIAGNOSTICS_COMPANION_VERSION) };
+    default:
+      return null;
+  }
+}
 
 /** Explains why companion diagnostics are unavailable – never a control that calls a missing endpoint. */
 export function CompanionPrerequisiteNotice({ state, companionVersion, onOpenCompanionTab }: Props) {
-  const text = TEXT[state];
+  const t = useMessages(diagnostics);
+  const text = noticeText(state, t, companionVersion);
   if (!text) return null;
   return (
     <div className={CARD}>
       <h3 className="text-base font-semibold text-foreground mb-1">{text.title}</h3>
-      <p className="text-sm text-muted">{text.body(companionVersion)}</p>
+      <p className="text-sm text-muted">{text.body}</p>
       {onOpenCompanionTab && (state === 'needs-setup' || state === 'unreachable') && (
         <button onClick={onOpenCompanionTab} className="mt-3 text-sm text-primary hover:underline">
-          Zum Companion-Tab
+          {t.toCompanionTab}
         </button>
       )}
     </div>
