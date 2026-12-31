@@ -1,11 +1,13 @@
 'use client';
 
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getInstanceDiagnostics } from '@/lib/api';
 import type { DiagnosticResult } from '@/lib/types';
 import { BUTTON_SECONDARY, CARD, CARD_TITLE, CATEGORY_LABEL, STATUS_BADGE, STATUS_LABEL } from '@/lib/diagnostics/format';
+import { buildShareReport } from '@/lib/diagnostics/shareReport';
 import { formatDate } from '@/lib/utils';
+import { ShareReportDialog } from './ShareReportDialog';
 
 function StatusBadge({ status, incomplete }: { status: DiagnosticResult['status']; incomplete?: boolean }) {
   const badge = incomplete ? STATUS_BADGE.WARN : STATUS_BADGE[status];
@@ -21,8 +23,10 @@ function StatusBadge({ status, incomplete }: { status: DiagnosticResult['status'
  * and conclusion of the connected edition; checks contributed by Premium need
  * no UI of their own.
  */
-export function DiagnosticReportPanel({ externalId }: { externalId: string }) {
+export function DiagnosticReportPanel({ externalId, baseUrl }: { externalId: string; baseUrl?: string }) {
   const queryClient = useQueryClient();
+  const shareButton = useRef<HTMLButtonElement>(null);
+  const [shareText, setShareText] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const { data: report, isFetching, error } = useQuery({
     queryKey: ['diagnostics', externalId],
@@ -56,8 +60,28 @@ export function DiagnosticReportPanel({ externalId }: { externalId: string }) {
           >
             {isFetching ? 'Prüft…' : 'Diagnose ausführen'}
           </button>
+          {report && (
+            <button
+              ref={shareButton}
+              onClick={() => setShareText(buildShareReport(report, baseUrl))}
+              disabled={isFetching}
+              className={BUTTON_SECONDARY}
+            >
+              Bericht teilen
+            </button>
+          )}
         </div>
       </div>
+
+      {shareText !== null && (
+        <ShareReportDialog
+          initialText={shareText}
+          onClose={() => {
+            setShareText(null);
+            shareButton.current?.focus();
+          }}
+        />
+      )}
 
       {error && (
         <div className="mb-4 p-4 bg-danger/5 text-danger rounded text-sm">

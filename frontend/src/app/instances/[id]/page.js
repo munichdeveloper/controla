@@ -985,6 +985,7 @@ export default function InstanceDetailPage() {
        {diagnosticsEnabled && activeTab === 'diagnostics' && (
          <DiagnosticsSection
            externalId={instanceId}
+           baseUrl={instance.baseUrl}
            onOpenCompanionTab={companionEnabled ? () => setActiveTab('companion') : undefined}
          />
        )}
