@@ -30,6 +30,10 @@ The workflow then:
 Merge the version bump pull request afterwards. Edit the generated release notes on the
 release page if needed.
 
+After the release, raise the default version of `CONTROLA_IMAGE` in
+`docker-compose.quickstart.yml` to the new version (pull request against `main`), so the
+README quick start installs it. Check that the image is publicly pullable first.
+
 Do not create a release or push a `v*` tag by hand: neither publishes any artifact.
 
 ## Requirements

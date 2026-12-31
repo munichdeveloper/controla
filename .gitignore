@@ -16,7 +16,8 @@ buildNumber.properties
 # JDT-specific (Eclipse Java Development Tools)
 .classpath
 /.idea/
-/scripts/
+/scripts/*
+!/scripts/quickstart-env.sh
 /frontend/.env
 /backend/docs/
 # Squad: ignore runtime state (logs, inbox, sessions)
