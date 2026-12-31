@@ -5,15 +5,17 @@ import { CompanionDiagnosticsSection } from './companion/CompanionDiagnosticsSec
 
 interface Props {
   externalId: string;
+  /** Instance address, removed from shared report texts. */
+  baseUrl?: string;
   /** Passed only when the Companion tab is rendered. */
   onOpenCompanionTab?: () => void;
 }
 
 /** Content of the "Diagnose" tab (tab itself is gated by FEATURES.DIAGNOSTICS_REPORT). */
-export function DiagnosticsSection({ externalId, onOpenCompanionTab }: Props) {
+export function DiagnosticsSection({ externalId, baseUrl, onOpenCompanionTab }: Props) {
   return (
     <div className="space-y-8">
-      <DiagnosticReportPanel externalId={externalId} />
+      <DiagnosticReportPanel externalId={externalId} baseUrl={baseUrl} />
       <CompanionDiagnosticsSection externalId={externalId} onOpenCompanionTab={onOpenCompanionTab} />
     </div>
   );
