@@ -1,5 +1,7 @@
 'use client';
 
+import { messagesFor, useMessages } from '@/lib/i18n';
+import { diagnostics } from '@/lib/i18n/messages/diagnostics';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getCompanionEvents } from '@/lib/api';
@@ -7,21 +9,11 @@ import { BUTTON_SECONDARY, CARD, CARD_TITLE, SELECT } from '@/lib/diagnostics/fo
 import { formatDate } from '@/lib/utils';
 import type { CompanionContainerEvent } from '@/lib/types';
 
-const ACTION_LABEL: Record<string, string> = {
-  create: 'Erstellt',
-  start: 'Gestartet',
-  die: 'Beendet',
-  kill: 'Signal gesendet',
-  oom: 'Speicher erschöpft (OOM)',
-  stop: 'Gestoppt',
-  restart: 'Neu gestartet',
-  health_status: 'Healthcheck',
-};
-
 function describe(event: CompanionContainerEvent): string {
-  const parts = [ACTION_LABEL[event.action] ?? event.action];
-  if (event.exitCode != null) parts.push(`Exit-Code ${event.exitCode}`);
-  if (event.signal) parts.push(`Signal ${event.signal}`);
+  const t = messagesFor(diagnostics);
+  const parts = [t.event(event.action)];
+  if (event.exitCode != null) parts.push(t.eventExitCode(event.exitCode));
+  if (event.signal) parts.push(t.eventSignal(String(event.signal)));
   if (event.healthStatus) parts.push(event.healthStatus);
   return parts.join(' · ');
 }
@@ -31,6 +23,7 @@ function isBad(event: CompanionContainerEvent): boolean {
 }
 
 export function ContainerEventsTimeline({ externalId, service }: { externalId: string; service: string }) {
+  const t = useMessages(diagnostics);
   const [since, setSince] = useState('24h');
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: ['companionEvents', externalId, service, since],
@@ -41,20 +34,20 @@ export function ContainerEventsTimeline({ externalId, service }: { externalId: s
   return (
     <div className={CARD}>
       <div className="flex items-center justify-between mb-4">
-        <h3 className={`${CARD_TITLE} mb-0`}>Docker-Ereignisse: {service}</h3>
+        <h3 className={`${CARD_TITLE} mb-0`}>{t.eventsTitle(service)}</h3>
         <div className="flex items-center gap-2">
-          <select value={since} onChange={(e) => setSince(e.target.value)} className={SELECT} aria-label="Zeitraum">
-            <option value="1h">1 Stunde</option>
-            <option value="24h">24 Stunden</option>
-            <option value="7d">7 Tage</option>
+          <select value={since} onChange={(e) => setSince(e.target.value)} className={SELECT} aria-label={t.period}>
+            <option value="1h">{t.hours(1)}</option>
+            <option value="24h">{t.hours(24)}</option>
+            <option value="7d">{t.days(7)}</option>
           </select>
           <button onClick={() => refetch()} disabled={isFetching} className={BUTTON_SECONDARY}>
-            {isFetching ? 'Lädt…' : 'Aktualisieren'}
+            {isFetching ? t.loading : t.refresh}
           </button>
         </div>
       </div>
-      {error && <p className="text-sm text-danger">Ereignisse konnten nicht geladen werden: {(error as Error).message}</p>}
-      {data && events.length === 0 && <p className="text-sm text-muted">Keine Ereignisse im Zeitraum.</p>}
+      {error && <p className="text-sm text-danger">{t.eventsFailed} {(error as Error).message}</p>}
+      {data && events.length === 0 && <p className="text-sm text-muted">{t.noEvents}</p>}
       <ol className="space-y-2 max-h-80 overflow-auto">
         {events.map((event, index) => (
           <li key={`${event.time}-${index}`} className="flex gap-3 text-sm">
@@ -65,7 +58,7 @@ export function ContainerEventsTimeline({ externalId, service }: { externalId: s
           </li>
         ))}
       </ol>
-      <p className="text-xs text-muted mt-3">Docker hält Ereignisse nur begrenzt vor; nach einem Neustart des Docker-Daemons fehlen ältere Einträge.</p>
+      <p className="text-xs text-muted mt-3">{t.eventsRetention}</p>
     </div>
   );
 }

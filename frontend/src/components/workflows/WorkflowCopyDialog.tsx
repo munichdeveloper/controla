@@ -1,5 +1,7 @@
 'use client';
 
+import { messagesFor, useLocale, useMessages } from '@/lib/i18n';
+import { workflowCopy } from '@/lib/i18n/messages/workflowCopy';
 import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,65 +22,28 @@ export function copyTargets(instances: InstanceSummary[], sourceInstanceId: stri
   return instances.filter(instance => instance.id !== sourceInstanceId && !instance.archivedAt);
 }
 
-const CHECK_STATUS: Record<WorkflowCopyCheckStatus, { icon: string; label: string; className: string }> = {
-  OK: { icon: '✓', label: 'OK', className: 'text-primary' },
-  WARN: { icon: '⚠', label: 'Warnung', className: 'text-warning' },
-  BLOCK: { icon: '✕', label: 'Blockiert', className: 'text-danger' },
+const CHECK_STATUS: Record<WorkflowCopyCheckStatus, { icon: string; className: string }> = {
+  OK: { icon: '✓', className: 'text-primary' },
+  WARN: { icon: '⚠', className: 'text-warning' },
+  BLOCK: { icon: '✕', className: 'text-danger' },
 };
 
-const LABELS: Record<string, string> = {
-  CREATE: 'Wird angelegt',
-  CREATE_AS_NEW: 'Wird als neuer Workflow angelegt',
-  CREATE_ARCHIVED: 'Wird angelegt und archiviert',
-  UPDATE: 'Wird aktualisiert',
-  SKIP: 'Wird übersprungen',
-  EXISTS: 'Vorhanden',
-  REUSE: 'Wird verwendet',
-  MAP: 'Wird zugeordnet',
-  INSTALL: 'Wird installiert',
-  UPGRADE: 'Wird aktualisiert',
-  PLACEHOLDER: 'Muss auf dem Ziel ausgefüllt werden',
-  SELECTED: 'Ausgewählt',
-  DEPENDENCY: 'Abhängigkeit',
-  SUB_WORKFLOW: 'Unter-Workflow',
-  ERROR_WORKFLOW: 'Fehler-Workflow',
-  OK: 'Vorhanden',
-  VERSION_DIFFERS: 'Andere Version',
-  UNKNOWN: 'Unbekannt',
-  NOT_ALLOWED: 'Installation nicht erlaubt',
-  UNKNOWN_PERMISSION: 'Erlaubnis unklar',
-};
-
-/** Option texts of the action dropdowns. */
-const WORKFLOW_OPTIONS: Record<string, string> = {
-  CREATE: 'Anlegen',
-  CREATE_AS_NEW: 'Als Kopie anlegen',
-  UPDATE: 'Überschreiben',
-  CREATE_ARCHIVED: 'Anlegen und archivieren',
-  SKIP: 'Überspringen',
-};
-
-const CREDENTIAL_OPTIONS: Record<string, string> = {
-  PLACEHOLDER: 'Platzhalter anlegen',
-  MAP: 'Vorhandene zuordnen',
-  EXISTS: 'Vorhanden',
-};
-
-/** Known backend codes get a German label; unknown codes are shown as delivered. */
+/** Known backend codes get a label in the chosen language; unknown codes are shown as delivered. */
 function label(code: string) {
-  return LABELS[code] ?? code;
+  return messagesFor(workflowCopy).code(code);
 }
 
 function errorMessage(error: Error) {
+  const t = messagesFor(workflowCopy);
   if (error instanceof ApiError) {
     if (error.code === 'RUN_IN_PROGRESS') {
       return error.message && error.message !== error.code
-        ? error.message : 'Für das Ziel läuft bereits ein Kopiervorgang. Bitte warte, bis er beendet ist.';
+        ? error.message : t.runInProgress;
     }
-    if (error.status >= 500) return 'Der Server konnte die Anfrage nicht verarbeiten. Bitte versuche es später erneut.';
+    if (error.status >= 500) return t.serverError;
     if (error.code || error.status === 409 || error.status === 422) return error.message;
   }
-  return 'Die Anfrage ist fehlgeschlagen. Bitte prüfe die Verbindung und versuche es erneut.';
+  return t.requestFailed;
 }
 
 /** Preflight result carried by a 409 PREFLIGHT_BLOCKED response, if any. */
@@ -90,6 +55,7 @@ function blockedPreflight(error: Error): WorkflowCopyPreflight | null {
 }
 
 export function WorkflowCopyError({ error }: { error: Error }) {
+  useLocale();
   const blocked = blockedPreflight(error);
   return (
     <div role="alert" className="mt-4 text-sm text-danger">
@@ -106,8 +72,9 @@ export function TargetList({ instances, selectedId, disabled, onSelect }: {
   onSelect: (id: string) => void;
 }) {
   const name = useId();
+  const t = useMessages(workflowCopy);
   if (instances.length === 0) {
-    return <p className="text-sm text-muted">Dein Mandant hat keine weitere aktive Instanz, in die kopiert werden kann.</p>;
+    return <p className="text-sm text-muted">{t.noTargets}</p>;
   }
   return (
     <ul className="space-y-2">
@@ -117,7 +84,7 @@ export function TargetList({ instances, selectedId, disabled, onSelect }: {
             <input type="radio" name={name} value={instance.id} checked={selectedId === instance.id} disabled={disabled}
               onChange={() => onSelect(instance.id)} />
             <span className="font-medium">{instance.name}</span>
-            <span className="text-xs text-muted">n8n {instance.version || 'unbekannt'}</span>
+            <span className="text-xs text-muted">n8n {instance.version || t.unknownVersion}</span>
           </label>
         </li>
       ))}
@@ -137,13 +104,14 @@ export function groupPreflightChecks(checks: WorkflowCopyCheck[]) {
 }
 
 function CheckList({ checks }: { checks: WorkflowCopyCheck[] }) {
+  const t = useMessages(workflowCopy);
   return (
     <ul className="space-y-1">
       {checks.map(check => {
         const status = CHECK_STATUS[check.status] ?? CHECK_STATUS.WARN;
         return (
           <li key={check.key} className="flex items-start gap-2">
-            <span role="img" aria-label={status.label} className={`font-bold ${status.className}`}>{status.icon}</span>
+            <span role="img" aria-label={t.checkStatus(check.status)} className={`font-bold ${status.className}`}>{status.icon}</span>
             <span>{check.message}</span>
           </li>
         );
@@ -152,16 +120,17 @@ function CheckList({ checks }: { checks: WorkflowCopyCheck[] }) {
   );
 }
 
-/** Version as shown in the preflight header; missing or unparsable versions read "unbekannt". */
+/** Version as shown in the preflight header; missing or unparsable versions read as unknown. */
 function versionText(version: string | null | undefined) {
-  return version && version !== 'unknown' ? version : 'unbekannt';
+  return version && version !== 'unknown' ? version : messagesFor(workflowCopy).unknownVersion;
 }
 
 export function PreflightChecks({ preflight }: { preflight: WorkflowCopyPreflight }) {
+  const t = useMessages(workflowCopy);
   const header = (
     <p className="text-xs text-muted">
       {preflight.source.name} (n8n {versionText(preflight.source.version)}) → {preflight.target.name} (n8n {versionText(preflight.target.version)})
-      {typeof preflight.target.workflowCount === 'number' && `, ${preflight.target.workflowCount} Workflows auf dem Ziel`}
+      {typeof preflight.target.workflowCount === 'number' && t.workflowsOnTarget(preflight.target.workflowCount)}
     </p>
   );
   // Without any scope (older backend) the checks stay one plain list.
@@ -185,10 +154,10 @@ export function PreflightChecks({ preflight }: { preflight: WorkflowCopyPrefligh
     <div className="space-y-3 text-sm text-foreground">
       {header}
       <div className="grid gap-3 sm:grid-cols-2">
-        {section('source', `Quelle: ${preflight.source.name}`, groups.source)}
-        {section('target', `Ziel: ${preflight.target.name}`, groups.target)}
+        {section('source', t.source(preflight.source.name), groups.source)}
+        {section('target', t.target(preflight.target.name), groups.target)}
       </div>
-      {section('both', 'Vergleich', groups.both)}
+      {section('both', t.comparison, groups.both)}
     </div>
   );
 }
@@ -201,20 +170,21 @@ export function PreflightStep({ preflight, includeDependencies, pending, onInclu
   onIncludeDependencies: (value: boolean) => void;
   onPlan: () => void;
 }) {
+  const t = useMessages(workflowCopy);
   return (
     <div className="space-y-4">
       <PreflightChecks preflight={preflight} />
       {!preflight.ok && (
-        <p role="alert" className="text-sm text-danger">Die Vorprüfung ist fehlgeschlagen. Der Probelauf ist gesperrt.</p>
+        <p role="alert" className="text-sm text-danger">{t.preflightFailed}</p>
       )}
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={includeDependencies} disabled={pending}
           onChange={event => onIncludeDependencies(event.target.checked)} />
-        Abhängige Workflows mitnehmen
+        {t.includeDependencies}
       </label>
       <button type="button" disabled={!preflight.ok || pending} onClick={onPlan}
         className="rounded-lg bg-primary px-4 py-2 text-sm text-on-primary disabled:opacity-50">
-        {pending ? 'Probelauf läuft…' : 'Probelauf starten'}
+        {pending ? t.dryRunRunning : t.startDryRun}
       </button>
     </div>
   );
@@ -222,27 +192,30 @@ export function PreflightStep({ preflight, includeDependencies, pending, onInclu
 
 /** Starts the copy. Locked while the preflight reports ok: false. */
 export function CopyButton({ ok, pending, onCopy }: { ok: boolean; pending: boolean; onCopy: () => void }) {
+  const t = useMessages(workflowCopy);
   return (
     <button type="button" disabled={!ok || pending} onClick={onCopy}
       className="rounded-lg bg-primary px-4 py-2 text-sm text-on-primary disabled:opacity-50">
-      {pending ? 'Kopieren läuft…' : 'Kopieren'}
+      {pending ? t.copying : t.copy}
     </button>
   );
 }
 
 const MAX_LISTED_WORKFLOWS = 3;
 
-/** "Verwendet von" cell: the first three workflow names, then "+ n weitere"; the full list is in the title. */
+/** "Used by" cell: the first three workflow names, then the number of others; the full list is in the title. */
 export function UsedBy({ workflows }: { workflows?: WorkflowCopyPlanPackage['workflows'] }) {
+  const t = useMessages(workflowCopy);
   if (!workflows || workflows.length === 0) return null;
   const names = workflows.map(workflow => workflow.name);
   const shown = names.slice(0, MAX_LISTED_WORKFLOWS).join(', ');
   const rest = names.length - MAX_LISTED_WORKFLOWS;
-  return <span title={names.join(', ')}>{rest > 0 ? `${shown} + ${rest} weitere` : shown}</span>;
+  return <span title={names.join(', ')}>{rest > 0 ? t.andMore(shown, rest) : shown}</span>;
 }
 
 /** Notice above "Kopieren" when packages are NOT_ALLOWED on the target: names the affected workflows, split by their plan action. */
 export function NotAllowedNotice({ plan }: { plan: WorkflowCopyPlan }) {
+  const t = useMessages(workflowCopy);
   const blocked = (plan.communityPackages ?? []).filter(pkg => pkg.action === 'NOT_ALLOWED');
   if (blocked.length === 0) return null;
   const actionBySourceId = new Map(plan.workflows.map(workflow => [workflow.sourceId, workflow.action]));
@@ -252,14 +225,12 @@ export function NotAllowedNotice({ plan }: { plan: WorkflowCopyPlan }) {
   const copied: string[] = [];
   affected.forEach((name, sourceId) => (actionBySourceId.get(sourceId) === 'SKIP' ? skipped : copied).push(name));
   const sentences = [
-    skipped.length > 0 ? `Die betroffenen Workflows werden übersprungen: ${skipped.join(', ')}.` : '',
-    copied.length > 0
-      ? `Die betroffenen Workflows werden kopiert, laufen aber erst, wenn das Paket auf dem Ziel installiert ist: ${copied.join(', ')}.`
-      : '',
+    skipped.length > 0 ? t.skippedWorkflows(skipped.join(', ')) : '',
+    copied.length > 0 ? t.copiedWorkflows(copied.join(', ')) : '',
   ].filter(Boolean);
   return (
     <p role="alert" className="mb-2 text-sm text-warning">
-      Das Ziel lässt nicht von n8n geprüfte Community-Pakete nicht zu ({blocked.map(pkg => pkg.name).join(', ')}).
+      {t.notAllowed(blocked.map(pkg => pkg.name).join(', '))}
       {sentences.map(sentence => <span key={sentence}> {sentence}</span>)}
     </p>
   );
@@ -281,9 +252,9 @@ function ActionSelect({ label: ariaLabel, value, options, disabled, onChange }: 
 }
 
 /** Options for the allowed actions; a current value outside of them stays visible. */
-function actionOptions(allowed: string[], current: string, texts: Record<string, string>) {
+function actionOptions(allowed: string[], current: string, text: (value: string) => string) {
   return (allowed.includes(current) ? allowed : [current, ...allowed])
-    .map(value => ({ value, text: texts[value] ?? label(value) }));
+    .map(value => ({ value, text: text(value) }));
 }
 
 /** Makes the action columns of the dry run editable. */
@@ -301,8 +272,8 @@ function workflowActionCell(workflow: WorkflowCopyPlan['workflows'][number], edi
   if (!editing || !hasChoice(workflow.allowedActions)) return label(workflow.action);
   const value = shownWorkflowAction(editing.state, workflow);
   return (
-    <ActionSelect label={`Aktion für ${workflow.name}`} value={value} disabled={editing.disabled}
-      options={actionOptions(workflow.allowedActions, value, WORKFLOW_OPTIONS)}
+    <ActionSelect label={messagesFor(workflowCopy).actionFor(workflow.name)} value={value} disabled={editing.disabled}
+      options={actionOptions(workflow.allowedActions, value, messagesFor(workflowCopy).workflowOption)}
       onChange={action => editing.onChange({ type: 'workflow', sourceId: workflow.sourceId, action })} />
   );
 }
@@ -319,12 +290,12 @@ function credentialActionCell(credential: WorkflowCopyPlan['credentials'][number
   return (
     <div className="space-y-1">
       {hasChoice(allowed) ? (
-        <ActionSelect label={`Aktion für ${credential.name}`} value={action} disabled={editing.disabled}
-          options={actionOptions(allowed, action, CREDENTIAL_OPTIONS)} onChange={next => change(next)} />
+        <ActionSelect label={messagesFor(workflowCopy).actionFor(credential.name)} value={action} disabled={editing.disabled}
+          options={actionOptions(allowed, action, messagesFor(workflowCopy).credentialOption)} onChange={next => change(next)} />
       ) : label(action)}
       {chooseTarget && (
-        <ActionSelect label={`Zuordnung für ${credential.name}`} value={targetId ?? ''} disabled={editing.disabled}
-          options={[{ value: '', text: 'Bitte wählen…' }, ...candidates.map(candidate => ({ value: candidate.id, text: candidate.name }))]}
+        <ActionSelect label={messagesFor(workflowCopy).mappingFor(credential.name)} value={targetId ?? ''} disabled={editing.disabled}
+          options={[{ value: '', text: messagesFor(workflowCopy).choose }, ...candidates.map(candidate => ({ value: candidate.id, text: candidate.name }))]}
           onChange={next => change('MAP', next)} />
       )}
     </div>
@@ -333,7 +304,7 @@ function credentialActionCell(credential: WorkflowCopyPlan['credentials'][number
 
 /** Name cell, with a marker for rows the user changed. */
 function changedMarker(changed: boolean) {
-  return changed && <span data-changed="true" className="ml-2 rounded bg-warning/10 px-1 text-xs font-medium text-warning">Geändert</span>;
+  return changed && <span data-changed="true" className="ml-2 rounded bg-warning/10 px-1 text-xs font-medium text-warning">{messagesFor(workflowCopy).changed}</span>;
 }
 
 function PlanSection({ title, empty, headers, rows, changed }: {
@@ -366,13 +337,14 @@ function PlanSection({ title, empty, headers, rows, changed }: {
 
 /** Dry-run result. Optional lists the backend does not deliver yet are omitted. */
 export function PlanView({ plan, editing }: { plan: WorkflowCopyPlan; editing?: PlanEditing }) {
+  const t = useMessages(workflowCopy);
   const { communityPackages, tags, folders } = plan;
   const selection: CopySelection = editing?.state.selection ?? NO_SELECTION;
   const workflowChanged = plan.workflows.map(workflow => selection.workflows[workflow.sourceId] !== undefined);
   const credentialChanged = plan.credentials.map(credential => selection.credentials[credential.sourceId] !== undefined);
   return (
     <div className="space-y-5">
-      <PlanSection title="Workflows" empty="Keine Workflows." headers={['Name', 'Grund', 'Aktion']}
+      <PlanSection title="Workflows" empty={t.noWorkflows} headers={[t.name, t.reason, t.action]}
         changed={workflowChanged}
         rows={plan.workflows.map((workflow, index) => [
           <>
@@ -383,7 +355,7 @@ export function PlanView({ plan, editing }: { plan: WorkflowCopyPlan; editing?: 
           label(workflow.reason),
           workflowActionCell(workflow, editing),
         ])} />
-      <PlanSection title="Zugangsdaten" empty="Keine Zugangsdaten." headers={['Name', 'Typ', 'Aktion']}
+      <PlanSection title={t.credentials} empty={t.noCredentials} headers={[t.name, t.type, t.action]}
         changed={credentialChanged}
         rows={plan.credentials.map((credential, index) => [
           <>{credential.name}{changedMarker(credentialChanged[index])}</>,
@@ -391,30 +363,30 @@ export function PlanView({ plan, editing }: { plan: WorkflowCopyPlan; editing?: 
           credentialActionCell(credential, editing),
         ])} />
       {communityPackages && (
-        <PlanSection title="Community-Pakete" empty="Keine Community-Pakete." headers={['Paket', 'Version (Quelle)', 'Version (Ziel)', 'Aktion', 'Verwendet von']}
+        <PlanSection title={t.packages} empty={t.noPackages} headers={[t.package, t.sourceVersion, t.targetVersion, t.action, t.usedBy]}
           rows={communityPackages.map(pkg => [
             pkg.name, pkg.sourceVersion, pkg.targetVersion ?? '–',
             pkg.action === 'NOT_ALLOWED'
-              ? <span className="font-medium text-warning"><span role="img" aria-label="Warnung">⚠</span> {label(pkg.action)}</span>
+              ? <span className="font-medium text-warning"><span role="img" aria-label={t.warning}>⚠</span> {label(pkg.action)}</span>
               : label(pkg.action),
             <UsedBy key="used-by" workflows={pkg.workflows} />,
           ])} />
       )}
       {tags && (
-        <PlanSection title="Tags" empty="Keine Tags." headers={['Name', 'Aktion']}
+        <PlanSection title="Tags" empty={t.noTags} headers={[t.name, t.action]}
           rows={tags.map(tag => [tag.name, label(tag.action)])} />
       )}
       {folders && (
-        <PlanSection title="Ordner" empty="Keine Ordner." headers={['Pfad', 'Aktion']}
+        <PlanSection title={t.folders} empty={t.noFolders} headers={[t.path, t.action]}
           rows={folders.map(folder => [folder.path, label(folder.action)])} />
       )}
       <section>
-        <h3 className="mb-1 text-sm font-semibold">Warnungen</h3>
-        {plan.warnings.length === 0 ? <p className="text-sm text-muted">Keine Warnungen.</p> : (
+        <h3 className="mb-1 text-sm font-semibold">{t.warnings}</h3>
+        {plan.warnings.length === 0 ? <p className="text-sm text-muted">{t.noWarnings}</p> : (
           <ul className="space-y-1 text-sm">
             {plan.warnings.map((warning, index) => (
               <li key={index} className="flex items-start gap-2">
-                <span role="img" aria-label="Warnung" className="font-bold text-warning">⚠</span>
+                <span role="img" aria-label={t.warning} className="font-bold text-warning">⚠</span>
                 <span>{warning.message}</span>
               </li>
             ))}
@@ -433,6 +405,7 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const t = useMessages(workflowCopy);
   const [targetId, setTargetId] = useState<string | null>(null);
   const [includeDependencies, setIncludeDependencies] = useState(true);
 
@@ -478,15 +451,13 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
     <dialog ref={dialog} aria-labelledby={`${id}-title`} aria-modal="true"
       onCancel={event => { event.preventDefault(); onClose(); }}
       className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl border border-border bg-card p-6 text-foreground shadow-2xl backdrop:bg-black/50">
-      <h2 id={`${id}-title`} className="mb-2 text-xl font-semibold">In andere Instanz kopieren</h2>
+      <h2 id={`${id}-title`} className="mb-2 text-xl font-semibold">{t.dialogTitle}</h2>
       <p className="mb-4 text-sm text-muted">
-        {workflowIds.length} {workflowIds.length === 1 ? 'Workflow' : 'Workflows'} ausgewählt.
-        Kopierte Workflows sind auf dem Ziel inaktiv. Werte von Zugangsdaten werden nicht übertragen.
-        Der Probelauf zeigt nur eine Vorschau; kopiert wird erst mit „Kopieren“.
+        {t.intro(workflowIds.length)}
       </p>
 
-      <h3 className="mb-2 text-sm font-semibold">1. Zielinstanz</h3>
-      {instances.isLoading && <p role="status" className="text-sm text-muted">Instanzen werden geladen…</p>}
+      <h3 className="mb-2 text-sm font-semibold">{t.stepTarget}</h3>
+      {instances.isLoading && <p role="status" className="text-sm text-muted">{t.loadingInstances}</p>}
       {instances.error && <WorkflowCopyError error={instances.error} />}
       {instances.data && (
         <TargetList instances={targets} selectedId={targetId} disabled={plan.isPending}
@@ -495,8 +466,8 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
 
       {targetId !== null && (
         <div className="mt-6">
-          <h3 className="mb-2 text-sm font-semibold">2. Vorprüfung</h3>
-          {preflight.isLoading && <p role="status" className="text-sm text-muted">Vorprüfung läuft…</p>}
+          <h3 className="mb-2 text-sm font-semibold">{t.stepPreflight}</h3>
+          {preflight.isLoading && <p role="status" className="text-sm text-muted">{t.preflightRunning}</p>}
           {preflight.error && <WorkflowCopyError error={preflight.error} />}
           {preflight.data && (
             <PreflightStep preflight={preflight.data} includeDependencies={includeDependencies} pending={plan.isPending}
@@ -509,7 +480,7 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
       {plan.error && !result && <WorkflowCopyError error={plan.error} />}
       {result && (
         <div className="mt-6">
-          <h3 className="mb-2 text-sm font-semibold">3. Probelauf</h3>
+          <h3 className="mb-2 text-sm font-semibold">{t.stepDryRun}</h3>
           <PlanView plan={result.plan} editing={{
             state: planState,
             disabled: plan.isPending || copy.isPending,
@@ -520,11 +491,11 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
             <button type="button" disabled={plan.isPending || isIncomplete(planState.selection)}
               onClick={() => plan.mutate(planState.selection)}
               className="mt-3 rounded-lg border border-border px-4 py-2 text-sm disabled:opacity-50">
-              {plan.isPending ? 'Plan wird berechnet…' : 'Plan neu berechnen'}
+              {plan.isPending ? t.calculating : t.recalculate}
             </button>
           )}
           {isIncomplete(planState.selection) && (
-            <p className="mt-1 text-xs text-muted">Wähle für jede Zuordnung einen vorhandenen Eintrag auf dem Ziel.</p>
+            <p className="mt-1 text-xs text-muted">{t.chooseMapping}</p>
           )}
           {plan.error && <WorkflowCopyError error={plan.error} />}
         </div>
@@ -532,11 +503,11 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
 
       {result && preflight.data && (
         <div className="mt-6">
-          <h3 className="mb-2 text-sm font-semibold">4. Kopieren</h3>
+          <h3 className="mb-2 text-sm font-semibold">{t.stepCopy}</h3>
           <NotAllowedNotice plan={result.plan} />
           {outdated && (
             <p role="status" className="mb-2 text-sm text-warning">
-              Aktionen wurden geändert. Berechne zuerst den Plan neu, dann kannst du kopieren.
+              {t.outdated}
             </p>
           )}
           <CopyButton ok={preflight.data.ok && !outdated} pending={copy.isPending} onCopy={() => copy.mutate()} />
@@ -551,7 +522,7 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
       )}
 
       <div className="mt-6 flex justify-end">
-        <button type="button" onClick={onClose} className="rounded-lg border border-border px-4 py-2">Schließen</button>
+        <button type="button" onClick={onClose} className="rounded-lg border border-border px-4 py-2">{t.close}</button>
       </div>
     </dialog>
   );
@@ -559,6 +530,7 @@ export function WorkflowCopyDialog({ sourceInstanceId, workflowIds, onClose }: {
 
 /** Toolbar button for the workflow tab. Renders nothing, and loads nothing, without workflow.copy or a selection. */
 export function WorkflowCopyAction({ sourceInstanceId, workflowIds }: { sourceInstanceId: string; workflowIds: string[] }) {
+  const t = useMessages(workflowCopy);
   const { isFeatureEnabled } = useLicense();
   const [open, setOpen] = useState(false);
   if (!isFeatureEnabled(FEATURES.WORKFLOW_COPY) || workflowIds.length === 0) return null;
@@ -566,7 +538,7 @@ export function WorkflowCopyAction({ sourceInstanceId, workflowIds }: { sourceIn
     <>
       <button type="button" onClick={() => setOpen(true)}
         className="bg-primary text-on-primary px-3 py-1.5 text-xs font-medium rounded-full hover:bg-primary-hover flex items-center transition-colors">
-        In andere Instanz kopieren ({workflowIds.length})
+        {t.openDialog(workflowIds.length)}
       </button>
       {open && <WorkflowCopyDialog sourceInstanceId={sourceInstanceId} workflowIds={workflowIds} onClose={() => setOpen(false)} />}
     </>

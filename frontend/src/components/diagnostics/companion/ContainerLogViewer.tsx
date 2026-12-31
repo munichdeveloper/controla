@@ -1,18 +1,14 @@
 'use client';
 
+import { useMessages } from '@/lib/i18n';
+import { diagnostics } from '@/lib/i18n/messages/diagnostics';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { downloadCompanionLogs, getCompanionLogs, saveBlob } from '@/lib/api';
 import { BUTTON_SECONDARY, CARD, CARD_TITLE, SELECT } from '@/lib/diagnostics/format';
 
 const TAILS = [200, 500, 1000, 5000];
-const RANGES = [
-  { value: '15m', label: '15 Minuten' },
-  { value: '1h', label: '1 Stunde' },
-  { value: '6h', label: '6 Stunden' },
-  { value: '24h', label: '24 Stunden' },
-  { value: '7d', label: '7 Tage' },
-];
+const RANGES = ['15m', '1h', '6h', '24h', '7d'] as const;
 
 interface Props {
   externalId: string;
@@ -20,6 +16,10 @@ interface Props {
 }
 
 export function ContainerLogViewer({ externalId, service }: Props) {
+  const t = useMessages(diagnostics);
+  const rangeLabel: Record<(typeof RANGES)[number], string> = {
+    '15m': t.minutes(15), '1h': t.hours(1), '6h': t.hours(6), '24h': t.hours(24), '7d': t.days(7),
+  };
   const [tail, setTail] = useState(500);
   const [since, setSince] = useState('1h');
   const [filter, setFilter] = useState('');
@@ -61,37 +61,37 @@ export function ContainerLogViewer({ externalId, service }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h3 className={`${CARD_TITLE} mb-0`}>Logs: {service}</h3>
         <div className="flex flex-wrap items-center gap-2">
-          <select value={since} onChange={(e) => setSince(e.target.value)} className={SELECT} aria-label="Zeitraum">
+          <select value={since} onChange={(e) => setSince(e.target.value)} className={SELECT} aria-label={t.period}>
             {RANGES.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
+              <option key={r} value={r}>
+                {rangeLabel[r]}
               </option>
             ))}
           </select>
-          <select value={tail} onChange={(e) => setTail(Number(e.target.value))} className={SELECT} aria-label="Zeilen">
-            {TAILS.map((t) => (
-              <option key={t} value={t}>
-                {t} Zeilen
+          <select value={tail} onChange={(e) => setTail(Number(e.target.value))} className={SELECT} aria-label={t.linesLabel}>
+            {TAILS.map((count) => (
+              <option key={count} value={count}>
+                {t.lines(count)}
               </option>
             ))}
           </select>
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filtern…"
-            aria-label="Logzeilen filtern"
+            placeholder={t.filterPlaceholder}
+            aria-label={t.filterLabel}
             className={`${SELECT} w-40`}
           />
           <button onClick={() => refetch()} disabled={isFetching} className={BUTTON_SECONDARY}>
-            {isFetching ? 'Lädt…' : 'Aktualisieren'}
+            {isFetching ? t.loading : t.refresh}
           </button>
           <button onClick={download} disabled={downloading} className={BUTTON_SECONDARY}>
-            {downloading ? 'Lädt…' : 'Herunterladen'}
+            {downloading ? t.loading : t.download}
           </button>
         </div>
       </div>
 
-      {error && <p className="text-sm text-danger mb-2">Logs konnten nicht geladen werden: {(error as Error).message}</p>}
+      {error && <p className="text-sm text-danger mb-2">{t.logsFailed} {(error as Error).message}</p>}
       {downloadError && <p className="text-sm text-danger mb-2">{downloadError}</p>}
 
       {data && data.findings.length > 0 && (
@@ -105,7 +105,7 @@ export function ContainerLogViewer({ externalId, service }: Props) {
       )}
 
       <div className="bg-terminal text-terminal-fg rounded-lg p-3 font-mono text-xs max-h-[28rem] overflow-auto">
-        {data && visible.length === 0 && <p className="text-terminal-muted">Keine Logzeilen{filter ? ' für diesen Filter' : ''}.</p>}
+        {data && visible.length === 0 && <p className="text-terminal-muted">{t.noLogsShown(filter)}</p>}
         {visible.map(({ line, index }) => (
           <div
             key={index}
@@ -119,11 +119,11 @@ export function ContainerLogViewer({ externalId, service }: Props) {
       </div>
       {data && (
         <p className="text-xs text-muted mt-2">
-          {data.lines.length} Zeilen{data.truncated ? ' (gekürzt)' : ''}
+          {t.lines(data.lines.length)}{data.truncated ? t.truncated : ''}
           {data.redacted ? (
-            ' · Werte geheimer Variablen sind maskiert.'
+            t.redacted
           ) : (
-            <span className="text-warning"> · Achtung: Diese Logs wurden nicht maskiert und können Secrets enthalten.</span>
+            <span className="text-warning">{t.notRedacted}</span>
           )}
         </p>
       )}
