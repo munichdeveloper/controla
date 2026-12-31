@@ -1,3 +1,6 @@
+import { messagesFor } from '@/lib/i18n';
+import { errors } from '@/lib/i18n/messages/errors';
+
 /** Keys match the categorisation planned for the Premium backend. */
 export type WorkflowErrorCategory = 'OTHER' | 'CREDENTIALS' | 'API_UNREACHABLE';
 
@@ -6,7 +9,9 @@ export interface WorkflowErrorHint {
   hint: string;
 }
 
-interface Rule extends WorkflowErrorHint {
+interface Rule {
+  category: WorkflowErrorCategory;
+  hintKey: keyof typeof errors.de;
   texts: string[];
   codes?: string[];
   statuses: number[];
@@ -16,32 +21,32 @@ interface Rule extends WorkflowErrorHint {
 const RULES: Rule[] = [
   {
     category: 'OTHER',
-    hint: 'Die angefragte Ressource wurde nicht gefunden. Prüfe im Workflow die Adresse oder ID, die der Node abfragt.',
+    hintKey: 'notFound',
     texts: ['The resource you are requesting could not be found'],
     statuses: [404],
   },
   {
     category: 'CREDENTIALS',
-    hint: 'Der angebundene Dienst hat den Zugriff abgelehnt. Prüfe die Zugangsdaten und Berechtigungen in n8n.',
+    hintKey: 'accessDenied',
     texts: ['Authorization failed - please check your credentials', 'Forbidden - perhaps check your credentials?'],
     statuses: [401, 403],
   },
   {
     category: 'API_UNREACHABLE',
-    hint: 'Der angebundene Dienst hat nicht rechtzeitig geantwortet.',
+    hintKey: 'timeout',
     texts: ['Gateway timed out', 'The connection timed out'],
     codes: ['ETIMEDOUT', 'ESOCKETTIMEDOUT'],
     statuses: [408, 504],
   },
   {
     category: 'API_UNREACHABLE',
-    hint: 'Der angebundene Dienst begrenzt die Zahl der Anfragen. Führe den Workflow seltener aus oder baue Pausen ein.',
+    hintKey: 'rateLimited',
     texts: ['The service is receiving too many requests from you'],
     statuses: [429],
   },
   {
     category: 'API_UNREACHABLE',
-    hint: 'Der angebundene Dienst ist nicht erreichbar. Prüfe die Adresse und ob der Dienst läuft.',
+    hintKey: 'unreachable',
     texts: [
       'The service refused the connection',
       'The connection cannot be established',
@@ -56,7 +61,7 @@ const RULES: Rule[] = [
   },
 ];
 
-/** German explanation for a common n8n error message, or null when unknown. */
+/** Explanation in the current language for a common n8n error message, or null when unknown. */
 export function workflowErrorHint(message: string | null | undefined): WorkflowErrorHint | null {
   if (!message) return null;
   const text = message.toLowerCase();
@@ -68,5 +73,5 @@ export function workflowErrorHint(message: string | null | undefined): WorkflowE
       r.codes?.some((code) => new RegExp(`\\b${code}\\b`, 'i').test(text)) ||
       r.statuses.some((status) => statuses.includes(status)),
   );
-  return rule ? { category: rule.category, hint: rule.hint } : null;
+  return rule ? { category: rule.category, hint: messagesFor(errors)[rule.hintKey] } : null;
 }
