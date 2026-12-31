@@ -174,4 +174,18 @@ class AuthThrottlingTest {
             RequestContextHolder.resetRequestAttributes();
         }
     }
+
+    @Test
+    void responseTextsFollowAcceptLanguage() throws Exception {
+        for (var expected : java.util.Map.of("de", "Token ist ungültig oder abgelaufen",
+                "en", "Token is invalid or expired").entrySet()) {
+            var response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .get("/api/auth/validate-reset-token").param("token", "test-token")
+                            .header("Accept-Language", expected.getKey()))
+                    .andReturn().getResponse();
+            org.assertj.core.api.Assertions.assertThat(response.getStatus()).isEqualTo(400);
+            org.assertj.core.api.Assertions.assertThat(new String(response.getContentAsByteArray(),
+                    java.nio.charset.StandardCharsets.ISO_8859_1)).isEqualTo(expected.getValue());
+        }
+    }
 }

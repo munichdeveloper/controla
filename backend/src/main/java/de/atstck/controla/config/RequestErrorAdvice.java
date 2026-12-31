@@ -19,15 +19,16 @@ public class RequestErrorAdvice {
 
     @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
     public ResponseEntity<Map<String, String>> invalidParameter() {
-        return badRequest("Ungültiger oder fehlender Parameter.");
+        return badRequest("request.invalidParameter");
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, String>> invalidBody() {
-        return badRequest("Ungültiger Request-Body.");
+        return badRequest("request.invalidBody");
     }
 
-    private ResponseEntity<Map<String, String>> badRequest(String message) {
+    private ResponseEntity<Map<String, String>> badRequest(String key) {
+        String message = ApiMessages.get(ApiMessages.requestLocale(), key);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("code", "bad_request", "message", message));
     }
 }

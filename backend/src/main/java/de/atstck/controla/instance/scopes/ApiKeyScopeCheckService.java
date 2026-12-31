@@ -1,5 +1,6 @@
 package de.atstck.controla.instance.scopes;
 
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.instance.Instance;
 import de.atstck.controla.instance.InstanceCredentialService;
 import de.atstck.controla.instance.InstanceRepository;
@@ -19,6 +20,7 @@ import org.springframework.web.client.RestClientException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
@@ -51,6 +53,7 @@ public class ApiKeyScopeCheckService {
      * @throws NoSuchElementException   if the instance does not exist for the current tenant
      */
     public ApiKeyCheckResult check(ApiKeyCheckRequest request) {
+        Locale locale = ApiMessages.requestLocale();
         String baseUrl = blankToNull(request.baseUrl());
         String apiKey = blankToNull(request.apiKey());
         String instanceId = blankToNull(request.instanceId());
@@ -71,15 +74,15 @@ public class ApiKeyScopeCheckService {
         if (blankToNull(baseUrl) == null || apiKey == null) {
             throw new IllegalArgumentException("baseUrl is required");
         }
-        return check(normalize(baseUrl), apiKey);
+        return check(normalize(baseUrl), apiKey, locale);
     }
 
-    private ApiKeyCheckResult check(String base, String apiKey) {
+    private ApiKeyCheckResult check(String base, String apiKey, Locale locale) {
         HttpEntity<Void> entity = new HttpEntity<>(headers(apiKey));
         try {
             String body = httpClient.restTemplate()
                     .exchange(base + "/api/v1/discover", HttpMethod.GET, entity, String.class).getBody();
-            return evaluate(parse(body));
+            return evaluate(parse(body), locale);
         } catch (HttpStatusCodeException e) {
             int status = e.getStatusCode().value();
             if (status == 401) {
@@ -119,7 +122,7 @@ public class ApiKeyScopeCheckService {
         }
     }
 
-    private ApiKeyCheckResult evaluate(Map<?, ?> body) {
+    private ApiKeyCheckResult evaluate(Map<?, ?> body, Locale locale) {
         List<String> scopes = null;
         if (body != null && body.get("data") instanceof Map<?, ?> data && data.get("scopes") instanceof List<?> list) {
             scopes = list.stream().filter(String.class::isInstance).map(String.class::cast).toList();
@@ -129,7 +132,7 @@ public class ApiKeyScopeCheckService {
         }
         Set<String> granted = Set.copyOf(scopes);
         List<ApiKeyCheckResult.MissingRequirement> missing = new ArrayList<>();
-        for (ApiKeyScopeRequirement requirement : requirements()) {
+        for (ApiKeyScopeRequirement requirement : requirements(locale)) {
             List<String> missingScopes = requirement.scopes().stream().filter(s -> !granted.contains(s)).toList();
             if (!missingScopes.isEmpty()) {
                 missing.add(new ApiKeyCheckResult.MissingRequirement(requirement.key(), requirement.label(),
@@ -139,10 +142,10 @@ public class ApiKeyScopeCheckService {
         return new ApiKeyCheckResult(true, true, scopes, missing, null);
     }
 
-    private Iterable<ApiKeyScopeRequirement> requirements() {
+    private Iterable<ApiKeyScopeRequirement> requirements(Locale locale) {
         Map<String, ApiKeyScopeRequirement> byKey = new LinkedHashMap<>();
         for (ApiKeyScopeRequirementProvider provider : providers) {
-            for (ApiKeyScopeRequirement requirement : provider.requirements()) {
+            for (ApiKeyScopeRequirement requirement : provider.requirements(locale)) {
                 byKey.putIfAbsent(requirement.key(), requirement);
             }
         }

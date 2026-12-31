@@ -1,5 +1,8 @@
 package de.atstck.controla.alerts;
 
+import de.atstck.controla.config.ApiMessages;
+import de.atstck.controla.config.LocalizedIllegalStateException;
+import de.atstck.controla.config.LocalizedMessage;
 import de.atstck.controla.dto.AlertSettingsDto;
 import de.atstck.controla.security.TenantContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,6 +25,7 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
@@ -63,30 +67,62 @@ public class AlertSettingsService {
     }
 
     /** Thrown when confirming with an unknown, expired or already used token. */
-    public static class InvalidVerificationTokenException extends RuntimeException {
+    public static class InvalidVerificationTokenException extends RuntimeException implements LocalizedMessage {
         public InvalidVerificationTokenException() {
-            super("Der Bestätigungslink ist ungültig oder abgelaufen.");
+            super(ApiMessages.get(Locale.GERMAN, "alerts.invalidToken"));
+        }
+
+        @Override
+        public String localizedMessage(Locale locale) {
+            return ApiMessages.get(locale, "alerts.invalidToken");
         }
     }
 
     /** Thrown when a new confirmation mail is requested too soon. */
-    public static class ResendTooFrequentException extends RuntimeException {
+    public static class ResendTooFrequentException extends RuntimeException implements LocalizedMessage {
         public ResendTooFrequentException() {
-            super("Bitte warten Sie mindestens 60 Sekunden, bevor Sie die Bestätigungsmail erneut anfordern.");
+            super(ApiMessages.get(Locale.GERMAN, "alerts.resendTooFrequent"));
+        }
+
+        @Override
+        public String localizedMessage(Locale locale) {
+            return ApiMessages.get(locale, "alerts.resendTooFrequent");
         }
     }
 
     /** Thrown when no confirmation is pending (no address or already confirmed). */
-    public static class VerificationNotPendingException extends RuntimeException {
+    public static class VerificationNotPendingException extends RuntimeException implements LocalizedMessage {
+        private final String key;
+
         public VerificationNotPendingException(String message) {
             super(message);
+            this.key = null;
+        }
+
+        private VerificationNotPendingException(String message, String key) {
+            super(message);
+            this.key = key;
+        }
+
+        static VerificationNotPendingException localized(String key) {
+            return new VerificationNotPendingException(ApiMessages.get(Locale.GERMAN, key), key);
+        }
+
+        @Override
+        public String localizedMessage(Locale locale) {
+            return key == null ? getMessage() : ApiMessages.get(locale, key);
         }
     }
 
     /** Thrown when the confirmation mail could not be sent. */
-    public static class VerificationMailFailedException extends RuntimeException {
+    public static class VerificationMailFailedException extends RuntimeException implements LocalizedMessage {
         public VerificationMailFailedException() {
-            super("Die Bestätigungsmail konnte nicht gesendet werden. Bitte versuchen Sie es später erneut.");
+            super(ApiMessages.get(Locale.GERMAN, "alerts.mailFailed"));
+        }
+
+        @Override
+        public String localizedMessage(Locale locale) {
+            return ApiMessages.get(locale, "alerts.mailFailed");
         }
     }
 
@@ -122,7 +158,7 @@ public class AlertSettingsService {
                 if (licenseService.isFeatureEnabled("alert.workflow_error")) {
                     settings.setNotifyOnWorkflowError(true);
                 } else {
-                    throw new IllegalStateException("Workflow Error Alerts sind nur in der Business Edition verfügbar.");
+                    throw new LocalizedIllegalStateException("alerts.workflowErrorUnavailable");
                 }
             } else {
                 settings.setNotifyOnWorkflowError(false);
@@ -132,7 +168,7 @@ public class AlertSettingsService {
                 if (licenseService.isFeatureEnabled("alert.invalid_api_key")) {
                     settings.setNotifyOnInvalidApiKey(true);
                 } else {
-                    throw new IllegalStateException("Invalid API Key Alerts sind nur in der Business Edition verfügbar.");
+                    throw new LocalizedIllegalStateException("alerts.invalidApiKeyUnavailable");
                 }
             } else {
                 settings.setNotifyOnInvalidApiKey(false);
@@ -149,7 +185,7 @@ public class AlertSettingsService {
                 Object rawAddress = emailConfig != null ? emailConfig.get("address") : null;
                 String address = rawAddress instanceof String str ? str.trim() : null;
                 if (address == null || address.isEmpty()) {
-                    throw new IllegalStateException("Bitte geben Sie eine E-Mail-Adresse an.");
+                    throw new LocalizedIllegalStateException("alerts.addressRequired");
                 }
                 settings.setEnabled(true);
                 if (!sameAddress(settings.getEmail(), address)) {
@@ -202,12 +238,12 @@ public class AlertSettingsService {
     @Transactional(noRollbackFor = VerificationMailFailedException.class)
     public void resendVerification() {
         AlertSettings settings = alertSettingsRepository.findByTenantId(getTenantId())
-                .orElseThrow(() -> new VerificationNotPendingException("Es ist keine E-Mail-Adresse hinterlegt."));
+                .orElseThrow(() -> VerificationNotPendingException.localized("alerts.noAddress"));
         if (settings.getEmail() == null || settings.getEmail().isBlank() || !settings.isEnabled()) {
-            throw new VerificationNotPendingException("Es ist keine E-Mail-Adresse hinterlegt.");
+            throw VerificationNotPendingException.localized("alerts.noAddress");
         }
         if (settings.isEmailVerified()) {
-            throw new VerificationNotPendingException("Die E-Mail-Adresse ist bereits bestätigt.");
+            throw VerificationNotPendingException.localized("alerts.alreadyVerified");
         }
         // Failed deliveries count too: every attempt issues a token, so its expiry tells when it was made.
         LocalDateTime expiresAt = settings.getEmailVerificationExpiresAt();

@@ -22,14 +22,12 @@ import { PageHeader } from '@/components/PageHeader';
 import { ScrollableTabBar } from '@/components/ScrollableTabBar';
 import { useParams } from 'next/navigation';
 import { useLicense } from '@/lib/license/LicenseContext';
-import { formatDistanceToNow } from 'date-fns';
-import { de } from 'date-fns/locale';
 import { Skeleton } from '@/components/Skeleton';
 import { CompanionSection, CompanionIndicator } from '@/components/companion';
 import { DiagnosticsSection } from '@/components/diagnostics/DiagnosticsSection';
 import { ServicesSection } from '@/components/services/ServicesSection';
 import { WorkflowCopyAction } from '@/components/workflows/WorkflowCopyDialog';
-import { WorkflowTable, ACTIVE_TOOLTIP, ArchivedFilter, supportsArchived, filterWorkflows, groupWorkflows } from '@/components/workflows/WorkflowTable';
+import { WorkflowTable, ArchivedFilter, supportsArchived, filterWorkflows, groupWorkflows } from '@/components/workflows/WorkflowTable';
 import { WorkflowCopyHistory } from '@/components/workflows/WorkflowCopyReport';
 import { ServicesTab } from '@/components/services/ServicesTab';
 import { DiagnosticSnapshotDialog } from '@/components/diagnostics/DiagnosticSnapshotDialog';
@@ -37,14 +35,20 @@ import { FEATURES, INSTANCES_INCIDENTS, INSTANCES_UPTIME } from '@/lib/license/f
 import { useAuth } from '@/lib/auth/AuthContext';
 import { MaintenanceWindows } from '@/components/maintenance/MaintenanceWindows';
 import { useCurrentMaintenance, maintenanceDetail } from '@/components/maintenance/maintenance';
+import { messagesFor, useMessages } from '@/lib/i18n';
+import { formatDistance } from '@/lib/i18n/format';
+import { instances as messages } from '@/lib/i18n/messages/instances';
+import { maintenance as maintenanceMessages } from '@/lib/i18n/messages/maintenance';
+import { workflows as workflowMessages } from '@/lib/i18n/messages/workflows';
 
 function VersionBadge({ version, latestVersion }) {
+  const t = useMessages(messages);
   const updateState = getVersionUpdateState(version, latestVersion);
 
   if (updateState === 'up-to-date') {
     return (
       <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
-        aktuell
+        {t.upToDate}
       </span>
     );
   }
@@ -55,18 +59,20 @@ function VersionBadge({ version, latestVersion }) {
 
   return (
     <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium bg-warning/10 text-warning">
-      Update verfügbar: {latestVersion}
+      {t.updateAvailable(latestVersion)}
     </span>
   );
 }
 
 function ErrorHint({ message }) {
+  useMessages(messages);
   const errorHint = workflowErrorHint(message);
   if (!errorHint) return null;
   return <p className="mb-2 font-sans text-sm font-normal text-foreground">{errorHint.hint}</p>;
 }
 
 function LockedState() {
+  const t = useMessages(messages);
   return (
     <div className="p-12 text-center">
       <div className="inline-flex items-center justify-center p-4 bg-warning/5 rounded-full mb-4">
@@ -74,21 +80,22 @@ function LockedState() {
           <path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" />
         </svg>
       </div>
-      <h3 className="text-lg font-medium text-foreground mb-2">Instanz ist gesperrt</h3>
+      <h3 className="text-lg font-medium text-foreground mb-2">{t.lockedTitle}</h3>
       <p className="text-muted max-w-md mx-auto">
-        Daten können nicht angezeigt werden, da der API Key nicht entschlüsselt werden konnte. Bitte melde dich erneut an.
+        {t.lockedNoData}
       </p>
     </div>
   );
 }
 
 function LoadError({ title, error, onRetry, retrying }) {
+  const t = useMessages(messages);
   return (
     <div className="p-6" role="alert">
       <div className="bg-danger/5 border border-danger/20 rounded-lg p-4">
         <h4 className="text-danger font-semibold mb-1">{title}</h4>
         <p className="text-danger text-sm mb-3">
-          {error?.message || 'Instanz nicht erreichbar.'}
+          {error?.message || t.unreachable}
         </p>
         <button
           type="button"
@@ -96,7 +103,7 @@ function LoadError({ title, error, onRetry, retrying }) {
           disabled={retrying}
           className="px-3 py-1.5 text-sm rounded-lg border border-danger/30 text-danger hover:bg-danger/10 disabled:opacity-50"
         >
-          {retrying ? 'Lädt…' : 'Erneut versuchen'}
+          {retrying ? t.loadingShort : t.retry}
         </button>
       </div>
     </div>
@@ -139,15 +146,18 @@ function formatPercent(value) {
 }
 
 const uptimeFields = [
-  { key: 'last24Hours', label: 'Letzte 24 Stunden' },
-  { key: 'last7Days', label: 'Letzte 7 Tage' },
-  { key: 'last30Days', label: 'Letzte 30 Tage' },
-  { key: 'last3Months', label: 'Letzte 3 Monate' },
-  { key: 'last6Months', label: 'Letzte 6 Monate' },
-  { key: 'last12Months', label: 'Letzte 12 Monate' },
+  { key: 'last24Hours' },
+  { key: 'last7Days' },
+  { key: 'last30Days' },
+  { key: 'last3Months' },
+  { key: 'last6Months' },
+  { key: 'last12Months' },
 ];
 
 export default function InstanceDetailPage() {
+  const t = useMessages(messages);
+  const tMaintenance = useMessages(maintenanceMessages);
+  const tWorkflows = useMessages(workflowMessages);
   const [activeTab, setActiveTab] = useState('overview');
   const [patternRange, setPatternRange] = useState('14d');
   const [workflowFilter, setWorkflowFilter] = useState('active'); // 'active', 'inactive', 'all'
@@ -255,7 +265,8 @@ export default function InstanceDetailPage() {
       setSelectedWorkflows([]);
     } catch (err) {
       console.error(err);
-      alert(err instanceof ApiError ? `Export fehlgeschlagen: ${err.message}` : 'Export fehlgeschlagen');
+      const texts = messagesFor(messages);
+      alert(err instanceof ApiError ? texts.exportFailedDetail(err.message) : texts.exportFailed);
     } finally {
       setIsExporting(false);
     }
@@ -274,11 +285,11 @@ export default function InstanceDetailPage() {
       const text = await file.text();
       const json = JSON.parse(text);
       await importWorkflow(instanceId, json);
-      alert('Workflow erfolgreich importiert');
+      alert(messagesFor(messages).importSuccess);
       queryClient.invalidateQueries(['workflows', instanceId]);
     } catch (err) {
       console.error(err);
-      alert('Import fehlgeschlagen: ' + err.message);
+      alert(messagesFor(messages).importFailed(err.message));
     } finally {
       setIsImporting(false);
       if (fileInputRef.current) {
@@ -337,7 +348,7 @@ export default function InstanceDetailPage() {
   if (!instance) {
     return (
       <div className="bg-danger/5 border border-danger/20 rounded-lg p-4">
-        <h3 className="text-danger font-semibold">Instanz nicht gefunden</h3>
+        <h3 className="text-danger font-semibold">{t.notFound}</h3>
       </div>
     );
   }
@@ -348,7 +359,7 @@ export default function InstanceDetailPage() {
   if (instanceNotFound || premiumNotFound) {
     return (
       <div className="bg-danger/5 border border-danger/20 rounded-lg p-4">
-        <h3 className="text-danger font-semibold">Instanz nicht gefunden</h3>
+        <h3 className="text-danger font-semibold">{t.notFound}</h3>
       </div>
     );
   }
@@ -357,8 +368,8 @@ export default function InstanceDetailPage() {
     <div>
        {/* Header */}
       <PageHeader
-        back={{ href: '/', label: 'Alle Instanzen' }}
-        eyebrow="Instanz"
+        back={{ href: '/', label: t.allInstances }}
+        eyebrow={t.eyebrow}
         title={
           <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-3">
             <span className="min-w-0 break-all">{instance.name}</span>
@@ -370,7 +381,7 @@ export default function InstanceDetailPage() {
           maintenance && instance.status !== 'locked' ? (
             <span title={maintenanceDetail(maintenance)} className="inline-flex items-center gap-2 rounded-full border border-warning/30 bg-warning/10 px-3 py-1.5 text-sm font-medium text-warning">
               <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-              Wartung
+              {tMaintenance.badge}
             </span>
           ) : (
             <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium ${getStatusColor(instance.status)}`}>
@@ -391,16 +402,16 @@ export default function InstanceDetailPage() {
             <path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" />
           </svg>
           <div>
-            <p className="text-warning font-medium">Instanz ist gesperrt</p>
+            <p className="text-warning font-medium">{t.lockedTitle}</p>
             <p className="text-warning text-sm">
-              Der API Key konnte nicht entschlüsselt werden. Bitte melde dich erneut an, um den Zugriff wiederherzustellen.
+              {t.lockedText}
             </p>
           </div>
         </div>
       )}
 
       {/* Tabs */}
-      <ScrollableTabBar label="Instanzdetails" activeKey={activeTab}>
+      <ScrollableTabBar label={t.detailsNav} activeKey={activeTab}>
           <button
             onClick={() => setActiveTab('overview')}
             aria-current={activeTab === 'overview' ? 'true' : undefined}
@@ -410,7 +421,7 @@ export default function InstanceDetailPage() {
                 : 'border-transparent text-muted hover:text-foreground hover:border-border'
             }`}
           >
-            Übersicht
+            {t.tabOverview}
           </button>
           <button
             onClick={() => setActiveTab('workflows')}
@@ -421,7 +432,7 @@ export default function InstanceDetailPage() {
                 : 'border-transparent text-muted hover:text-foreground hover:border-border'
             }`}
           >
-            Workflows
+            {t.tabWorkflows}
           </button>
           <button
             onClick={() => setActiveTab('errors')}
@@ -432,7 +443,7 @@ export default function InstanceDetailPage() {
                 : 'border-transparent text-muted hover:text-foreground hover:border-border'
             }`}
           >
-            Fehler
+            {t.tabErrors}
           </button>
           <button
             onClick={() => setActiveTab('patterns')}
@@ -443,7 +454,7 @@ export default function InstanceDetailPage() {
                 : 'border-transparent text-muted hover:text-foreground hover:border-border'
             }`}
           >
-            Fehlermuster
+            {t.tabPatterns}
           </button>
           <ServicesTab active={activeTab === 'services'} onClick={() => setActiveTab('services')} />
           {diagnosticsEnabled && (
@@ -456,7 +467,7 @@ export default function InstanceDetailPage() {
                   : 'border-transparent text-muted hover:text-foreground hover:border-border'
               }`}
             >
-              Diagnose
+              {t.tabDiagnostics}
             </button>
           )}
                {companionEnabled && <button
@@ -468,7 +479,7 @@ export default function InstanceDetailPage() {
                      : 'border-transparent text-muted hover:text-foreground hover:border-border'
                  }`}
                >
-                 Companion
+                 {t.tabCompanion}
                </button>}
                {incidentsEnabled && <button
                  onClick={() => setActiveTab('incidents')}
@@ -479,7 +490,7 @@ export default function InstanceDetailPage() {
                      : 'border-transparent text-muted hover:text-foreground hover:border-border'
                  }`}
                >
-                 Incidents
+                 {t.tabIncidents}
                </button>}
                {uptimeEnabled && <button
                  onClick={() => setActiveTab('uptime')}
@@ -490,14 +501,14 @@ export default function InstanceDetailPage() {
                      : 'border-transparent text-muted hover:text-foreground hover:border-border'
                  }`}
                >
-                 Uptime
+                 {t.tabUptime}
                </button>}
       </ScrollableTabBar>
 
       {/* Content */}
       {activeTab === 'overview' && (
         <div className="bg-card rounded-xl border border-border p-8">
-          <h3 className="text-lg font-semibold text-foreground mb-6">Basis-Informationen</h3>
+          <h3 className="text-lg font-semibold text-foreground mb-6">{t.basics}</h3>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
             <div>
               <span className="font-mono text-xs text-muted uppercase tracking-wide">Version</span>
@@ -510,7 +521,7 @@ export default function InstanceDetailPage() {
               </div>
             </div>
             <div>
-              <span className="font-mono text-xs text-muted uppercase tracking-wide">Status</span>
+              <span className="font-mono text-xs text-muted uppercase tracking-wide">{t.columnStatus}</span>
               <div className="mt-1">
                 <span className={`px-2.5 py-0.5 rounded-full text-sm font-medium border ${getStatusColor(instance.status)}`}>
                   {getInstanceStatus(instance.status).label}
@@ -533,22 +544,22 @@ export default function InstanceDetailPage() {
               )}
             </div>
             <div>
-              <span className="font-mono text-xs text-muted uppercase tracking-wide">Zuletzt gesehen</span>
-              <p className="text-foreground font-medium text-lg mt-1">{instance.lastSeenAt ? formatRelativeTime(instance.lastSeenAt) : 'noch nie'}</p>
+              <span className="font-mono text-xs text-muted uppercase tracking-wide">{t.lastSeen}</span>
+              <p className="text-foreground font-medium text-lg mt-1">{instance.lastSeenAt ? formatRelativeTime(instance.lastSeenAt) : t.neverSeen}</p>
               {instance.lastSeenAt && <p className="text-xs text-muted mt-0.5">{formatDate(instance.lastSeenAt)}</p>}
             </div>
             <div>
-              <span className="font-mono text-xs text-muted uppercase tracking-wide">Erstellt am</span>
+              <span className="font-mono text-xs text-muted uppercase tracking-wide">{t.createdAt}</span>
               <p className="text-foreground font-medium text-lg mt-1">{formatDate(instance.createdAt)}</p>
             </div>
             {backupsEnabled && (
               <div>
-                <span className="font-mono text-xs text-muted uppercase tracking-wide">Letztes Backup</span>
+                <span className="font-mono text-xs text-muted uppercase tracking-wide">{t.lastBackup}</span>
                 <p className="text-foreground font-medium text-lg mt-1">
                   {lastBackupData?.lastBackupAt ? (
-                    formatDistanceToNow(new Date(lastBackupData.lastBackupAt), { addSuffix: true, locale: de })
+                    formatDistance(new Date(lastBackupData.lastBackupAt))
                   ) : (
-                    'Nie'
+                    t.never
                   )}
                 </p>
               </div>
@@ -561,7 +572,7 @@ export default function InstanceDetailPage() {
         <div className="bg-card rounded-xl border border-border overflow-hidden">
           <div className="p-4 border-b border-border flex flex-wrap gap-3 justify-between items-center bg-background/50">
             <div className="flex items-center space-x-3">
-              <h3 className="text-lg font-medium text-foreground">Workflows</h3>
+              <h3 className="text-lg font-medium text-foreground">{t.tabWorkflows}</h3>
               <input
                 type="file"
                 ref={fileInputRef}
@@ -573,7 +584,7 @@ export default function InstanceDetailPage() {
                 <button
                   onClick={handleImportClick}
                   disabled={isImporting}
-                  title="Workflow importieren"
+                  title={t.importWorkflow}
                   className="p-1.5 rounded-md text-muted hover:text-primary hover:bg-soft transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isImporting ? (
@@ -596,21 +607,21 @@ export default function InstanceDetailPage() {
                   disabled={isExporting}
                   className="bg-primary text-on-primary px-3 py-1.5 text-xs font-medium rounded-full hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed flex items-center transition-colors"
                 >
-                  {isExporting ? 'Exportiere...' : `Exportieren (${selectedWorkflows.length})`}
+                  {isExporting ? t.exporting : t.exportSelected(selectedWorkflows.length)}
                 </button>
               )}
               <WorkflowCopyAction sourceInstanceId={instanceId} workflowIds={selectedWorkflows} />
               <div className="flex space-x-2">
                 <button
                   onClick={() => setWorkflowFilter('active')}
-                  title={ACTIVE_TOOLTIP}
+                  title={tWorkflows.activeTooltip}
                   className={`px-3 py-1 text-xs font-medium rounded-full transition-all ${
                     workflowFilter === 'active'
                       ? 'bg-primary/10 text-primary'
                       : 'bg-soft text-muted hover:bg-soft'
                   }`}
                 >
-                  Aktiv
+                  {t.filterActive}
                 </button>
                 <button
                   onClick={() => setWorkflowFilter('inactive')}
@@ -620,7 +631,7 @@ export default function InstanceDetailPage() {
                       : 'bg-soft text-muted hover:bg-soft'
                   }`}
                 >
-                  Inaktiv
+                  {t.filterInactive}
                 </button>
                 <button
                   onClick={() => setWorkflowFilter('all')}
@@ -630,7 +641,7 @@ export default function InstanceDetailPage() {
                       : 'bg-soft text-muted hover:bg-soft'
                   }`}
                 >
-                  Alle
+                  {t.filterAll}
                 </button>
                 {archivedSupported && <ArchivedFilter showArchived={showArchived} onChange={setShowArchived} />}
               </div>
@@ -655,9 +666,9 @@ export default function InstanceDetailPage() {
           ) : instance.status === 'locked' ? (
             <LockedState />
           ) : workflowsError ? (
-            <LoadError title="Workflows konnten nicht geladen werden" error={workflowsError} onRetry={() => refetchWorkflows()} retrying={workflowsFetching} />
+            <LoadError title={t.workflowsFailed} error={workflowsError} onRetry={() => refetchWorkflows()} retrying={workflowsFetching} />
           ) : !filteredWorkflows || filteredWorkflows.length === 0 ? (
-            <div className="p-12 text-center text-muted">Keine Workflows gefunden</div>
+            <div className="p-12 text-center text-muted">{t.workflowsEmpty}</div>
           ) : (
             <WorkflowTable
               workflows={filteredWorkflows}
@@ -697,9 +708,9 @@ export default function InstanceDetailPage() {
           ) : instance.status === 'locked' ? (
             <LockedState />
           ) : eventsError ? (
-            <LoadError title="Fehler konnten nicht geladen werden" error={eventsError} onRetry={() => refetchEvents()} retrying={eventsFetching} />
+            <LoadError title={t.errorsFailed} error={eventsError} onRetry={() => refetchEvents()} retrying={eventsFetching} />
           ) : !events || events.length === 0 ? (
-            <div className="p-12 text-center text-muted">Keine Fehler gefunden</div>
+            <div className="p-12 text-center text-muted">{t.errorsEmpty}</div>
           ) : (
             <div className="divide-y divide-border">
               {events.map((event) => (
@@ -723,14 +734,14 @@ export default function InstanceDetailPage() {
                             {event.payload.workflowName}
                           </a>
                         ) : (
-                          event.payload?.workflowName || 'Unbekannter Workflow'
+                          event.payload?.workflowName || t.unknownWorkflow
                         )}
                       </h4>
                     </div>
                   </div>
                   <ErrorHint message={event.payload?.errorMessage} />
                   <p className="text-sm text-muted mb-2 font-mono bg-background p-2 rounded border border-border">
-                    {event.payload?.errorMessage || 'Keine Fehlermeldung verfügbar'}
+                    {event.payload?.errorMessage || t.noErrorMessage}
                   </p>
                   {event.payload?.node && (
                     <p className="text-xs text-muted">
@@ -747,7 +758,7 @@ export default function InstanceDetailPage() {
       {activeTab === 'patterns' && (
         <div className="bg-card rounded-xl border border-border overflow-hidden">
           <div className="p-4 border-b border-border flex flex-wrap gap-3 justify-between items-center bg-background/50">
-            <h3 className="text-lg font-medium text-foreground">Häufigste Fehler</h3>
+            <h3 className="text-lg font-medium text-foreground">{t.patternsTitle}</h3>
             <div className="flex space-x-2">
               {['1d', '14d', '1m', '6m', '12m'].map((range) => (
                 <button
@@ -782,25 +793,25 @@ export default function InstanceDetailPage() {
           ) : instance.status === 'locked' ? (
             <LockedState />
           ) : patternsError ? (
-            <LoadError title="Fehlermuster konnten nicht geladen werden" error={patternsError} onRetry={() => refetchPatterns()} retrying={patternsFetching} />
+            <LoadError title={t.patternsFailed} error={patternsError} onRetry={() => refetchPatterns()} retrying={patternsFetching} />
           ) : !patterns || patterns.length === 0 ? (
-            <div className="p-12 text-center text-muted">Keine Fehlermuster gefunden</div>
+            <div className="p-12 text-center text-muted">{t.patternsEmpty}</div>
           ) : (
             <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-border">
               <thead className="bg-background">
                 <tr>
                   <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">
-                    Fehlermeldung
+                    {t.columnErrorMessage}
                   </th>
                   <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">
-                    Anzahl
+                    {t.columnCount}
                   </th>
                   <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">
-                    Zuletzt aufgetreten
+                    {t.columnLastOccurred}
                   </th>
                   <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">
-                    Betroffene Workflows
+                    {t.columnAffected}
                   </th>
                 </tr>
               </thead>
@@ -828,7 +839,7 @@ export default function InstanceDetailPage() {
                         ))}
                         {pattern.affectedWorkflows.length > 3 && (
                           <span className="px-2 py-0.5 bg-soft rounded text-xs text-muted border border-border">
-                            +{pattern.affectedWorkflows.length - 3} weitere
+                            {t.moreWorkflows(pattern.affectedWorkflows.length - 3)}
                           </span>
                         )}
                       </div>
@@ -845,7 +856,7 @@ export default function InstanceDetailPage() {
       {incidentsEnabled && activeTab === 'incidents' && (
         <div className="bg-card rounded-xl border border-border overflow-hidden">
           <div className="p-4 border-b border-border bg-background/50">
-            <h3 className="text-lg font-medium text-foreground">Incidents</h3>
+            <h3 className="text-lg font-medium text-foreground">{t.tabIncidents}</h3>
           </div>
 
           {incidentsLoading ? (
@@ -865,24 +876,24 @@ export default function InstanceDetailPage() {
           ) : incidentsError ? (
             <div className="p-6">
               <div className="bg-danger/5 border border-danger/20 rounded-lg p-4">
-                <h4 className="text-danger font-semibold mb-1">Incidents konnten nicht geladen werden</h4>
-                <p className="text-danger text-sm">{incidentsError.message || 'Bitte versuche es erneut.'}</p>
+                <h4 className="text-danger font-semibold mb-1">{t.incidentsFailed}</h4>
+                <p className="text-danger text-sm">{incidentsError.message || t.tryAgain}</p>
               </div>
             </div>
           ) : sortedIncidents.length === 0 ? (
-            <div className="p-12 text-center text-muted">Keine Incidents gefunden</div>
+            <div className="p-12 text-center text-muted">{t.incidentsEmpty}</div>
           ) : (
             <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-border">
               <thead className="bg-background">
                 <tr>
-                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">Start</th>
-                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">Ende</th>
-                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">Dauer</th>
-                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">Status</th>
-                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">Message</th>
+                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">{t.columnStart}</th>
+                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">{t.columnEnd}</th>
+                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">{t.columnDuration}</th>
+                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">{t.columnStatus}</th>
+                  <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">{t.columnMessage}</th>
                   {snapshotsEnabled && (
-                    <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">Diagnose</th>
+                    <th className="px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide">{t.columnDiagnostics}</th>
                   )}
                 </tr>
               </thead>
@@ -894,7 +905,7 @@ export default function InstanceDetailPage() {
                     <tr key={incident.id} className="hover:bg-background transition-colors">
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">{formatDate(incident.startedAt)}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">
-                        {incident.resolvedAt ? formatDate(incident.resolvedAt) : 'offen'}
+                        {incident.resolvedAt ? formatDate(incident.resolvedAt) : t.ongoing}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-muted">{formatDowntime(incident.downtimeSeconds)}</td>
                       <td className="px-6 py-4 whitespace-nowrap">
@@ -903,7 +914,7 @@ export default function InstanceDetailPage() {
                             ? 'bg-warning/5 text-warning border-warning/20'
                             : 'bg-primary/5 text-primary border-primary/20'
                         }`}>
-                          {isOpen ? 'Offen' : 'Resolved'}
+                          {isOpen ? t.incidentOpen : t.incidentResolved}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-sm text-muted">{incident.message || '-'}</td>
@@ -914,7 +925,7 @@ export default function InstanceDetailPage() {
                               onClick={() => setOpenSnapshotId(incident.diagnosticSnapshotId)}
                               className="text-primary hover:underline"
                             >
-                              Snapshot anzeigen
+                              {t.showSnapshot}
                             </button>
                           ) : (
                             <span className="text-muted">–</span>
@@ -934,7 +945,7 @@ export default function InstanceDetailPage() {
        {uptimeEnabled && activeTab === 'uptime' && (
          <div className="bg-card rounded-xl border border-border overflow-hidden">
            <div className="p-4 border-b border-border bg-background/50">
-             <h3 className="text-lg font-medium text-foreground">Uptime</h3>
+             <h3 className="text-lg font-medium text-foreground">{t.tabUptime}</h3>
            </div>
 
            {uptimeLoading ? (
@@ -951,17 +962,17 @@ export default function InstanceDetailPage() {
            ) : uptimeError ? (
              <div className="p-6">
                <div className="bg-danger/5 border border-danger/20 rounded-lg p-4">
-                 <h4 className="text-danger font-semibold mb-1">Uptime konnte nicht geladen werden</h4>
-                 <p className="text-danger text-sm">{uptimeError.message || 'Bitte versuche es erneut.'}</p>
+                 <h4 className="text-danger font-semibold mb-1">{t.uptimeFailed}</h4>
+                 <p className="text-danger text-sm">{uptimeError.message || t.tryAgain}</p>
                </div>
              </div>
            ) : !uptimeStats ? (
-             <div className="p-12 text-center text-muted">Keine Uptime-Daten verfügbar</div>
+             <div className="p-12 text-center text-muted">{t.uptimeEmpty}</div>
            ) : (
              <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                {uptimeFields.map((field) => (
                  <div key={field.key} className="rounded-xl border border-border p-4 bg-background">
-                   <p className="font-mono text-[10px] uppercase tracking-wide text-muted sm:text-xs">{field.label}</p>
+                   <p className="font-mono text-[10px] uppercase tracking-wide text-muted sm:text-xs">{t[field.key]}</p>
                    <p className="mt-2 font-display text-3xl font-semibold text-foreground">{formatPercent(uptimeStats[field.key])}</p>
                  </div>
                ))}

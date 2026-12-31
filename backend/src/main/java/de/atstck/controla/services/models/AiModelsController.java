@@ -1,5 +1,6 @@
 package de.atstck.controla.services.models;
 
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.license.CommunityFeatures;
 import de.atstck.controla.license.RequiresFeature;
 import de.atstck.controla.services.ServiceCatalogException;
@@ -37,9 +38,9 @@ public class AiModelsController {
         } catch (NoSuchElementException e) {
             return ResponseEntity.status(404).body(Map.of("error", "Instance not found"));
         } catch (ServiceCatalogException e) {
-            return ResponseEntity.status(502).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(502).body(Map.of("error", ApiMessages.describe(e, ApiMessages.requestLocale())));
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(409).body(Map.of("error", ApiMessages.describe(e, ApiMessages.requestLocale())));
         }
     }
 }
