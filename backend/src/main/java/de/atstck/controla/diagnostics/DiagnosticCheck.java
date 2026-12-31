@@ -1,5 +1,7 @@
 package de.atstck.controla.diagnostics;
 
+import java.util.Locale;
+
 /**
  * Extension point: one check of the instance diagnostic report.
  * Community checks talk to n8n over HTTP; further modules (e.g. Premium with
@@ -16,6 +18,11 @@ public interface DiagnosticCheck {
 
     /** Display title. */
     String title();
+
+    /** Display title in the language of the report; checks without translations keep {@link #title()}. */
+    default String title(Locale locale) {
+        return title();
+    }
 
     /** Order within the category (ascending). */
     default int order() {

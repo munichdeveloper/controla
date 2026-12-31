@@ -1,5 +1,7 @@
 package de.atstck.controla.diagnostics.checks;
 
+import java.util.Locale;
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.diagnostics.DiagnosticCategory;
 import de.atstck.controla.diagnostics.DiagnosticCheck;
 import de.atstck.controla.diagnostics.DiagnosticContext;
@@ -32,7 +34,12 @@ public class N8nHealthCheck implements DiagnosticCheck {
 
     @Override
     public String title() {
-        return "n8n-Health (/healthz)";
+        return title(Locale.GERMAN);
+    }
+
+    @Override
+    public String title(Locale locale) {
+        return ApiMessages.get(locale, "diagnostics.health.title");
     }
 
     @Override
@@ -42,31 +49,32 @@ public class N8nHealthCheck implements DiagnosticCheck {
 
     @Override
     public DiagnosticResult run(DiagnosticContext context) {
+        Locale locale = context.locale();
         HttpProbe.Result result = probe.get(HttpProbeUrls.join(context.baseUrl(), "/healthz"), Map.of());
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("latencyMs", result.latencyMs());
         if (!result.responded()) {
             details.put("error", result.errorMessage());
-            return DiagnosticResult.of(this).details(details).fail(HttpProbe.describe(result.failure()));
+            return DiagnosticResult.of(this, locale).details(details).fail(HttpProbe.describe(result.failure(), locale));
         }
         details.put("httpStatus", result.httpStatus());
         int status = result.httpStatus();
         if (status == 200) {
-            return DiagnosticResult.of(this).details(details).ok("n8n meldet sich gesund.");
+            return DiagnosticResult.of(this, locale).details(details).ok(ApiMessages.get(locale, "diagnostics.health.ok"));
         }
         if (status == 404) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Falls der Health-Pfad umkonfiguriert ist (N8N_ENDPOINT_HEALTH), ist das erwartbar.")
-                    .skipped("Kein Health-Endpunkt unter /healthz gefunden.");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.health.notFound.hint"))
+                    .skipped(ApiMessages.get(locale, "diagnostics.health.notFound"));
         }
         if (status >= 300 && status < 400) {
             details.put("location", result.location());
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Die Basis-URL sollte direkt auf n8n zeigen (ohne Weiterleitung, z. B. https statt http).")
-                    .warn("/healthz leitet weiter (HTTP " + status + ").");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.health.redirect.hint"))
+                    .warn(ApiMessages.get(locale, "diagnostics.health.redirect", status));
         }
-        return DiagnosticResult.of(this).details(details)
-                .hint("n8n-Logs prüfen.")
-                .fail("/healthz antwortet mit HTTP " + status + ".");
+        return DiagnosticResult.of(this, locale).details(details)
+                .hint(ApiMessages.get(locale, "diagnostics.logs.hint"))
+                .fail(ApiMessages.get(locale, "diagnostics.health.status", status));
     }
 }

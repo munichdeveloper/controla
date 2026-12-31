@@ -1,5 +1,6 @@
 package de.atstck.controla.service;
 
+import de.atstck.controla.config.ApiMessages;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
@@ -12,6 +13,8 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 
 @Service
 public class EmailService {
@@ -27,7 +30,7 @@ public class EmailService {
     private String mailFromName;
 
     @Value("${app.email.locale:de_DE}")
-    private String emailLocale;
+    private String emailLocale = "de_DE";
 
     @Value("${app.email.branding:controla}")
     private String emailBranding;
@@ -41,7 +44,7 @@ public class EmailService {
      */
     public void sendPasswordResetEmail(String toEmail, String username, String resetUrl) {
         try {
-            String subject = getLocalizedSubject();
+            String subject = ApiMessages.get(mailLocale(), "mail.passwordReset.subject");
             String htmlContent = loadEmailTemplate(username, resetUrl);
 
             sendHtmlEmail(toEmail, subject, htmlContent);
@@ -57,20 +60,19 @@ public class EmailService {
      */
     public void sendAlertEmailVerificationEmail(String toEmail, String confirmUrl, int validityHours) {
         try {
+            Locale locale = mailLocale();
             String html = "<!DOCTYPE html>" +
-                    "<html lang=\"de\"><head><meta charset=\"UTF-8\"></head><body>" +
-                    "<h2>Alarm-E-Mail-Adresse bestätigen</h2>" +
-                    "<p>Hallo,</p>" +
-                    "<p>diese Adresse wurde in Controla als Empfänger für Alarm-Benachrichtigungen eingetragen. " +
-                    "Bitte bestätigen Sie die Adresse, damit Controla Alarme an sie senden darf.</p>" +
-                    "<p><a href=\"" + confirmUrl + "\">Adresse bestätigen</a></p>" +
-                    "<p>Oder kopieren Sie diesen Link in Ihren Browser:<br>" + confirmUrl + "</p>" +
-                    "<p>Dieser Link ist " + validityHours + " Stunden gültig.</p>" +
-                    "<p>Falls Sie diese Adresse nicht eingetragen haben, können Sie diese E-Mail ignorieren. " +
-                    "Es werden dann keine Alarme an Sie gesendet.</p>" +
-                    "<p>Mit freundlichen Grüßen,<br>Ihr Controla Team</p>" +
+                    "<html lang=\"" + locale.getLanguage() + "\"><head><meta charset=\"UTF-8\"></head><body>" +
+                    "<h2>" + ApiMessages.get(locale, "mail.verification.heading") + "</h2>" +
+                    "<p>" + ApiMessages.get(locale, "mail.verification.greeting") + "</p>" +
+                    "<p>" + ApiMessages.get(locale, "mail.verification.intro") + "</p>" +
+                    "<p><a href=\"" + confirmUrl + "\">" + ApiMessages.get(locale, "mail.verification.action") + "</a></p>" +
+                    "<p>" + ApiMessages.get(locale, "mail.verification.copyLink") + "<br>" + confirmUrl + "</p>" +
+                    "<p>" + ApiMessages.get(locale, "mail.verification.validity", validityHours) + "</p>" +
+                    "<p>" + ApiMessages.get(locale, "mail.verification.ignore") + "</p>" +
+                    "<p>" + ApiMessages.get(locale, "mail.verification.signature") + "</p>" +
                     "</body></html>";
-            sendHtmlEmail(toEmail, "Controla: Alarm-E-Mail-Adresse bestätigen", html);
+            sendHtmlEmail(toEmail, ApiMessages.get(locale, "mail.verification.subject"), html);
             log.info("Alert email verification sent");
         } catch (Exception e) {
             log.error("Failed to send alert email verification", e);
@@ -78,53 +80,54 @@ public class EmailService {
         }
     }
 
+    private Locale mailLocale() {
+        return ApiMessages.fromSetting(emailLocale);
+    }
+
     /**
      * Lädt das E-Mail-Template und ersetzt Platzhalter
      */
     private String loadEmailTemplate(String username, String resetUrl) {
-        String templatePath = String.format("email-templates/%s/%s/password-reset/email.html",
-                emailLocale, emailBranding);
+        // Settings like "en" or "en-GB" have no template directory of their own.
+        List<String> directories = Locale.ENGLISH.equals(mailLocale())
+                ? List.of(emailLocale, "en_US")
+                : List.of(emailLocale);
 
-        try {
-            ClassPathResource resource = new ClassPathResource(templatePath);
-            String template = new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        for (String directory : directories) {
+            String templatePath = String.format("email-templates/%s/%s/password-reset/email.html",
+                    directory, emailBranding);
+            try {
+                ClassPathResource resource = new ClassPathResource(templatePath);
+                String template = new String(resource.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
 
-            // Platzhalter ersetzen
-            template = template.replace("{{username}}", username);
-            template = template.replace("{{resetUrl}}", resetUrl);
+                // Platzhalter ersetzen
+                template = template.replace("{{username}}", username);
+                template = template.replace("{{resetUrl}}", resetUrl);
 
-            return template;
-        } catch (IOException e) {
-            log.warn("Template not found: {}, using fallback", templatePath);
-            return getFallbackTemplate(username, resetUrl);
+                return template;
+            } catch (IOException e) {
+                log.warn("Template not found: {}", templatePath);
+            }
         }
+        return getFallbackTemplate(username, resetUrl);
     }
 
     /**
      * Fallback-Template, falls keine spezifische Vorlage gefunden wird
      */
     private String getFallbackTemplate(String username, String resetUrl) {
+        Locale locale = mailLocale();
         return "<!DOCTYPE html>" +
                 "<html><head><meta charset=\"UTF-8\"></head><body>" +
-                "<h2>Passwort zurücksetzen</h2>" +
-                "<p>Hallo " + username + ",</p>" +
-                "<p>Sie haben eine Anfrage zum Zurücksetzen Ihres Passworts gestellt.</p>" +
-                "<p>Klicken Sie auf den folgenden Link, um Ihr Passwort zurückzusetzen:</p>" +
+                "<h2>" + ApiMessages.get(locale, "mail.passwordReset.heading") + "</h2>" +
+                "<p>" + ApiMessages.get(locale, "mail.passwordReset.greeting", username) + "</p>" +
+                "<p>" + ApiMessages.get(locale, "mail.passwordReset.intro") + "</p>" +
+                "<p>" + ApiMessages.get(locale, "mail.passwordReset.action") + "</p>" +
                 "<p><a href=\"" + resetUrl + "\">" + resetUrl + "</a></p>" +
-                "<p>Dieser Link ist 24 Stunden gültig.</p>" +
-                "<p>Falls Sie diese Anfrage nicht gestellt haben, können Sie diese E-Mail ignorieren.</p>" +
-                "<p>Mit freundlichen Grüßen,<br>Ihr controla Team</p>" +
+                "<p>" + ApiMessages.get(locale, "mail.passwordReset.validity") + "</p>" +
+                "<p>" + ApiMessages.get(locale, "mail.passwordReset.ignore") + "</p>" +
+                "<p>" + ApiMessages.get(locale, "mail.passwordReset.signature") + "</p>" +
                 "</body></html>";
-    }
-
-    /**
-     * Gibt den lokalisierten Betreff zurück
-     */
-    private String getLocalizedSubject() {
-        if (emailLocale.startsWith("en")) {
-            return "Password Reset Request";
-        }
-        return "Passwort zurücksetzen";
     }
 
     /**

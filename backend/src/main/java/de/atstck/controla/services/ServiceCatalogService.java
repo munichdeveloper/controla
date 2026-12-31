@@ -1,5 +1,6 @@
 package de.atstck.controla.services;
 
+import de.atstck.controla.config.LocalizedIllegalStateException;
 import de.atstck.controla.instance.Instance;
 import de.atstck.controla.instance.InstanceCredentialService;
 import de.atstck.controla.instance.InstanceRepository;
@@ -60,8 +61,8 @@ public class ServiceCatalogService {
 
     /**
      * @throws NoSuchElementException   unknown instance or instance of another tenant
-     * @throws IllegalStateException    instance is archived (German message)
-     * @throws ServiceCatalogException  n8n unreachable or API key rejected (German message)
+     * @throws IllegalStateException    instance is archived (message translatable)
+     * @throws ServiceCatalogException  n8n unreachable or API key rejected (message translatable)
      */
     public ServiceCatalogDto catalogForCurrentTenant(String externalId, boolean refresh) {
         return toDto(externalId, scanForCurrentTenant(externalId, refresh).scan());
@@ -82,7 +83,7 @@ public class ServiceCatalogService {
         Instance instance = instanceRepository.findByExternalIdAndTenantId(externalId, tenantId)
                 .orElseThrow(() -> new NoSuchElementException("Instance not found"));
         if (instance.getArchivedAt() != null) {
-            throw new IllegalStateException("Die Überwachung dieser Instanz ist pausiert. Dienste können nicht ermittelt werden.");
+            throw new LocalizedIllegalStateException("services.paused");
         }
         String cacheKey = tenantId + "/" + externalId;
         Instant now = clock.instant();
@@ -98,7 +99,7 @@ public class ServiceCatalogService {
     private Scan scan(Instance instance, Instant now) {
         String apiKey = credentialService.getDecryptedApiKey(instance);
         if (apiKey == null) {
-            throw new ServiceCatalogException("Der API-Key dieser Instanz ist nicht verfügbar. Bitte den API-Key neu hinterlegen.");
+            throw ServiceCatalogException.localized("services.apiKeyUnavailable");
         }
         List<Map<String, Object>> workflows;
         try {
@@ -107,7 +108,7 @@ public class ServiceCatalogService {
             // never log the exception message/stack: it may carry request details
             logger.warn("Reading workflows for service catalog failed: instanceId={}, error={}",
                     instance.getExternalId(), e.getClass().getSimpleName());
-            throw new ServiceCatalogException("n8n ist nicht erreichbar oder der API-Key ist ungültig. Bitte Adresse und API-Key der Instanz prüfen.");
+            throw ServiceCatalogException.localized("services.n8nUnavailable");
         }
         List<Map<String, Object>> list = workflows == null ? List.of() : workflows;
         return new Scan(now, list.size(), detector.detect(list), now.plus(CACHE_TTL), list);

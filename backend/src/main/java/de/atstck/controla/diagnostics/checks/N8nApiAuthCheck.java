@@ -1,5 +1,7 @@
 package de.atstck.controla.diagnostics.checks;
 
+import java.util.Locale;
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.diagnostics.DiagnosticCategory;
 import de.atstck.controla.diagnostics.DiagnosticCheck;
 import de.atstck.controla.diagnostics.DiagnosticContext;
@@ -35,7 +37,12 @@ public class N8nApiAuthCheck implements DiagnosticCheck {
 
     @Override
     public String title() {
-        return "API-Zugriff (API-Key)";
+        return title(Locale.GERMAN);
+    }
+
+    @Override
+    public String title(Locale locale) {
+        return ApiMessages.get(locale, "diagnostics.apiAuth.title");
     }
 
     @Override
@@ -45,11 +52,12 @@ public class N8nApiAuthCheck implements DiagnosticCheck {
 
     @Override
     public DiagnosticResult run(DiagnosticContext context) {
+        Locale locale = context.locale();
         String apiKey = context.apiKey();
         if (apiKey == null || apiKey.isBlank()) {
-            return DiagnosticResult.of(this)
-                    .hint("API-Key in den Instanz-Einstellungen neu hinterlegen.")
-                    .fail("Für die Instanz ist kein lesbarer API-Key gespeichert.");
+            return DiagnosticResult.of(this, locale)
+                    .hint(ApiMessages.get(locale, "diagnostics.apiAuth.noKey.hint"))
+                    .fail(ApiMessages.get(locale, "diagnostics.apiAuth.noKey"));
         }
         HttpProbe.Result result = probe.get(
                 HttpProbeUrls.join(context.baseUrl(), "/api/v1/workflows?limit=1"),
@@ -58,30 +66,30 @@ public class N8nApiAuthCheck implements DiagnosticCheck {
         details.put("latencyMs", result.latencyMs());
         if (!result.responded()) {
             details.put("error", result.errorMessage());
-            return DiagnosticResult.of(this).details(details).fail(HttpProbe.describe(result.failure()));
+            return DiagnosticResult.of(this, locale).details(details).fail(HttpProbe.describe(result.failure(), locale));
         }
         int status = result.httpStatus();
         details.put("httpStatus", status);
         if (status == 200) {
-            return DiagnosticResult.of(this).details(details).ok("Der API-Key ist gültig.");
+            return DiagnosticResult.of(this, locale).details(details).ok(ApiMessages.get(locale, "diagnostics.apiAuth.ok"));
         }
         if (status == 401 || status == 403) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("In n8n unter Settings → n8n API einen neuen Key erzeugen und in Controla hinterlegen.")
-                    .fail("Der API-Key wird abgelehnt (HTTP " + status + ") – ungültig oder abgelaufen.");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.apiAuth.rejected.hint"))
+                    .fail(ApiMessages.get(locale, "diagnostics.apiAuth.rejected", status));
         }
         if (status == 404) {
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Prüfen, ob N8N_PUBLIC_API_DISABLED gesetzt ist bzw. die Basis-URL auf n8n zeigt.")
-                    .fail("Die n8n Public API ist nicht erreichbar (HTTP 404).");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.apiAuth.notFound.hint"))
+                    .fail(ApiMessages.get(locale, "diagnostics.apiAuth.notFound"));
         }
         if (status >= 300 && status < 400) {
             details.put("location", result.location());
-            return DiagnosticResult.of(this).details(details)
-                    .hint("Basis-URL auf das Weiterleitungsziel ändern; der API-Key wird an Weiterleitungen nicht mitgesendet.")
-                    .warn("Die API leitet weiter (HTTP " + status + ").");
+            return DiagnosticResult.of(this, locale).details(details)
+                    .hint(ApiMessages.get(locale, "diagnostics.apiAuth.redirect.hint"))
+                    .warn(ApiMessages.get(locale, "diagnostics.apiAuth.redirect", status));
         }
-        return DiagnosticResult.of(this).details(details)
-                .warn("Die API antwortet mit HTTP " + status + ".");
+        return DiagnosticResult.of(this, locale).details(details)
+                .warn(ApiMessages.get(locale, "diagnostics.apiAuth.status", status));
     }
 }

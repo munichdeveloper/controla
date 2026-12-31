@@ -57,4 +57,17 @@ class AlertSettingsControllerTest {
         org.mockito.Mockito.reset(service);
         mvc.perform(post("/api/alerts/email/resend")).andExpect(status().isNoContent());
     }
+
+    @Test
+    void errorMessagesFollowAcceptLanguage() throws Exception {
+        doThrow(new AlertSettingsService.ResendTooFrequentException()).when(service).resendVerification();
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/alerts/email/resend").header("Accept-Language", "en"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.message").value(
+                                "Please wait at least 60 seconds before requesting the confirmation email again."));
+    }
 }

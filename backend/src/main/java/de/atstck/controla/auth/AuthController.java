@@ -1,5 +1,6 @@
 package de.atstck.controla.auth;
 
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.dto.*;
 import de.atstck.controla.passwordreset.PasswordResetService;
 import de.atstck.controla.security.CryptoService;
@@ -100,11 +101,11 @@ public class AuthController {
 
         } catch (BadCredentialsException e) {
             log.warn("Bad credentials for user: {}", request.getUsername());
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Ungültige Anmeldedaten");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(text("auth.invalidCredentials"));
         } catch (Exception e) {
             log.error("Login failed for user: {}", request.getUsername(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Login fehlgeschlagen: " + e.getMessage());
+                    .body(text("auth.loginFailedWithReason", e.getMessage()));
         }
     }
 
@@ -118,12 +119,12 @@ public class AuthController {
         try {
             // Prüfen ob Username bereits existiert
             if (userRepository.existsByUsername(request.getUsername())) {
-                return ResponseEntity.status(HttpStatus.CONFLICT).body("Username bereits vergeben");
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(text("auth.usernameTaken"));
             }
 
             // Prüfen ob Email bereits existiert
             if (userRepository.existsByEmail(request.getEmail())) {
-                return ResponseEntity.status(HttpStatus.CONFLICT).body("Email bereits vergeben");
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(text("auth.emailTaken"));
             }
 
             User user = new User();
@@ -142,11 +143,11 @@ public class AuthController {
 
             userRepository.save(user);
 
-            return ResponseEntity.status(HttpStatus.CREATED).body("Benutzer erfolgreich registriert");
+            return ResponseEntity.status(HttpStatus.CREATED).body(text("auth.registered"));
         } catch (Exception e) {
             log.error("Registration failed", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Registrierung fehlgeschlagen: " + e.getMessage());
+                    .body(text("auth.registrationFailed", e.getMessage()));
         }
     }
 
@@ -172,7 +173,7 @@ public class AuthController {
 
             return ResponseEntity.ok(response);
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Nicht authentifiziert");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(text("auth.notAuthenticated"));
         }
     }
 
@@ -187,7 +188,12 @@ public class AuthController {
         // Service-Methode gibt immer erfolgreich zurück (Timing-Attack-Schutz)
         passwordResetService.requestPasswordReset(request.getEmail());
 
-        return ResponseEntity.ok("Falls die E-Mail-Adresse in unserem System existiert, wurde eine E-Mail zum Zurücksetzen des Passworts gesendet.");
+        return ResponseEntity.ok(text("auth.resetRequested"));
+    }
+
+    /** Response text in the language of the request. */
+    private static String text(String key, Object... args) {
+        return ApiMessages.get(ApiMessages.requestLocale(), key, args);
     }
 
     /**
@@ -199,14 +205,14 @@ public class AuthController {
         try {
             passwordResetService.resetPassword(request.getToken(), request.getNewPassword());
             log.info("Password reset successful for token");
-            return ResponseEntity.ok("Passwort erfolgreich zurückgesetzt");
+            return ResponseEntity.ok(text("auth.passwordReset"));
         } catch (IllegalArgumentException e) {
             log.warn("Password reset failed: {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiMessages.describe(e, ApiMessages.requestLocale()));
         } catch (Exception e) {
             log.error("Password reset failed", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Fehler beim Zurücksetzen des Passworts");
+                    .body(text("auth.passwordResetFailed"));
         }
     }
 
@@ -220,7 +226,7 @@ public class AuthController {
         if (isValid) {
             return ResponseEntity.ok().build();
         } else {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Token ist ungültig oder abgelaufen");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(text("auth.resetTokenInvalid"));
         }
     }
 }

@@ -1,5 +1,6 @@
 package de.atstck.controla.alerts;
 
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.dto.AlertSettingsDto;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,10 @@ public class AlertSettingsController {
 
     public AlertSettingsController(AlertSettingsService alertSettingsService) {
         this.alertSettingsService = alertSettingsService;
+    }
+
+    private static String localized(Exception e) {
+        return ApiMessages.describe(e, ApiMessages.requestLocale());
     }
 
     /**
@@ -46,7 +51,7 @@ public class AlertSettingsController {
             AlertSettingsDto updated = alertSettingsService.updateAlertSettings(settings);
             return ResponseEntity.ok(updated);
         } catch (IllegalStateException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return ResponseEntity.badRequest().body(localized(e));
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }
@@ -62,7 +67,7 @@ public class AlertSettingsController {
             String address = alertSettingsService.confirmEmail(request != null ? request.token() : null);
             return ResponseEntity.ok(Map.of("address", address));
         } catch (AlertSettingsService.InvalidVerificationTokenException e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("message", localized(e)));
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }
@@ -78,11 +83,11 @@ public class AlertSettingsController {
             alertSettingsService.resendVerification();
             return ResponseEntity.noContent().build();
         } catch (AlertSettingsService.ResendTooFrequentException e) {
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of("message", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of("message", localized(e)));
         } catch (AlertSettingsService.VerificationNotPendingException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", localized(e)));
         } catch (AlertSettingsService.VerificationMailFailedException e) {
-            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("message", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("message", localized(e)));
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }
