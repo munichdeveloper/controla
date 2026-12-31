@@ -15,7 +15,7 @@ Controla is a self-hosted operations dashboard that shows you when your n8n inst
 * **Instance management:** API key permission check, archive, restore, delete and manual workflow export (ZIP).
 * **Two-factor login:** TOTP with recovery codes.
 
-Controla works next to n8n. It does not replace it and is not a workflow builder. The user interface is currently in German.
+Controla works next to n8n. It does not replace it and is not a workflow builder. The user interface is available in German and English: it follows the language of your browser (German if the first preferred language is German, otherwise English), and you can switch it at any time.
 
 ## Quick start
 

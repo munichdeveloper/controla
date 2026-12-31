@@ -97,7 +97,10 @@ export function germanTexts(root) {
   const german = /[äöüÄÖÜß]|(?<![\w.-])(?:und|oder|nicht|der|das|wird|werden|ist|mit|von|für|auf|aus|Fehler|Keine?|Instanz(?:en)?|Dienste?|Zustand|Ziel|Termin|Ersatz|Stufe|Knoten|Modelle?|Bericht|Warnung|Vergleich|Quelle|Zugangsdaten|Kopieren|Abbrechen|Speichern|Datum|Verbindung|Zeilen|Aktion|Ordner|Aktualisieren|Herunterladen|Restart-Policy|CPU-Limit|Healthcheck|Block-I\/O)(?![\w.-])/;
   const found = [];
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* text nodes */);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node.textContent);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    // Inline scripts of Next.js are no interface text.
+    if (!node.parentElement?.closest('script, style')) found.push(node.textContent);
+  }
   for (const element of [root, ...root.querySelectorAll('[aria-label], [title], [placeholder]')]) {
     for (const name of ['aria-label', 'title', 'placeholder']) found.push(element.getAttribute(name) ?? '');
   }

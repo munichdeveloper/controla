@@ -1,6 +1,6 @@
 'use client';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -11,9 +11,10 @@ import { editionLabel, HOSTED_OFFER_NAME } from '@/lib/license/edition';
 import { getVersion } from '@/lib/api';
 import { Brand } from '@/components/Brand';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { FEATURES, SYSTEM_UPDATE_CHECK, SYSTEM_VERSION } from '@/lib/license/features';
 import { UpdateHint, useSystemVersion } from '@/components/UpdateHint';
-import { messagesFor, useMessages } from '@/lib/i18n';
+import { getLocale, messagesFor, subscribeLocale, useMessages, useRevealPage } from '@/lib/i18n';
 import { shell } from '@/lib/i18n/messages/shell';
 
 const allLinks = [
@@ -33,6 +34,36 @@ const AUTH_ROUTES = ['/login', '/forgot-password', '/reset-password', '/settings
 export function isAuthRoute(pathname: string | null) {
   if (!pathname) return false;
   return AUTH_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+}
+
+// Queries whose answers contain texts from the backend, in the language of the request.
+const LOCALIZED_QUERIES: readonly unknown[] = [
+  'diagnostics', 'diagnosticSnapshot', 'companionLogs', 'serviceProbeTypes', 'instanceServices',
+];
+
+export function reloadOnLocaleChange(queryClient: QueryClient) {
+  const filters = { predicate: (query: { queryKey: readonly unknown[] }) => LOCALIZED_QUERIES.includes(query.queryKey[0]) };
+  let current = getLocale();
+  return subscribeLocale(() => {
+    if (getLocale() === current) return;
+    current = getLocale();
+    // Cancel first: a first load still in flight would otherwise be reused in the old language.
+    void queryClient.cancelQueries(filters).then(() => queryClient.invalidateQueries(filters));
+  });
+}
+
+function LocaleEffects() {
+  const queryClient = useQueryClient();
+  useRevealPage();
+  useEffect(() => reloadOnLocaleChange(queryClient), [queryClient]);
+  return null;
+}
+
+// Pages without header carry the switcher in their top corner.
+function AuthPageLanguageSwitcher() {
+  const pathname = usePathname();
+  if (!isAuthRoute(pathname)) return null;
+  return <LanguageSwitcher className="absolute right-4 top-4" />;
 }
 
 function isActive(pathname: string | null, href: string) {
@@ -121,6 +152,8 @@ function Navigation() {
                 {t.upgrade}
               </a>
             )}
+            {/* Below lg the header has no room; the switcher is in the menu there. */}
+            <LanguageSwitcher className="hidden shrink-0 lg:inline-flex" />
             <ThemeToggle className="shrink-0" />
             <span className="hidden max-w-[14rem] truncate text-sm text-muted lg:inline" title={user?.username}>
               {user?.username}
@@ -156,6 +189,10 @@ function Navigation() {
               </Link>
             ))}
             <div className="mt-2 flex items-center justify-between gap-3 border-t border-border px-3 pt-3 text-sm text-muted">
+              <span>{t.language}</span>
+              <LanguageSwitcher />
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-3 px-3 text-sm text-muted">
               <span className="truncate">{user?.username}</span>
               <button type="button" onClick={logout} className="rounded-lg border border-border px-4 py-2 font-medium text-foreground">
                 {t.logout}
@@ -257,7 +294,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <AuthProvider>
         <LicenseProvider>
           <ThemeProvider>
-            <div className="flex min-h-screen flex-col">
+            <LocaleEffects />
+            <div className="relative flex min-h-screen flex-col">
               <a
                 href="#main-content"
                 className="sr-only focus:not-sr-only focus:block focus:bg-foreground focus:p-4 focus:text-background"
@@ -265,6 +303,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {t.skipToContent}
               </a>
               <Navigation />
+              <AuthPageLanguageSwitcher />
               <UpdateHint />
               <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-5 py-10 sm:px-8">
                 <AuthGuard>{children}</AuthGuard>
