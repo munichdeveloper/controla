@@ -1,5 +1,6 @@
 package de.atstck.controla.passwordreset;
 
+import de.atstck.controla.config.LocalizedIllegalArgumentException;
 import de.atstck.controla.service.EmailService;
 import de.atstck.controla.security.SessionVersionService;
 import de.atstck.controla.user.User;
@@ -93,10 +94,10 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     @Transactional
     public void resetPassword(String token, String newPassword) {
         PasswordResetToken resetToken = tokenRepository.findByToken(token)
-                .orElseThrow(() -> new IllegalArgumentException("Ungültiger oder abgelaufener Token"));
+                .orElseThrow(() -> new LocalizedIllegalArgumentException("passwordReset.unknownToken"));
 
         if (!resetToken.isValid()) {
-            throw new IllegalArgumentException("Token ist ungültig oder bereits verwendet");
+            throw new LocalizedIllegalArgumentException("passwordReset.usedToken");
         }
 
         User user = resetToken.getUser();

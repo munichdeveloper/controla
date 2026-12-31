@@ -128,4 +128,17 @@ class ServiceCatalogControllerTest {
                 .withConfiguration(AutoConfigurations.of(ServiceProbeConfiguration.class))
                 .run(context -> assertThat(context.getBean(ServiceProbeStatusProvider.class)).isSameAs(own));
     }
+
+    @Test
+    void errorsFollowAcceptLanguage() throws Exception {
+        when(n8n.getRawWorkflows(anyString(), anyString())).thenThrow(new RuntimeException("down"));
+        mvc.perform(get("/api/instances/i1/services").header("Accept-Language", "en"))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.startsWith("n8n is not reachable")));
+
+        instance.setArchivedAt(java.time.Instant.now());
+        mvc.perform(get("/api/instances/i1/services").header("Accept-Language", "en"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.startsWith("Monitoring of this instance")));
+    }
 }

@@ -1,12 +1,16 @@
 package de.atstck.controla.security;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import de.atstck.controla.instance.Instance;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -32,9 +36,21 @@ class InstanceApiKeyMigrationTest {
     private CryptoService cryptoService;
     private InstanceApiKeyMigration migration;
 
+    // The log assertions apply to the production level. Another test in the same JVM can reset logback
+    // to DEBUG, where Spring logs the values set by ReflectionTestUtils and rollback exceptions.
+    private final Logger rootLogger = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+    private Level previousLevel;
+
+    @AfterEach
+    void restoreLogLevel() {
+        rootLogger.setLevel(previousLevel);
+    }
+
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
+        previousLevel = rootLogger.getLevel();
+        rootLogger.setLevel(Level.INFO);
         entityManager = mock(EntityManager.class);
         TypedQuery<Long> query = mock(TypedQuery.class);
         when(entityManager.createQuery("select i.id from Instance i", Long.class)).thenReturn(query);
