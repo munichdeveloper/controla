@@ -1,5 +1,6 @@
 package de.atstck.controla.diagnostics;
 
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.instance.Instance;
 import de.atstck.controla.instance.InstanceCredentialService;
 import de.atstck.controla.instance.InstanceRepository;
@@ -19,8 +20,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -52,7 +55,7 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
     private final Duration cacheTtl;
     private final Clock clock;
     private final ExecutorService executor;
-    private final Map<String, CachedReport> cache = new ConcurrentHashMap<>();
+    private final Map<CacheKey, CachedReport> cache = new ConcurrentHashMap<>();
 
     @Override
     public void onArchived(Instance instance) { evict(instance); }
@@ -64,7 +67,9 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
     public void beforeDelete(Instance instance, InstanceDeleteOptions options) { evict(instance); }
 
     private void evict(Instance instance) {
-        cache.remove(instance.getTenantId() + "/" + instance.getExternalId());
+        // All languages of the instance.
+        cache.keySet().removeIf(key -> Objects.equals(key.tenantId(), instance.getTenantId())
+                && Objects.equals(key.externalId(), instance.getExternalId()));
     }
 
     @Autowired
@@ -103,23 +108,30 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
 
     /**
      * Report for an instance of the current tenant; results are cached for a
-     * few seconds so repeated clicks do not hammer n8n.
+     * few seconds so repeated clicks do not hammer n8n. The language is the one of the
+     * current request (German outside of a request).
      *
      * @throws NoSuchElementException if the instance does not exist for the current tenant
      */
     public DiagnosticReportDto runForCurrentTenant(String externalId) {
+        return runForCurrentTenant(externalId, ApiMessages.requestLocale());
+    }
+
+    /** Like {@link #runForCurrentTenant(String)} with an explicit language. */
+    public DiagnosticReportDto runForCurrentTenant(String externalId, Locale requestedLocale) {
+        Locale locale = ApiMessages.supported(requestedLocale);
         String tenantId = TenantContext.getTenantId();
         Instance instance = instanceRepository.findByExternalIdAndTenantId(externalId, tenantId)
                 .orElseThrow(() -> new NoSuchElementException("Instance not found: " + externalId));
 
-        if (instance.getArchivedAt() != null) return run(instance, tenantId);
-        String cacheKey = tenantId + "/" + externalId;
+        if (instance.getArchivedAt() != null) return run(instance, tenantId, locale);
+        CacheKey cacheKey = new CacheKey(tenantId, externalId, locale);
         CachedReport cached = cache.get(cacheKey);
         Instant now = clock.instant();
         if (cached != null && cached.expiresAt().isAfter(now)) {
             return cached.report();
         }
-        DiagnosticReportDto report = run(instance, tenantId);
+        DiagnosticReportDto report = run(instance, tenantId, locale);
         Instant finished = clock.instant();
         cache.values().removeIf(entry -> !entry.expiresAt().isAfter(finished));
         cache.put(cacheKey, new CachedReport(report, finished.plus(cacheTtl)));
@@ -132,6 +144,11 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
      * including {@code appliesTo} and the conclusion providers, is bounded by {@code totalTimeout}.
      */
     public DiagnosticReportDto run(Instance instance, String tenantId) {
+        return run(instance, tenantId, ApiMessages.requestLocale());
+    }
+
+    /** Like {@link #run(Instance, String)} with an explicit language. */
+    public DiagnosticReportDto run(Instance instance, String tenantId, Locale locale) {
         Instant startedAt = clock.instant();
         if (instance.getArchivedAt() != null) {
             return new DiagnosticReportDto(instance.getExternalId(), startedAt, 0,
@@ -140,7 +157,7 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
         long started = System.nanoTime();
         long deadline = started + totalTimeout.toNanos();
         DiagnosticContext context = new DiagnosticContext(
-                instance, () -> credentialService.getDecryptedApiKey(instance), tenantId, startedAt);
+                instance, () -> credentialService.getDecryptedApiKey(instance), tenantId, startedAt, locale);
 
         List<DiagnosticCheck> applicable = new ArrayList<>();
         for (DiagnosticCheck check : checks) {
@@ -213,7 +230,7 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
                 Future<DiagnosticResult> future = futures.get(i);
                 DiagnosticCheck check = applicable.get(i);
                 if (future.isDone()) {
-                    results[i] = completed(check, future);
+                    results[i] = completed(check, future, context.locale());
                     pending--;
                     continue;
                 }
@@ -221,11 +238,10 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
                 if (now - deadline >= 0 || now - checkDeadline >= 0) {
                     future.cancel(true);
                     long ranFor = running[i] ? now - startedAt[i] : 0;
-                    results[i] = DiagnosticResult.of(check)
-                            .hint("Ein langsames n8n ist selbst ein Befund; hohe Latenzen anderer Prüfungen deuten auf dieselbe Ursache hin.")
-                            .incomplete("Zeitüberschreitung: Die Prüfung hat nicht innerhalb von "
-                                    + Math.max(1, checkTimeout.toSeconds())
-                                    + " s geantwortet – die Instanz ist möglicherweise ausgelastet.")
+                    results[i] = DiagnosticResult.of(check, context.locale())
+                            .hint(ApiMessages.get(context.locale(), "diagnostics.incomplete.hint"))
+                            .incomplete(ApiMessages.get(context.locale(), "diagnostics.incomplete.timeout",
+                                    Math.max(1, checkTimeout.toSeconds())))
                             .withDuration(TimeUnit.NANOSECONDS.toMillis(ranFor));
                     pending--;
                     continue;
@@ -250,7 +266,8 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
                 for (int i = 0; i < count; i++) {
                     if (results[i] == null) {
                         futures.get(i).cancel(true);
-                        results[i] = DiagnosticResult.of(applicable.get(i)).incomplete("Prüfung abgebrochen.");
+                        results[i] = DiagnosticResult.of(applicable.get(i), context.locale())
+                                .incomplete(ApiMessages.get(context.locale(), "diagnostics.incomplete.aborted"));
                     }
                 }
                 break;
@@ -259,14 +276,14 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
         return new ArrayList<>(List.of(results));
     }
 
-    private static DiagnosticResult completed(DiagnosticCheck check, Future<DiagnosticResult> future) {
+    private static DiagnosticResult completed(DiagnosticCheck check, Future<DiagnosticResult> future, Locale locale) {
         try {
             return future.get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return DiagnosticResult.of(check).incomplete("Prüfung abgebrochen.");
+            return DiagnosticResult.of(check, locale).incomplete(ApiMessages.get(locale, "diagnostics.incomplete.aborted"));
         } catch (Exception e) {
-            return DiagnosticResult.of(check).error("Prüfung fehlgeschlagen: " + e.getMessage());
+            return DiagnosticResult.of(check, locale).error(ApiMessages.get(locale, "diagnostics.check.failed", e.getMessage()));
         }
     }
 
@@ -315,8 +332,8 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
             return result.withDuration(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
         } catch (Exception e) {
             logger.warn("Diagnostic check {} failed for instance {}: {}", check.id(), context.externalId(), e.toString());
-            return DiagnosticResult.of(check)
-                    .error("Prüfung fehlgeschlagen: " + e.getMessage())
+            return DiagnosticResult.of(check, context.locale())
+                    .error(ApiMessages.get(context.locale(), "diagnostics.check.failed", e.getMessage()))
                     .withDuration(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
         } finally {
             TenantContext.clear();
@@ -330,6 +347,9 @@ public class InstanceDiagnosticsService implements InstanceLifecycleListener {
     @PreDestroy
     void shutdown() {
         executor.shutdownNow();
+    }
+
+    private record CacheKey(String tenantId, String externalId, Locale locale) {
     }
 
     private record CachedReport(DiagnosticReportDto report, Instant expiresAt) {

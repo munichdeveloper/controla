@@ -1,8 +1,10 @@
 package de.atstck.controla.diagnostics;
 
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.instance.Instance;
 
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,14 +22,29 @@ public final class DiagnosticContext {
     private final Supplier<String> apiKeySupplier;
     private final String tenantId;
     private final Instant startedAt;
+    private final Locale locale;
     private final Map<String, CompletableFuture<Object>> shared = new ConcurrentHashMap<>();
     private volatile String apiKey;
 
     public DiagnosticContext(Instance instance, Supplier<String> apiKeySupplier, String tenantId, Instant startedAt) {
+        this(instance, apiKeySupplier, tenantId, startedAt, Locale.GERMAN);
+    }
+
+    public DiagnosticContext(Instance instance, Supplier<String> apiKeySupplier, String tenantId, Instant startedAt,
+                             Locale locale) {
+        this.locale = ApiMessages.supported(locale);
         this.instance = instance;
         this.apiKeySupplier = apiKeySupplier;
         this.tenantId = tenantId;
         this.startedAt = startedAt;
+    }
+
+    /**
+     * Language of the report ({@link Locale#GERMAN} or {@link Locale#ENGLISH}). Checks run on their own threads,
+     * so they must take the language from here rather than from the request.
+     */
+    public Locale locale() {
+        return locale;
     }
 
     public Instance instance() {
