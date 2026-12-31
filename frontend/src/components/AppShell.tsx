@@ -13,15 +13,17 @@ import { Brand } from '@/components/Brand';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { FEATURES, SYSTEM_UPDATE_CHECK, SYSTEM_VERSION } from '@/lib/license/features';
 import { UpdateHint, useSystemVersion } from '@/components/UpdateHint';
+import { messagesFor, useMessages } from '@/lib/i18n';
+import { shell } from '@/lib/i18n/messages/shell';
 
 const allLinks = [
-  { label: 'Instanzen', href: '/' },
-  { label: 'KI-Modelle', href: '/ai-models', feature: FEATURES.ALERT_MODEL_SHUTDOWN },
-  { label: 'Alerts', href: '/settings/alerts' },
-  { label: 'Sicherheit', href: '/settings/security', feature: FEATURES.SESSION_REVOCATION },
+  { label: 'navInstances', href: '/' },
+  { label: 'navAiModels', href: '/ai-models', feature: FEATURES.ALERT_MODEL_SHUTDOWN },
+  { label: 'navAlerts', href: '/settings/alerts' },
+  { label: 'navSecurity', href: '/settings/security', feature: FEATURES.SESSION_REVOCATION },
   // Hosted plans without scheduled backups hide the entry; CE keeps it as upgrade teaser.
-  { label: 'Backups', href: '/settings/backups', feature: FEATURES.BACKUP_SCHEDULED },
-  { label: 'Datenschutz', href: '/settings/privacy', feature: FEATURES.HISTORY_ERRORS },
+  { label: 'navBackups', href: '/settings/backups', feature: FEATURES.BACKUP_SCHEDULED },
+  { label: 'navPrivacy', href: '/settings/privacy', feature: FEATURES.HISTORY_ERRORS },
 ] as const;
 
 // Auth pages render their own centered layout without the app chrome,
@@ -53,17 +55,23 @@ export function EditionChip() {
   );
 }
 
-export function visibleNavLinks(isFeatureEnabled: (key: string) => boolean, showLockedFeatures: boolean) {
+export function visibleNavLinks(
+  isFeatureEnabled: (key: string) => boolean,
+  showLockedFeatures: boolean,
+  texts = messagesFor(shell),
+) {
   return allLinks.filter((link) => !('feature' in link) || isFeatureEnabled(link.feature)
     || (link.href === '/settings/security' && isFeatureEnabled(FEATURES.TWO_FACTOR))
-    || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED));
+    || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED))
+    .map((link) => ({ ...link, label: texts[link.label] }));
 }
 
 function Navigation() {
+  const t = useMessages(shell);
   const { isAuthenticated, user, logout } = useAuth();
   const { isPremium, isFeatureEnabled, showLockedFeatures } = useLicense();
   const pathname = usePathname();
-  const links = visibleNavLinks(isFeatureEnabled, showLockedFeatures);
+  const links = visibleNavLinks(isFeatureEnabled, showLockedFeatures, t);
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);
@@ -78,12 +86,12 @@ function Navigation() {
         <div className="flex min-h-16 items-center justify-between gap-6 py-3">
           {/* Six links need the lg breakpoint; below it the menu button takes over. */}
           <div className="flex shrink-0 items-center gap-8">
-            <Link href="/" aria-label="Controla Instanzübersicht" className="flex items-center gap-3">
+            <Link href="/" aria-label={t.homeLabel} className="flex items-center gap-3">
               <Brand />
               {/* Hidden below xl: at 1024-1279 px the header row has no room for the badge. */}
               <span className="hidden xl:inline"><EditionChip /></span>
             </Link>
-            <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 lg:flex">
+            <nav aria-label={t.mainNavigation} className="hidden items-center gap-1 lg:flex">
               {links.map((link) => {
                 const active = isActive(pathname, link.href);
                 return (
@@ -110,7 +118,7 @@ function Navigation() {
                 href="https://www.controla.dev/pricing"
                 className="hidden rounded-lg border border-primary/30 px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/5 lg:inline-flex"
               >
-                Upgrade
+                {t.upgrade}
               </a>
             )}
             <ThemeToggle className="shrink-0" />
@@ -122,7 +130,7 @@ function Navigation() {
               onClick={logout}
               className="hidden h-10 rounded-lg border border-border px-4 text-sm font-medium text-foreground transition-colors hover:border-danger hover:text-danger lg:inline-flex lg:items-center"
             >
-              Abmelden
+              {t.logout}
             </button>
             <button
               type="button"
@@ -131,7 +139,7 @@ function Navigation() {
               onClick={() => setOpen((value) => !value)}
               className="h-10 rounded-lg border border-border px-4 text-sm lg:hidden"
             >
-              {open ? 'Schließen' : 'Menü'}
+              {open ? t.close : t.menu}
             </button>
           </div>
         </div>
@@ -150,7 +158,7 @@ function Navigation() {
             <div className="mt-2 flex items-center justify-between gap-3 border-t border-border px-3 pt-3 text-sm text-muted">
               <span className="truncate">{user?.username}</span>
               <button type="button" onClick={logout} className="rounded-lg border border-border px-4 py-2 font-medium text-foreground">
-                Abmelden
+                {t.logout}
               </button>
             </div>
           </div>
@@ -219,6 +227,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+  const t = useMessages(shell);
   const isPublic = isAuthRoute(pathname);
   const needsLogin = !isPublic && !isLoading && !isAuthenticated;
 
@@ -227,12 +236,13 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   }, [needsLogin, router]);
 
   if (!isPublic && (isLoading || !isAuthenticated)) {
-    return <p role="status" className="text-muted">Wird geladen…</p>;
+    return <p role="status" className="text-muted">{t.loading}</p>;
   }
   return <>{children}</>;
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const t = useMessages(shell);
   const [queryClient] = useState(() => new QueryClient({
     defaultOptions: {
       queries: {
@@ -252,7 +262,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href="#main-content"
                 className="sr-only focus:not-sr-only focus:block focus:bg-foreground focus:p-4 focus:text-background"
               >
-                Zum Inhalt springen
+                {t.skipToContent}
               </a>
               <Navigation />
               <UpdateHint />

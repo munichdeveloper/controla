@@ -41,6 +41,9 @@ import {
   WorkflowCopyRunListEntry,
   WorkflowCopyStart,
 } from '../types';
+import { getLocale, messagesFor } from '../i18n';
+import { formatTime } from '../i18n/format';
+import { api } from '../i18n/messages/api';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_BASE_URL || '/api';
 
@@ -60,6 +63,9 @@ export class ApiError extends Error {
     this.details = details;
   }
 }
+
+/** ApiError code of a throttled login; `details.retryAfterMinutes` holds the wait time. */
+export const LOGIN_THROTTLED = 'client_login_throttled';
 
 const CSRF_COOKIE = 'XSRF-TOKEN';
 const CSRF_HEADER = 'X-XSRF-TOKEN';
@@ -83,15 +89,24 @@ function getCsrfHeader(method?: string): Record<string, string> {
   return token ? { [CSRF_HEADER]: token } : {};
 }
 
+// The interface language only exists for a rendered page; a header set by the caller wins.
+function getLanguageHeader(headers: Record<string, string> | undefined): Record<string, string> {
+  if (typeof document === 'undefined' || !document.documentElement) return {};
+  if (Object.keys(headers ?? {}).some((name) => name.toLowerCase() === 'accept-language')) return {};
+  return { 'Accept-Language': getLocale() };
+}
+
 /**
  * fetch against the API: the session lives in an HttpOnly cookie, so cookies are always
  * sent and state-changing requests carry the CSRF token read from the XSRF-TOKEN cookie.
+ * The interface language is sent as Accept-Language.
  */
 export function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = init.headers as Record<string, string> | undefined;
   return fetch(input, {
     ...init,
     credentials: 'include',
-    headers: { ...(init.headers as Record<string, string> | undefined), ...getCsrfHeader(init.method) },
+    headers: { ...headers, ...getLanguageHeader(headers), ...getCsrfHeader(init.method) },
   });
 }
 
@@ -121,7 +136,7 @@ async function fetchApi<T>(path: string, options?: RequestInit, redirectOnUnauth
     try { errorBody = JSON.parse(errorText); } catch { /* Older endpoints return plain text. */ }
     if (errorBody?.code) {
       const hint = errorBody.availableAt
-        ? ` Platz wieder frei ab ${new Date(errorBody.availableAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}.`
+        ? ` ${messagesFor(api).slotFreeFrom(formatTime(new Date(errorBody.availableAt)))}`
         : '';
       throw new ApiError((errorBody.message || errorBody.code) + hint, response.status, errorBody.code, errorBody.availableAt, errorBody);
     }
@@ -180,7 +195,7 @@ async function authRequest<T>(path: string, body?: object, cookieLogin = false):
         ? Number(retryAfter)
         : retryAfter ? (Date.parse(retryAfter) - Date.now()) / 1000 : NaN;
       const minutes = Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds / 60)) : 15;
-      throw new ApiError(`Zu viele Versuche. Bitte in ${minutes} Minuten erneut versuchen.`, 429);
+      throw new ApiError(messagesFor(api).tooManyAttempts(minutes), 429, LOGIN_THROTTLED, undefined, { retryAfterMinutes: minutes });
     }
     const text = await response.text();
     let json: { message?: unknown; detail?: unknown; error?: unknown; code?: unknown } | undefined;
@@ -190,7 +205,7 @@ async function authRequest<T>(path: string, body?: object, cookieLogin = false):
     } catch { /* Older endpoints return plain text. */ }
     const messages = [json?.message, json?.detail, json?.error]
       .filter((value): value is string => typeof value === 'string' && value.length > 0);
-    const message = messages[0] || text || `Anmeldung fehlgeschlagen (${response.status})`;
+    const message = messages[0] || text || messagesFor(api).loginFailed(response.status);
     // A problem response may also carry a generic message such as "Unauthorized".
     // Inspect its detail too, so an expired challenge always returns to password entry.
     const expired = path === '/auth/login/2fa' && response.status === 401
@@ -203,7 +218,7 @@ async function authRequest<T>(path: string, body?: object, cookieLogin = false):
   try {
     return await response.json();
   } catch {
-    throw new Error('Ungültige Antwort vom Server erhalten');
+    throw new Error(messagesFor(api).invalidServerResponse);
   }
 }
 
@@ -241,7 +256,7 @@ export async function register(username: string, password: string, email: string
   });
 
   if (!response.ok) {
-    let errorMessage = 'Registrierung fehlgeschlagen';
+    let errorMessage = messagesFor(api).registrationFailed;
     try {
       // Clone the response so we can read it multiple times if needed
       const clonedResponse = response.clone();
@@ -257,11 +272,11 @@ export async function register(username: string, password: string, email: string
           errorMessage = text;
         }
       } else {
-        errorMessage = `Registrierung fehlgeschlagen (${response.status} ${response.statusText})`;
+        errorMessage = messagesFor(api).registrationFailedStatus(response.status, response.statusText);
       }
     } catch (e) {
       // Fallback if response body cannot be read
-      errorMessage = `Registrierung fehlgeschlagen (${response.status} ${response.statusText})`;
+      errorMessage = messagesFor(api).registrationFailedStatus(response.status, response.statusText);
     }
     throw new Error(errorMessage);
   }
@@ -523,11 +538,11 @@ export async function getMaintenanceWindows(externalId: string): Promise<Mainten
   return fetchApi<MaintenanceWindow[]>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`);
 }
 
-/** German texts for rejected windows, used when the backend sends no "message" field. */
-const MAINTENANCE_REJECTION_TEXTS: Record<number, string> = {
-  400: 'Ungültiger Zeitraum: Das Ende muss nach dem Start liegen und darf nicht in der Vergangenheit liegen.',
-  409: 'Der Zeitraum überschneidet sich mit einem anderen Wartungsfenster.',
-};
+/** Texts for rejected windows, used when the backend sends no "message" field. */
+const MAINTENANCE_REJECTION_TEXTS = {
+  400: 'maintenanceInvalidRange',
+  409: 'maintenanceOverlap',
+} as const;
 
 export async function createMaintenanceWindow(externalId: string, data: CreateMaintenanceWindowRequest): Promise<MaintenanceWindow> {
   try {
@@ -538,10 +553,10 @@ export async function createMaintenanceWindow(externalId: string, data: CreateMa
   } catch (error) {
     // A JSON error body without "message" (e.g. only status, error, path) would show the bare reason phrase.
     if (error instanceof ApiError) {
-      const text = MAINTENANCE_REJECTION_TEXTS[error.status];
+      const key = MAINTENANCE_REJECTION_TEXTS[error.status as keyof typeof MAINTENANCE_REJECTION_TEXTS];
       const body = error.details;
-      if (text && body && typeof body === 'object' && typeof (body as { message?: unknown }).message !== 'string') {
-        throw new ApiError(text, error.status, error.code, error.availableAt, body);
+      if (key && body && typeof body === 'object' && typeof (body as { message?: unknown }).message !== 'string') {
+        throw new ApiError(messagesFor(api)[key], error.status, error.code, error.availableAt, body);
       }
     }
     throw error;
@@ -663,12 +678,12 @@ export async function getLicenseInfo(signal?: AbortSignal): Promise<LicenseInfo>
   });
 
   if (!response.ok) {
-    throw new ApiError('API nicht erreichbar', response.status);
+    throw new ApiError(messagesFor(api).apiUnreachable, response.status);
   }
 
   const license = await response.json();
   if (typeof license?.edition !== 'string') {
-    throw new Error('Ungültige Antwort von der API');
+    throw new Error(messagesFor(api).invalidApiResponse);
   }
   return license;
 }
@@ -685,7 +700,7 @@ export async function exportInstanceWorkflows(id: string, workflowIds?: string[]
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new ApiError(body?.message || 'Export fehlgeschlagen', response.status, body?.code);
+    throw new ApiError(body?.message || messagesFor(api).exportFailed, response.status, body?.code);
   }
 
   return response.blob();
@@ -847,7 +862,7 @@ export async function getCompanionLogs(externalId: string, params: CompanionLogP
 }
 
 export async function downloadCompanionLogs(externalId: string, params: CompanionLogParams): Promise<Blob> {
-  return fetchBlob(`/premium/companion/${externalId}/diagnostics/logs/download${diagnosticsQuery({ ...params })}`, 'Download fehlgeschlagen');
+  return fetchBlob(`/premium/companion/${externalId}/diagnostics/logs/download${diagnosticsQuery({ ...params })}`, messagesFor(api).downloadFailed);
 }
 
 export async function getCompanionStats(externalId: string, service: string): Promise<CompanionStats> {
@@ -863,7 +878,7 @@ export async function getCompanionEvents(externalId: string, service: string, si
 }
 
 export async function downloadCompanionSupportBundle(externalId: string): Promise<Blob> {
-  return fetchBlob(`/premium/companion/${externalId}/diagnostics/bundle`, 'Support-Bundle konnte nicht erstellt werden');
+  return fetchBlob(`/premium/companion/${externalId}/diagnostics/bundle`, messagesFor(api).supportBundleFailed);
 }
 
 export async function getDiagnosticSnapshots(externalId: string): Promise<DiagnosticSnapshotSummary[]> {

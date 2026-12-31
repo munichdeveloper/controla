@@ -1,17 +1,20 @@
 'use client';
 
 import { useTheme } from '@/lib/theme/ThemeContext';
+import { useMessages } from '@/lib/i18n';
+import { shell } from '@/lib/i18n/messages/shell';
 
 // Same control as on controla.dev: bordered square button, moon in light
 // mode, sun in dark mode. Icons follow the `dark` class via CSS.
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const { toggleTheme } = useTheme();
+  const t = useMessages(shell);
   return (
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label="Zwischen hellem und dunklem Design wechseln"
-      title="Hell / Dunkel"
+      aria-label={t.themeToggleLabel}
+      title={t.themeToggleTitle}
       className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border text-foreground transition-colors hover:border-primary ${className}`}
     >
       <svg className="h-5 w-5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

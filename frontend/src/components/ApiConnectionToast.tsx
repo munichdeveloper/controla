@@ -2,10 +2,13 @@
 
 import { useState } from 'react';
 import { useLicense } from '@/lib/license/LicenseContext';
+import { useMessages } from '@/lib/i18n';
+import { shell } from '@/lib/i18n/messages/shell';
 
 export function ApiConnectionToast() {
   const { loading, error } = useLicense();
   const [dismissed, setDismissed] = useState(false);
+  const t = useMessages(shell);
 
   if (loading) {
     return (
@@ -13,7 +16,7 @@ export function ApiConnectionToast() {
         role="status"
         className="fixed top-4 right-4 left-4 sm:left-auto sm:max-w-sm z-50 rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted shadow-lg"
       >
-        Lizenz wird abgerufen...
+        {t.licenseLoading}
       </div>
     );
   }
@@ -25,11 +28,11 @@ export function ApiConnectionToast() {
       role="alert"
       className="fixed top-4 right-4 left-4 sm:left-auto sm:max-w-sm z-50 flex items-start gap-3 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger shadow-lg"
     >
-      <p>Keine Verbindung zur API möglich. Bitte versuche es später erneut.</p>
+      <p>{t.apiUnreachable}</p>
       <button
         type="button"
         onClick={() => setDismissed(true)}
-        aria-label="Fehlermeldung schließen"
+        aria-label={t.dismissError}
         className="shrink-0 rounded px-1 font-semibold hover:bg-danger/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger"
       >
         <span aria-hidden="true">×</span>
