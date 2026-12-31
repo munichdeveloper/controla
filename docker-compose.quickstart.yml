@@ -1,0 +1,72 @@
+# Standalone file for the quick start (not an override of docker-compose.yml): runs the published image.
+# Create .env first: sh scripts/quickstart-env.sh
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-controla}
+      POSTGRES_USER: ${POSTGRES_USER:-controla_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-controla_secure_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-controla_user} -d ${POSTGRES_DB:-controla}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - controla-network
+  # controla Backend & Frontend (combined in one container)
+  controla:
+    restart: unless-stopped
+    image: ${CONTROLA_IMAGE:-ghcr.io/munichdeveloper/controla:1.6.2}
+    # The image is published for amd64 only; ARM machines run it under emulation.
+    platform: linux/amd64
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      SERVER_PORT: ${SERVER_PORT:-8081}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
+      CORE_BASE_URL: ${CORE_BASE_URL:-http://host.docker.internal:8081}
+      CORE_API_TOKEN: ${CORE_API_TOKEN:-dev-apikey-123}
+      CORE_TENANT_ID: ${CORE_TENANT_ID:-123e4567-e89b-12d3-a456-426614174000}
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/controla}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-controla_user}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-controla_secure_password}
+      CONTROLA_SECURITY_MASTER_KEY: ${CONTROLA_SECURITY_MASTER_KEY:?required}
+      JWT_SECRET: ${JWT_SECRET:?required}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      # Optional start password for the initial admin user (min. 12 characters); empty = random password in a file
+      CONTROLA_ADMIN_PASSWORD: ${CONTROLA_ADMIN_PASSWORD:-}
+      # Optional; needed for two-factor login (see docs/TWO_FACTOR_AUTHENTICATION.md)
+      CONTROLA_AUTH_TOTP_ENCRYPTION_KEY: ${CONTROLA_AUTH_TOTP_ENCRYPTION_KEY:-}
+      # Set to false only if your browser rejects the session cookie on http://localhost
+      CONTROLA_AUTH_COOKIE_SECURE: ${CONTROLA_AUTH_COOKIE_SECURE:-true}
+      # Optional SMTP / Mail configuration
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-noreply@controla.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-controla}
+      EMAIL_LOCALE: ${EMAIL_LOCALE:-de_DE}
+      EMAIL_BRANDING: ${EMAIL_BRANDING:-controla}
+      PASSWORD_RESET_TOKEN_VALIDITY_HOURS: ${PASSWORD_RESET_TOKEN_VALIDITY_HOURS:-24}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      BACKEND_URL: ${BACKEND_URL:-http://localhost:8081/api}
+      NEXT_PUBLIC_BACKEND_BASE_URL: ${NEXT_PUBLIC_BACKEND_BASE_URL:-/api}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - controla-network
+networks:
+  controla-network:
+    driver: bridge
+volumes:
+  postgres_data:
+    driver: local
