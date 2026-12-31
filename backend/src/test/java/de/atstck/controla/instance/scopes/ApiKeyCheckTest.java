@@ -61,6 +61,7 @@ class ApiKeyCheckTest {
     private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
     private final Logger rootLogger = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
     private static final String BASE = "https://n8n.example.com";
+    private Level previousLevel;
     private final RestTemplate restTemplate = new RestTemplate();
     private MockRestServiceServer server;
 
@@ -69,6 +70,7 @@ class ApiKeyCheckTest {
         TenantContext.setTenantId(TENANT);
         server = MockRestServiceServer.bindTo(restTemplate).ignoreExpectOrder(true).build();
         logs.start();
+        previousLevel = rootLogger.getLevel();
         rootLogger.setLevel(Level.DEBUG);
         rootLogger.addAppender(logs);
         when(crypto.decrypt(anyString(), any())).thenReturn(STORED_KEY);
@@ -77,6 +79,7 @@ class ApiKeyCheckTest {
     @AfterEach
     void tearDown() {
         rootLogger.detachAppender(logs);
+        rootLogger.setLevel(previousLevel); // later tests in the same JVM must not log at DEBUG
         logs.stop();
         TenantContext.clear();
     }
