@@ -98,15 +98,15 @@ export function ContainerDetailsCard({ externalId, service, services, onServiceC
             <Row label={t.exitCode}>{data.state.exitCode ?? '–'}</Row>
             <Row label={t.oomKilled}>{data.state.oomKilled ? t.yes : t.no}</Row>
             <Row label={t.restarts}>{data.restartCount}</Row>
-            <Row label="Restart-Policy">{data.restartPolicy ?? '–'}</Row>
-            <Row label="Healthcheck">
+            <Row label={t.restartPolicy}>{data.restartPolicy ?? '–'}</Row>
+            <Row label={t.healthcheck}>
               {data.state.health ? t.healthStreak(data.state.health.status, data.state.health.failingStreak) : t.notDefined}
             </Row>
             <Row label={t.started}>{data.state.startedAt ?? '–'}</Row>
             <Row label={t.finished}>{data.state.finishedAt ?? '–'}</Row>
             {data.state.error && <Row label={t.error}>{data.state.error}</Row>}
             <Row label={t.memoryLimit}>{data.limits.memoryBytes ? formatBytes(data.limits.memoryBytes) : t.noLimit}</Row>
-            <Row label="CPU-Limit">{data.limits.cpus ?? t.noLimit}</Row>
+            <Row label={t.cpuLimit}>{data.limits.cpus ?? t.noLimit}</Row>
             <Row label="Image">{data.image ?? '–'}</Row>
           </div>
           <div>

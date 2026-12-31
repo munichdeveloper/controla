@@ -64,7 +64,7 @@ export function ContainerResourcesPanel({ externalId, service, showHost }: Props
               <p className="font-mono text-foreground">↓ {formatBytes(s.netRxBytes)} ↑ {formatBytes(s.netTxBytes)}</p>
             </div>
             <div>
-              <p className="text-muted">Block-I/O</p>
+              <p className="text-muted">{t.blockIo}</p>
               <p className="font-mono text-foreground">{formatBytes(s.blockReadBytes)} / {formatBytes(s.blockWriteBytes)}</p>
             </div>
             <div>

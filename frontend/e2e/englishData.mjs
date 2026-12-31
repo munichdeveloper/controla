@@ -94,7 +94,7 @@ export const responses = {
  * Self-contained, because Playwright runs it inside the page.
  */
 export function germanTexts(root) {
-  const german = /[äöüÄÖÜß]|(?<![\w.-])(?:und|oder|nicht|der|das|wird|werden|ist|mit|von|für|auf|aus|Fehler|Keine?|Instanz(?:en)?|Dienste?|Zustand|Ziel|Termin|Ersatz|Stufe|Knoten|Modelle?|Bericht|Warnung|Vergleich|Quelle|Zugangsdaten|Kopieren|Abbrechen|Speichern|Datum|Verbindung|Zeilen|Aktion|Ordner|Aktualisieren|Herunterladen)(?![\w.-])/;
+  const german = /[äöüÄÖÜß]|(?<![\w.-])(?:und|oder|nicht|der|das|wird|werden|ist|mit|von|für|auf|aus|Fehler|Keine?|Instanz(?:en)?|Dienste?|Zustand|Ziel|Termin|Ersatz|Stufe|Knoten|Modelle?|Bericht|Warnung|Vergleich|Quelle|Zugangsdaten|Kopieren|Abbrechen|Speichern|Datum|Verbindung|Zeilen|Aktion|Ordner|Aktualisieren|Herunterladen|Restart-Policy|CPU-Limit|Healthcheck|Block-I\/O)(?![\w.-])/;
   const found = [];
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* text nodes */);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node.textContent);
