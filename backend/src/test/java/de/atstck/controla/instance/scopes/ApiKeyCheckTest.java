@@ -278,4 +278,16 @@ class ApiKeyCheckTest {
                 .extracting(ApiKeyScopeRequirement::key)
                 .contains("workflows.overview", "monitoring.executions", "instances.status");
     }
+
+    @Test
+    void scopeLabelsFollowTheLanguage() {
+        assertThat(new CommunityScopeRequirements().requirements(java.util.Locale.ENGLISH))
+                .extracting(ApiKeyScopeRequirement::label)
+                .contains("Workflow overview and export");
+
+        ApiKeyScopeRequirementProvider unaware = () -> List.of(new ApiKeyScopeRequirement(
+                "premium.x", "Sicherung", List.of("x:y"), ApiKeyScopeRequirement.Impact.OPTIONAL));
+        assertThat(unaware.requirements(java.util.Locale.ENGLISH))
+                .extracting(ApiKeyScopeRequirement::label).containsExactly("Sicherung");
+    }
 }

@@ -1,5 +1,6 @@
 package de.atstck.controla.diagnostics;
 
+import de.atstck.controla.config.ApiMessages;
 import de.atstck.controla.security.TargetNotAllowedException;
 import de.atstck.controla.service.InstanceHttpClient;
 import org.apache.hc.client5.http.ConnectTimeoutException;
@@ -17,6 +18,7 @@ import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -117,16 +119,12 @@ public class HttpProbe {
 
     /** German summary for a failed probe, used by several checks. */
     public static String describe(Failure failure) {
-        return switch (failure) {
-            case NOT_ALLOWED -> "Die Zieladresse ist in dieser Umgebung nicht erlaubt.";
-            case DNS -> "Der Hostname lässt sich nicht auflösen (DNS).";
-            case REFUSED -> "Die Verbindung wurde abgelehnt – auf dem Port lauscht kein Dienst.";
-            case TIMEOUT -> "Zeitüberschreitung – der Host antwortet nicht.";
-            case UNREACHABLE -> "Der Host ist nicht erreichbar (keine Route).";
-            case TLS -> "Der TLS-Handshake ist fehlgeschlagen.";
-            case INVALID_URL -> "Die Basis-URL ist ungültig.";
-            case OTHER -> "Die Anfrage ist fehlgeschlagen.";
-        };
+        return describe(failure, Locale.GERMAN);
+    }
+
+    /** Summary for a failed probe in the given language. */
+    public static String describe(Failure failure, Locale locale) {
+        return ApiMessages.get(locale, "diagnostics.probe." + failure.name());
     }
 
     private static long elapsedMs(long startedNanos) {

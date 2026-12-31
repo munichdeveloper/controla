@@ -147,7 +147,7 @@ Equivalent properties: `controla.model-shutdowns.refresh.enabled` and `controla.
 | `MAIL_FROM` | No | `noreply@controla.local` | Sender email address |
 | `MAIL_FROM_NAME` | No | `controla` | Sender display name |
 | `PASSWORD_RESET_TOKEN_VALIDITY_HOURS` | No | `24` | Password reset token validity |
-| `EMAIL_LOCALE` | No | `de_DE` | Email template locale |
+| `EMAIL_LOCALE` | No | `de_DE` | Language of all emails (alert confirmation, password reset, outage and recovery): `en`, `en_US`, `en-GB` etc. send English, everything else German |
 | `EMAIL_BRANDING` | No | `controla` | Email template branding namespace |
 
 ⚠️ **Important:** `NEXT_PUBLIC_BACKEND_BASE_URL` is used during the frontend build. The Compose file therefore passes it both as a build argument and as a runtime environment variable.
