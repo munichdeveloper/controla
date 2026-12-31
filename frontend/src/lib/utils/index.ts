@@ -1,6 +1,7 @@
 // Utility-Funktionen
-import { format, formatDistanceToNow } from 'date-fns';
-import { de } from 'date-fns/locale';
+import { messagesFor } from '@/lib/i18n';
+import { formatDateTime, formatDistance } from '@/lib/i18n/format';
+import { common } from '@/lib/i18n/messages/common';
 
 type VersionIdentifier = number | string;
 type ParsedVersion = {
@@ -116,16 +117,15 @@ export function getVersionUpdateState(
 }
 
 /**
- * Formatiert ein ISO-Datum in ein lesbares deutsches Format
+ * Formatiert ein ISO-Datum lesbar in der Oberflächensprache
  */
 export function formatDate(dateString: string | null | undefined): string {
-  if (!dateString) return 'Nie';
+  if (!dateString) return messagesFor(common).never;
 
   try {
-    const date = new Date(dateString);
-    return format(date, 'dd.MM.yyyy HH:mm', { locale: de });
+    return formatDateTime(new Date(dateString));
   } catch {
-    return 'Ungültig';
+    return messagesFor(common).invalid;
   }
 }
 
@@ -133,15 +133,15 @@ export function formatDate(dateString: string | null | undefined): string {
  * Formatiert ein ISO-Datum als "vor X Minuten/Stunden/Tagen"
  */
 export function formatRelativeTime(dateString: string | null | undefined): string {
-  if (!dateString) return 'Nie';
+  if (!dateString) return messagesFor(common).never;
 
   try {
     const date = new Date(dateString);
     const ageMs = Date.now() - date.getTime();
-    if (ageMs >= 0 && ageMs < 60_000) return 'gerade eben';
-    return formatDistanceToNow(date, { addSuffix: true, locale: de });
+    if (ageMs >= 0 && ageMs < 60_000) return messagesFor(common).justNow;
+    return formatDistance(date);
   } catch {
-    return 'Ungültig';
+    return messagesFor(common).invalid;
   }
 }
 

@@ -6,6 +6,8 @@ import { getSystemVersion } from '@/lib/api';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { SYSTEM_UPDATE_CHECK } from '@/lib/license/features';
+import { useMessages } from '@/lib/i18n';
+import { shell } from '@/lib/i18n/messages/shell';
 import { isDismissed, isHintVisible, rememberDismissal, safeReleaseUrl } from '@/lib/updateHint';
 import type { SystemVersionInfo } from '@/lib/types';
 
@@ -30,6 +32,7 @@ export function useSystemVersion(): SystemVersionInfo | undefined {
 
 export function UpdateHintView({ info, onDismiss }: { info: SystemVersionInfo; onDismiss: () => void }) {
   const url = safeReleaseUrl(info.releaseUrl);
+  const t = useMessages(shell);
   return (
     <div
       role="status"
@@ -37,13 +40,13 @@ export function UpdateHintView({ info, onDismiss }: { info: SystemVersionInfo; o
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 py-2 sm:px-8">
         <span>
-          Neue Version verfügbar: v{info.latestVersion}
-          {info.currentVersion ? ` (installiert: v${info.currentVersion})` : ''}
+          {t.updateAvailable(info.latestVersion)}
+          {info.currentVersion ? t.updateInstalled(info.currentVersion) : ''}
           {url && (
             <>
               {' · '}
               <a href={url} target="_blank" rel="noopener noreferrer" className="underline">
-                Versionshinweise
+                {t.releaseNotes}
               </a>
             </>
           )}
@@ -51,7 +54,7 @@ export function UpdateHintView({ info, onDismiss }: { info: SystemVersionInfo; o
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Hinweis schließen"
+          aria-label={t.dismissHint}
           className="rounded px-2 py-0.5 hover:bg-primary/20"
         >
           ×

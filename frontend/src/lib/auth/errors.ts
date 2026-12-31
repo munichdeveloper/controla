@@ -1,30 +1,41 @@
-import { ApiError } from '@/lib/api';
+import { ApiError, LOGIN_THROTTLED } from '@/lib/api';
+import { messagesFor } from '@/lib/i18n';
+import { api } from '@/lib/i18n/messages/api';
+import { auth } from '@/lib/i18n/messages/auth';
 
 export const MFA_LIFETIME_MS = 5 * 60 * 1000;
-export const MFA_EXPIRED_MESSAGE = 'Die Anmeldung ist abgelaufen. Bitte melde dich erneut mit deinem Passwort an.';
+/** German text of the expiry notice; show `mfaExpiredMessage()` in the interface. */
+export const MFA_EXPIRED_MESSAGE = auth.de.mfaExpired;
 
-const THROTTLED_PREFIX = 'Zu viele Versuche.';
+export function mfaExpiredMessage(): string {
+  return messagesFor(auth).mfaExpired;
+}
+
+// A German message that already names the wait time is passed through as it is.
+const WAIT_TIME_PREFIX = 'Zu viele Versuche.';
 
 export function authErrorMessage(error: unknown, context: 'login' | 'code' | 'disable' | 'setup'): string {
+  const t = messagesFor(auth);
   if (error instanceof ApiError) {
     if (error.status === 429) {
-      // The API layer builds "Zu viele Versuche. Bitte in X Minuten erneut versuchen." from Retry-After.
-      if (error.message.startsWith(THROTTLED_PREFIX)) return error.message;
-      return 'Zu viele Anmeldeversuche. Bitte warte einige Minuten und versuche es dann erneut.';
+      if (error.code === LOGIN_THROTTLED) {
+        const { retryAfterMinutes } = error.details as { retryAfterMinutes: number };
+        return messagesFor(api).tooManyAttempts(retryAfterMinutes);
+      }
+      if (error.message.startsWith(WAIT_TIME_PREFIX)) return error.message;
+      return t.tooManyLoginAttempts;
     }
-    if (error.code === 'mfa_expired') return MFA_EXPIRED_MESSAGE;
-    if (error.status === 400) return 'Bitte prüfe deine Eingaben und verwende einen gültigen Code.';
-    if (error.status === 403) return 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte lade die Seite neu und versuche es erneut.';
+    if (error.code === 'mfa_expired') return t.mfaExpired;
+    if (error.status === 400) return t.invalidInput;
+    if (error.status === 403) return t.securityCheckFailed;
     if (error.status === 401) {
-      if (context === 'login') return 'Benutzername oder Passwort ist ungültig.';
-      if (context === 'setup') return 'Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.';
-      return context === 'disable'
-        ? 'Passwort oder Code ist ungültig. Bitte prüfe deine Eingaben.'
-        : 'Der Code ist ungültig oder wurde bereits verwendet. Bitte versuche einen neuen Code.';
+      if (context === 'login') return t.invalidCredentials;
+      if (context === 'setup') return t.sessionExpired;
+      return context === 'disable' ? t.invalidPasswordOrCode : t.invalidCode;
     }
-    if (error.status === 409) return 'Der 2FA-Status wurde geändert. Bitte lade die Seite neu.';
-    if (error.status >= 500) return 'Die Anmeldung oder Zwei-Faktor-Einstellung ist gerade nicht verfügbar. Bitte versuche es später erneut.';
+    if (error.status === 409) return t.twoFactorStatusChanged;
+    if (error.status >= 500) return t.unavailable;
   }
-  if (error instanceof TypeError) return 'Die Verbindung zum Server ist fehlgeschlagen. Bitte prüfe deine Verbindung und versuche es erneut.';
-  return error instanceof Error ? error.message : 'Ein Fehler ist aufgetreten. Bitte versuche es erneut.';
+  if (error instanceof TypeError) return t.connectionFailed;
+  return error instanceof Error ? error.message : t.unknownError;
 }

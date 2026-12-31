@@ -1,5 +1,7 @@
 import { ApiError, type MfaRequired } from '@/lib/api';
 import { authErrorMessage, MFA_LIFETIME_MS } from '@/lib/auth/errors';
+import { messagesFor } from '@/lib/i18n';
+import { auth } from '@/lib/i18n/messages/auth';
 
 // Framework-free steps of the login and 2FA settings forms. The components only
 // translate these results into state, which keeps the security-relevant branches
@@ -11,7 +13,8 @@ export type LoginStepResult =
   | { kind: 'done' }
   | { kind: 'challenge'; challenge: MfaChallenge }
   | { kind: 'expired' }
-  | { kind: 'error'; message: string; clearPassword?: boolean };
+  /** `localize` returns the message in the language chosen at the time of the call. */
+  | { kind: 'error'; message: string; localize: () => string; clearPassword?: boolean };
 
 export interface LoginStepInput {
   challenge: MfaChallenge | null;
@@ -41,7 +44,8 @@ export async function submitLoginStep(input: LoginStepInput, deps: LoginStepDeps
     const response = await deps.login(input.username, input.password);
     if (response) {
       if (!input.twoFactorAvailable) {
-        return { kind: 'error', clearPassword: true, message: 'Die Zwei-Faktor-Anmeldung ist mit diesem Server noch nicht verfügbar.' };
+        const localize = () => messagesFor(auth).twoFactorUnavailable;
+        return { kind: 'error', clearPassword: true, message: localize(), localize };
       }
       return { kind: 'challenge', challenge: { token: response.mfaToken, expiresAt: startedAt + MFA_LIFETIME_MS } };
     }
@@ -50,7 +54,8 @@ export async function submitLoginStep(input: LoginStepInput, deps: LoginStepDeps
     if (challenge && (now() >= challenge.expiresAt || (err instanceof ApiError && err.code === 'mfa_expired'))) {
       return { kind: 'expired' };
     }
-    return { kind: 'error', message: authErrorMessage(err, challenge ? 'code' : 'login') };
+    const localize = () => authErrorMessage(err, challenge ? 'code' : 'login');
+    return { kind: 'error', message: localize(), localize };
   }
 }
 

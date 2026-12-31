@@ -1,3 +1,6 @@
+import { useMessages } from '@/lib/i18n';
+import { auth } from '@/lib/i18n/messages/auth';
+
 // Second login step: authenticator code (numeric keypad) or one-time recovery code.
 export function MfaCodeStep({ recovery, code, disabled, onCodeChange, onToggleRecovery, onBack }: {
   recovery: boolean;
@@ -7,13 +10,14 @@ export function MfaCodeStep({ recovery, code, disabled, onCodeChange, onToggleRe
   onToggleRecovery: () => void;
   onBack: () => void;
 }) {
+  const t = useMessages(auth);
   return <>
     <p className="text-sm text-muted">
-      {recovery ? 'Gib einen deiner unbenutzten Recovery-Codes ein.' : 'Gib den sechsstelligen Code aus deiner Authenticator-App ein.'}
+      {recovery ? t.recoveryCodeHint : t.totpHint}
     </p>
     <div>
       <label htmlFor="mfa-code" className="block text-sm font-medium text-muted mb-1">
-        {recovery ? 'Recovery-Code' : '6-stelliger Code'}
+        {recovery ? t.recoveryCode : t.totpCode}
       </label>
       <input key={recovery ? 'recovery' : 'totp'} id="mfa-code" name="code" type="text" required autoFocus
         autoComplete="one-time-code" inputMode={recovery ? 'text' : 'numeric'}
@@ -24,7 +28,7 @@ export function MfaCodeStep({ recovery, code, disabled, onCodeChange, onToggleRe
     <a href="#mfa-code" className="block text-sm text-primary" onClick={e => {
       e.preventDefault();
       if (!disabled) onToggleRecovery();
-    }}>{recovery ? 'Authenticator-Code verwenden' : 'Recovery-Code verwenden'}</a>
-    <button type="button" className="text-sm text-primary" onClick={onBack}>Zurück zur Anmeldung</button>
+    }}>{recovery ? t.useTotp : t.useRecoveryCode}</a>
+    <button type="button" className="text-sm text-primary" onClick={onBack}>{t.backToLogin}</button>
   </>;
 }
