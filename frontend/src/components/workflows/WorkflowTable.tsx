@@ -1,5 +1,7 @@
 import { Fragment } from 'react';
 import { formatRelativeTime, isHttpUrl } from '@/lib/utils';
+import { useMessages } from '@/lib/i18n';
+import { workflows as messages } from '@/lib/i18n/messages/workflows';
 
 export interface WorkflowRow {
   id: string;
@@ -12,12 +14,6 @@ export interface WorkflowRow {
   /** false: executions could not be loaded, so lastRunAt/lastErrorAt are unknown. Missing means available. */
   runStatsAvailable?: boolean;
 }
-
-export const ACTIVE_TOOLTIP =
-  'In n8n aktiviert: Trigger sind scharf. Sagt nichts darüber, ob der Workflow schon gelaufen ist.';
-export const NEVER_RAN_TOOLTIP =
-  'Keine gespeicherte Ausführung in n8n gefunden (n8n speichert je nach Einstellung nicht jede Ausführung).';
-export const STATS_UNKNOWN_TOOLTIP = 'Die Ausführungen konnten nicht aus n8n geladen werden.';
 
 export type WorkflowStatusFilter = 'active' | 'inactive' | 'all';
 
@@ -57,14 +53,16 @@ export function groupWorkflows(workflows: WorkflowRow[] | undefined): Record<str
 }
 
 export function ArchivedBadge() {
+  const t = useMessages(messages);
   return (
     <span className="ml-2 px-2 py-0.5 text-[10px] font-medium rounded-full border bg-soft text-muted border-border">
-      Archiviert
+      {t.archived}
     </span>
   );
 }
 
 export function ArchivedFilter({ showArchived, onChange }: { showArchived: boolean; onChange: (show: boolean) => void }) {
+  const t = useMessages(messages);
   return (
     <label className="flex items-center space-x-1.5 text-xs text-muted cursor-pointer">
       <input
@@ -73,7 +71,7 @@ export function ArchivedFilter({ showArchived, onChange }: { showArchived: boole
         checked={showArchived}
         onChange={e => onChange(e.target.checked)}
       />
-      <span>Archivierte anzeigen</span>
+      <span>{t.showArchived}</span>
     </label>
   );
 }
@@ -93,6 +91,7 @@ interface WorkflowTableProps {
 export function WorkflowTable({
   workflows, groups, baseUrl, selectedIds, onSelectAll, onSelect, collapsedGroups, onToggleGroup, showArchivedBadge,
 }: WorkflowTableProps) {
+  const t = useMessages(messages);
   const th = 'px-4 xl:px-6 py-3 text-left font-mono text-[10px] font-normal text-muted uppercase tracking-wide';
   return (
     <div className="overflow-x-auto">
@@ -107,10 +106,10 @@ export function WorkflowTable({
                 onChange={e => onSelectAll(e.target.checked)}
               />
             </th>
-            <th className={th}>Name</th>
-            <th className={th}>Status</th>
-            <th className={th}>Letzter Lauf</th>
-            <th className={th}>Letzter Fehler</th>
+            <th className={th}>{t.name}</th>
+            <th className={th}>{t.status}</th>
+            <th className={th}>{t.lastRun}</th>
+            <th className={th}>{t.lastError}</th>
           </tr>
         </thead>
         <tbody className="bg-card divide-y divide-border">
@@ -137,7 +136,7 @@ export function WorkflowTable({
                       />
                     </svg>
                     <span className="text-sm font-semibold text-muted">
-                      {groupKey === '#' ? 'Sonstige' : groupKey}
+                      {groupKey === '#' ? t.otherGroup : groupKey}
                     </span>
                     <span className="ml-2 text-xs text-muted bg-card px-2 py-0.5 rounded-full border border-border">
                       {rows.length}
@@ -176,26 +175,26 @@ export function WorkflowTable({
                       <div className="text-xs text-muted font-mono mt-0.5 break-all">{workflow.id}</div>
                     </td>
                     <td className="px-4 xl:px-6 py-4 whitespace-nowrap">
-                      <span title={workflow.active ? ACTIVE_TOOLTIP : undefined} className={`px-2.5 py-0.5 text-xs font-medium rounded-full border ${
+                      <span title={workflow.active ? t.activeTooltip : undefined} className={`px-2.5 py-0.5 text-xs font-medium rounded-full border ${
                         workflow.active
                           ? 'bg-primary/5 text-primary border-primary/20'
                           : 'bg-background text-muted border-border'
                       }`}>
-                        {workflow.active ? 'Aktiv' : 'Inaktiv'}
+                        {workflow.active ? t.active : t.inactive}
                       </span>
                     </td>
                     <td className="px-4 xl:px-6 py-4 text-sm text-muted">
                       {workflow.lastRunAt ? formatRelativeTime(workflow.lastRunAt) : workflow.runStatsAvailable === false ? (
-                        <span title={STATS_UNKNOWN_TOOLTIP}>unbekannt</span>
+                        <span title={t.statsUnknownTooltip}>{t.unknown}</span>
                       ) : (
-                        <span title={NEVER_RAN_TOOLTIP}>Nie</span>
+                        <span title={t.neverRanTooltip}>{t.never}</span>
                       )}
                     </td>
                     <td className="px-4 xl:px-6 py-4 text-sm text-muted">
                       {workflow.lastErrorAt ? formatRelativeTime(workflow.lastErrorAt) : workflow.runStatsAvailable === false ? (
-                        <span title={STATS_UNKNOWN_TOOLTIP}>unbekannt</span>
+                        <span title={t.statsUnknownTooltip}>{t.unknown}</span>
                       ) : (
-                        'Kein Fehler'
+                        t.noError
                       )}
                     </td>
                   </tr>

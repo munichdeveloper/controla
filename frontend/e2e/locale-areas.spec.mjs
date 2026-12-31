@@ -22,12 +22,11 @@ async function expectEnglish(locator) {
   await expect.poll(() => locator.evaluate(germanTexts)).toEqual([]);
 }
 
-// The tabs of the instance page belong to another area and may still be German.
-const tab = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const tab = (page, name) => page.getByRole('navigation', { name: 'Instance details' }).getByRole('button', { name, exact: true });
 
 test('diagnostics and the shared report are English', async ({ page }) => {
   await openEnglish(page, '/instances/demo');
-  await tab(page, /^(Diagnose|Diagnostics)$/).click();
+  await tab(page, 'Diagnostics').click();
   const diagnostics = area(page, 'div.space-y-8', 'Diagnostic report');
   await expect(diagnostics.getByText('Base URL reachability')).toBeVisible();
   await expect(diagnostics.getByRole('heading', { name: 'Docker events: n8n' })).toBeVisible();

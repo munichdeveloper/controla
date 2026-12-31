@@ -21,8 +21,11 @@ import { ApiKeyScopeCheck } from '@/components/instances/ApiKeyScopeCheck';
 import { InstanceArchive, InstanceLifecycleActions, useSlotClock } from '@/components/instances/InstanceLifecycle';
 import { isSetupDismissed } from '@/lib/setup/dismissal';
 import { needsSetup } from '@/lib/setup/steps';
+import { messagesFor, useLocale, useMessages } from '@/lib/i18n';
+import { instances as messages } from '@/lib/i18n/messages/instances';
 
 function AddInstanceModal({ isOpen, onClose, onSuccess }) {
+  const t = useMessages(messages);
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -57,7 +60,7 @@ function AddInstanceModal({ isOpen, onClose, onSuccess }) {
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-card rounded-xl border border-border shadow-2xl p-6 max-w-md w-full mx-4 transform transition-all">
-        <h3 className="text-xl font-semibold text-foreground mb-4">Neue Instanz hinzufügen</h3>
+        <h3 className="text-xl font-semibold text-foreground mb-4">{t.addTitle}</h3>
 
         {error && (
           <div className="bg-danger/5 border border-danger/20 text-danger px-4 py-3 rounded-lg mb-4 text-sm">
@@ -68,7 +71,7 @@ function AddInstanceModal({ isOpen, onClose, onSuccess }) {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-muted mb-1">
-              Name *
+              {t.fieldName}
             </label>
             <input
               type="text"
@@ -82,7 +85,7 @@ function AddInstanceModal({ isOpen, onClose, onSuccess }) {
 
           <div>
             <label className="block text-sm font-medium text-muted mb-1">
-              Base URL *
+              {t.fieldBaseUrl}
             </label>
             <input
               type="url"
@@ -96,7 +99,7 @@ function AddInstanceModal({ isOpen, onClose, onSuccess }) {
 
           <div>
             <label className="block text-sm font-medium text-muted mb-1">
-              API Key *
+              {t.fieldApiKey}
             </label>
             <input
               type="password"
@@ -117,14 +120,14 @@ function AddInstanceModal({ isOpen, onClose, onSuccess }) {
               onClick={onClose}
               className="px-4 py-2 border border-border rounded-lg text-muted hover:bg-background transition-colors"
             >
-              Abbrechen
+              {t.cancel}
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
               className="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
-              {mutation.isPending ? 'Speichern...' : 'Hinzufügen'}
+              {mutation.isPending ? t.saving : t.add}
             </button>
           </div>
         </form>
@@ -134,6 +137,7 @@ function AddInstanceModal({ isOpen, onClose, onSuccess }) {
 }
 
 function VersionBadge({ version, latestVersion }) {
+  const t = useMessages(messages);
   const updateState = getVersionUpdateState(version, latestVersion);
 
   if (updateState !== 'update-available') {
@@ -142,12 +146,13 @@ function VersionBadge({ version, latestVersion }) {
 
   return (
     <span className="ml-2 inline-flex shrink-0 whitespace-nowrap rounded-full border border-warning/30 px-2 py-0.5 text-[11px] font-medium text-warning">
-      Update {latestVersion}
+      {t.updateShort(latestVersion)}
     </span>
   );
 }
 
 function StatusLabel({ status, maintenance }) {
+  useLocale();
   if (maintenance && status !== 'locked') return <MaintenanceBadge maintenance={maintenance} />;
   const s = getInstanceStatus(status);
   return (
@@ -159,6 +164,7 @@ function StatusLabel({ status, maintenance }) {
 }
 
 function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
+  const t = useMessages(messages);
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
@@ -202,7 +208,7 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-card rounded-xl border border-border shadow-2xl p-6 max-w-md w-full mx-4 transform transition-all">
-        <h3 className="text-xl font-semibold text-foreground mb-4">Instanz bearbeiten</h3>
+        <h3 className="text-xl font-semibold text-foreground mb-4">{t.editTitle}</h3>
 
         {error && (
           <div className="bg-danger/5 border border-danger/20 text-danger px-4 py-3 rounded-lg mb-4 text-sm">
@@ -213,7 +219,7 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-muted mb-1">
-              Name *
+              {t.fieldName}
             </label>
             <input
               type="text"
@@ -226,7 +232,7 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
 
           <div>
             <label className="block text-sm font-medium text-muted mb-1">
-              Base URL *
+              {t.fieldBaseUrl}
             </label>
             <input
               type="url"
@@ -239,7 +245,7 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
 
           <div>
             <label className="block text-sm font-medium text-muted mb-1">
-              Neuer API Key (optional)
+              {t.fieldNewApiKey}
             </label>
             <input
               type="password"
@@ -247,7 +253,7 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
               onChange={(e) => setApiKey(e.target.value)}
               onBlur={() => { if (baseUrl && apiKey) setCheckTrigger((n) => n + 1); }}
               className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors"
-              placeholder="Leer lassen zum Beibehalten"
+              placeholder={t.keepApiKey}
             />
           </div>
 
@@ -259,14 +265,14 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
               onClick={onClose}
               className="px-4 py-2 border border-border rounded-lg text-muted hover:bg-background transition-colors"
             >
-              Abbrechen
+              {t.cancel}
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
               className="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {mutation.isPending ? 'Speichern...' : 'Speichern'}
+              {mutation.isPending ? t.saving : t.save}
             </button>
           </div>
         </form>
@@ -276,13 +282,14 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
 }
 
 function LatestErrorPanel({ latestError, event, loading }) {
+  const t = useMessages(messages);
   const errorMessage = event?.payload?.errorMessage || latestError?.latest.errorMessage;
   const errorHint = workflowErrorHint(errorMessage);
   const workflowId = event?.payload?.workflowId;
   return (
     <aside className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6">
       <p className="font-mono text-[10px] uppercase tracking-wide text-muted">
-        Letzter Fehler{latestError ? ` · ${latestError.instance.name}` : ''}
+        {t.latestError}{latestError ? ` · ${latestError.instance.name}` : ''}
       </p>
       {loading && !latestError ? (
         <div className="mt-5 space-y-3">
@@ -290,18 +297,18 @@ function LatestErrorPanel({ latestError, event, loading }) {
           <Skeleton className="h-16 w-full" />
         </div>
       ) : !latestError ? (
-        <p className="mt-5 text-sm text-muted">Keine fehlgeschlagenen Ausführungen in den letzten 24 Stunden.</p>
+        <p className="mt-5 text-sm text-muted">{t.noRecentErrors}</p>
       ) : (
         <>
           <h3 className="mt-5 text-lg font-semibold text-foreground">
-            {event?.payload?.workflowName || latestError.latest.workflows[0] || 'Unbekannter Workflow'}
+            {event?.payload?.workflowName || latestError.latest.workflows[0] || t.unknownWorkflow}
           </h3>
           <p className="mt-2 text-xs text-muted">
             {event?.payload?.node ? `Node: ${event.payload.node} · ` : ''}
             {formatRelativeTime(event?.occurredAt || latestError.latest.occurredAt)}
           </p>
           {errorHint && <p className="mt-4 text-sm text-foreground">{errorHint.hint}</p>}
-          <p className="mt-4 text-xs text-muted">Originalmeldung aus n8n</p>
+          <p className="mt-4 text-xs text-muted">{t.originalMessage}</p>
           <div className="mt-1 rounded-lg border border-danger/20 bg-danger/5 p-4">
             <p className="break-words font-mono text-xs text-danger">
               {errorMessage}
@@ -315,14 +322,14 @@ function LatestErrorPanel({ latestError, event, loading }) {
                 rel="noopener noreferrer"
                 className="text-sm font-medium text-primary hover:underline"
               >
-                Workflow in n8n öffnen
+                {t.openInN8n}
               </a>
             )}
             <Link
               href={`/instances/${latestError.instance.id}`}
               className="text-sm font-medium text-primary hover:underline"
             >
-              Instanz öffnen →
+              {t.openInstance}
             </Link>
           </div>
         </>
@@ -332,6 +339,7 @@ function LatestErrorPanel({ latestError, event, loading }) {
 }
 
 export default function Dashboard() {
+  const t = useMessages(messages);
   const { user, logout, isAuthenticated, isLoading: authLoading } = useAuth();
   const maintenanceByInstance = useCurrentMaintenance();
   const { license, maxInstances, isPremium, loading: licenseLoading, error: licenseError, isFeatureEnabled } = useLicense();
@@ -411,7 +419,7 @@ export default function Dashboard() {
       document.body.removeChild(a);
     } catch (err) {
       console.error(err);
-      alert('Export fehlgeschlagen');
+      alert(messagesFor(messages).exportFailed);
     } finally {
       setExportingId(null);
     }
@@ -443,7 +451,7 @@ export default function Dashboard() {
   if (error) {
     return (
       <div className="bg-danger/5 border border-danger/20 rounded-xl p-4">
-        <h3 className="text-danger font-semibold">Fehler beim Laden</h3>
+        <h3 className="text-danger font-semibold">{t.loadFailed}</h3>
         <p className="text-muted text-sm mt-1">{error.message}</p>
       </div>
     );
@@ -464,22 +472,22 @@ export default function Dashboard() {
   const errorTotal = knownErrorCounts.reduce((sum, e) => sum + e.count, 0);
   const errorCapped = knownErrorCounts.some((e) => e.capped);
   const stats = [
-    { label: 'Instanzen', value: list.length, tone: '' },
+    { label: t.statInstances, value: list.length, tone: '' },
     {
-      label: 'Erreichbar',
+      label: t.statReachable,
       value: onlineCount,
       tone: 'text-primary',
       hint: [
-        errorStatusCount > 0 && `${errorStatusCount} mit Störung`,
-        offlineCount > 0 && `${offlineCount} nicht erreichbar`,
+        errorStatusCount > 0 && t.hintDisrupted(errorStatusCount),
+        offlineCount > 0 && t.hintOffline(offlineCount),
       ].filter(Boolean).join(', ') || null,
     },
     {
-      label: 'Fehler 24 h',
+      label: t.statErrors,
       value: errorsLoading && knownErrorCounts.length === 0 ? '…' : `${errorTotal}${errorCapped ? '+' : ''}`,
       tone: errorTotal > 0 ? 'text-warning' : '',
     },
-    { label: 'Updates verfügbar', value: updateCount, tone: '' },
+    { label: t.statUpdates, value: updateCount, tone: '' },
   ];
   const renderStat = (stat) => (
     <div key={stat.label} data-testid="stat-tile" className="rounded-xl border border-border bg-card p-4">
@@ -497,8 +505,8 @@ export default function Dashboard() {
         setEditingInstance(instance);
       }}
       className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-soft hover:text-primary"
-      title="Instanz bearbeiten"
-      aria-label={`${instance.name} bearbeiten`}
+      title={t.editTitle}
+      aria-label={t.editInstance(instance.name)}
     >
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-[18px] h-[18px]" aria-hidden="true">
         <path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
@@ -512,8 +520,8 @@ export default function Dashboard() {
       onClick={(e) => handleExport(e, instance.id)}
       disabled={exportingId === instance.id}
       className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-soft hover:text-primary disabled:opacity-50"
-      title="Alle Workflows exportieren"
-      aria-label={`Workflows von ${instance.name} exportieren`}
+      title={t.exportAll}
+      aria-label={t.exportOf(instance.name)}
     >
       {exportingId === instance.id ? (
         <svg className="animate-spin h-[18px] w-[18px]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
@@ -539,15 +547,15 @@ export default function Dashboard() {
               <path fillRule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clipRule="evenodd" />
             </svg>
             <div>
-              <p className="text-foreground font-medium">Einige Instanzen sind gesperrt</p>
-              <p className="text-muted text-sm mt-1">Bitte melde dich erneut an, um den Zugriff wiederherzustellen.</p>
+              <p className="text-foreground font-medium">{t.lockedSomeTitle}</p>
+              <p className="text-muted text-sm mt-1">{t.lockedSomeText}</p>
             </div>
           </div>
           <button
             onClick={() => router.push('/login')}
             className="px-4 py-2 border border-warning/30 text-warning rounded-lg text-sm font-medium hover:bg-warning/10 transition-colors"
           >
-            Zum Login
+            {t.toLogin}
           </button>
         </div>
       )}
@@ -557,11 +565,11 @@ export default function Dashboard() {
           <p className="font-mono text-xs uppercase tracking-widest text-primary">
             {editionLabel(license, isPremium)}
           </p>
-          <h1 className="mt-3 text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">Instanzübersicht</h1>
+          <h1 className="mt-3 text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">{t.overviewTitle}</h1>
           <p className="text-muted mt-2">
             {!licenseKnown
-              ? (licenseLoading ? 'Lizenz wird geladen …' : licenseError ? 'Lizenz konnte nicht geladen werden. Bitte Seite neu laden.' : 'Lizenz nicht verfügbar.')
-              : maxInstances === -1 ? 'Beliebig viele n8n-Instanzen überwachen.' : `Bis zu ${maxInstances} n8n-Instanzen überwachen.`}
+              ? (licenseLoading ? t.licenseLoading : licenseError ? t.licenseFailed : t.licenseUnavailable)
+              : maxInstances === -1 ? t.monitorUnlimited : t.monitorUpTo(maxInstances)}
           </p>
         </div>
         {canAddMore && (
@@ -569,17 +577,17 @@ export default function Dashboard() {
             onClick={() => setShowAddModal(true)}
             className="rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover"
           >
-            + Instanz hinzufügen
+            {t.addInstance}
           </button>
         )}
       </div>
 
       {list.length === 0 ? (
         <div className="rounded-2xl border border-border bg-card p-12 text-center">
-          <p className="font-mono text-xs uppercase tracking-widest text-muted">Noch leer</p>
-          <h2 className="mt-3 text-2xl font-semibold text-foreground">Keine Instanzen verbunden</h2>
+          <p className="font-mono text-xs uppercase tracking-widest text-muted">{t.emptyEyebrow}</p>
+          <h2 className="mt-3 text-2xl font-semibold text-foreground">{t.emptyTitle}</h2>
           <p className="mx-auto mt-2 max-w-md text-muted">
-            Verbinde deine erste n8n-Instanz über ihre URL und einen API-Key. Controla prüft danach Status, Version und Workflows.
+            {t.emptyText}
           </p>
           {canAddMore && (
             // The step is named so that users with only archived instances reach it, too.
@@ -587,7 +595,7 @@ export default function Dashboard() {
               href="/setup?step=instance"
               className="mt-6 inline-block rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover"
             >
-              Einrichtung starten
+              {t.startSetup}
             </Link>
           )}
         </div>
@@ -603,13 +611,13 @@ export default function Dashboard() {
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
           <div className="relative min-w-0 overflow-x-auto rounded-2xl border border-border bg-card shadow-panel">
             <table className="hidden w-full text-left text-sm lg:table">
-              <caption className="sr-only">Verbundene n8n-Instanzen</caption>
+              <caption className="sr-only">{t.tableCaption}</caption>
               <thead className="border-b border-border bg-background font-mono text-[10px] uppercase tracking-wide text-muted">
                 <tr>
-                  {['Instanz', 'Status', 'n8n', 'Letzter Kontakt', 'Fehler 24 h'].map((label) => (
+                  {[t.columnInstance, t.columnStatus, 'n8n', t.columnLastContact, t.statErrors].map((label) => (
                     <th key={label} scope="col" className="whitespace-nowrap px-4 py-3 font-normal">{label}</th>
                   ))}
-                  <th scope="col" className="px-4 py-3 font-normal text-right"><span className="sr-only">Aktionen</span></th>
+                  <th scope="col" className="px-4 py-3 font-normal text-right"><span className="sr-only">{t.columnActions}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -641,7 +649,7 @@ export default function Dashboard() {
                         <span className="font-mono text-xs text-muted">{instance.version || '–'}</span>
                         <VersionBadge version={instance.version} latestVersion={instance.latestVersion} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4 text-xs text-muted">{instance.lastSeenAt ? formatRelativeTime(instance.lastSeenAt) : 'noch nie'}</td>
+                      <td className="whitespace-nowrap px-4 py-4 text-xs text-muted">{instance.lastSeenAt ? formatRelativeTime(instance.lastSeenAt) : t.neverSeen}</td>
                       <td className={`whitespace-nowrap px-4 py-4 font-mono text-xs ${errorSummaries[instance.id]?.count ? 'text-warning' : 'text-muted'}`}>
                         {formatErrorCount(errorSummaries[instance.id])}
                       </td>
@@ -668,8 +676,8 @@ export default function Dashboard() {
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                       <StatusLabel status={instance.status} maintenance={maintenanceByInstance[instance.id]} />
                       <span className="font-mono text-muted">n8n {instance.version || '–'}</span>
-                      <span className="text-muted">{instance.lastSeenAt ? formatRelativeTime(instance.lastSeenAt) : 'noch nie'}</span>
-                      <span className="text-muted">Fehler 24 h: {formatErrorCount(errorSummaries[instance.id])}</span>
+                      <span className="text-muted">{instance.lastSeenAt ? formatRelativeTime(instance.lastSeenAt) : t.neverSeen}</span>
+                      <span className="text-muted">{t.errorsInline(formatErrorCount(errorSummaries[instance.id]))}</span>
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center">
@@ -690,7 +698,7 @@ export default function Dashboard() {
 
       {instances && maxInstances !== -1 && occupiedSlots < maxInstances && instances.length > 0 && (
         <p className="mt-4 text-sm text-muted">
-          Du kannst noch {maxInstances - occupiedSlots} weitere Instanz(en) hinzufügen.
+          {t.slotsLeft(maxInstances - occupiedSlots)}
         </p>
       )}
 
