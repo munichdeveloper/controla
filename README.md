@@ -2,272 +2,107 @@
 
 [![Periodic Quality Review](https://github.com/munichdeveloper/controla/actions/workflows/periodic-quality-review.yml/badge.svg?branch=main)](https://github.com/munichdeveloper/controla/actions/workflows/periodic-quality-review.yml)
 
-Controla helps you run n8n reliably in production.
+Controla is a self-hosted operations dashboard that shows you when your n8n instances go down or their workflows fail, and helps you find out why.
 
----
+## Features
 
-## Why Controla exists
+* **All instances in one place:** connect any number of n8n instances and see their status, workflows and executions.
+* **Errors at a glance:** failed executions grouped into error patterns, plus the latest workflow errors per instance.
+* **Alerts for outage and recovery:** an email when an instance goes down and when it is back (requires SMTP settings).
+* **Diagnostic report:** DNS and reachability, TLS certificate, n8n health and database readiness, API key and failed executions in one report.
+* **Services overview:** the external services that the workflows of an instance use.
+* **AI models with shutdown dates:** which workflows of an instance use AI models that are going to be switched off.
+* **Instance management:** API key permission check, archive, restore, delete and manual workflow export (ZIP).
+* **Two-factor login:** TOTP with recovery codes.
 
-If you are using n8n beyond simple automations, you will run into problems:
+Controla works next to n8n. It does not replace it and is not a workflow builder. The user interface is currently in German.
 
-* workflows fail silently
-* debugging becomes manual and slow
-* multiple instances are hard to track
-* scaling introduces instability
+## Quick start
 
-Controla gives you an operational layer on top of n8n.
+You need [Git](https://git-scm.com/) and Docker with Docker Compose.
 
----
+```bash
+git clone https://github.com/munichdeveloper/controla.git
+cd controla
+sh scripts/quickstart-env.sh
+docker compose -f docker-compose.quickstart.yml up -d
+```
 
-## What you get
+Then open http://localhost:3000. The first start takes a minute or two.
 
-### 🔍 Centralized visibility
+The script creates `.env` with random secrets and prints the username `admin` and the start password. It never changes an existing `.env`. Keep that file safe: without the keys in it, stored n8n API keys cannot be decrypted.
 
-Monitor multiple n8n instances in one place.
+* **Windows:** run the commands in WSL or Git Bash.
+* **ARM machines** (for example Apple Silicon): the image is built for amd64 and runs under emulation, which is slower. On ARM Linux, emulation has to be set up in Docker first.
+* **n8n on the same machine:** `localhost` inside the container is not your machine. Use `http://host.docker.internal:5678` instead (adjust the port); n8n must be reachable from Docker.
+* **Server access:** Controla listens on `127.0.0.1` only. To use it from the network, put a reverse proxy with TLS in front.
+* **Login does not stick:** some browsers reject secure cookies on plain HTTP. Add `CONTROLA_AUTH_COOKIE_SECURE=false` to `.env` for local use only and run the `up -d` command again.
+* **Earlier installation in the same folder:** an existing database volume keeps its old database and `admin` passwords. Reuse the `.env` that belongs to it.
 
-### 🚨 Error awareness
+## What happens next
 
-See workflow errors across all instances without digging through logs.
+1. Sign in as `admin` with the start password.
+2. The setup wizard connects your first n8n instance (its address and an n8n API key) and offers to set up alerts.
+3. Open the instance to see its status, workflows and errors.
 
-### 📡 Status monitoring
+Optional settings go into `.env`; then run the `up -d` command again.
 
-Know immediately when an instance goes down.
+* **Email alerts:** set `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` and `MAIL_FROM`.
+* **Two-factor login:** set `CONTROLA_AUTH_TOTP_ENCRYPTION_KEY` to the output of `openssl rand -base64 32`, see [two-factor authentication](docs/TWO_FACTOR_AUTHENTICATION.md).
 
-### 🩺 Diagnostics
+The user guide is at https://docs.controla.dev.
 
-Find out why an instance has problems: DNS and reachability, TLS certificate, n8n health and database readiness, API key and failed executions in one report.
+## Updating
 
-### 📊 Basic metrics
+1. Back up the database, and keep a copy of `.env` with it:
 
-Understand execution behavior at a glance: failed executions grouped into error patterns, plus the latest workflow errors per instance.
+   ```bash
+   docker compose -f docker-compose.quickstart.yml exec -T postgres pg_dump -U controla_user controla > controla-backup.sql
+   ```
 
-### ✉️ Alerts
+2. Pick the new version from the [releases](https://github.com/munichdeveloper/controla/releases) and set it in `.env`, for example `CONTROLA_IMAGE=ghcr.io/munichdeveloper/controla:<version>`.
+3. Pull and restart:
 
-Get notified when something breaks.
+   ```bash
+   docker compose -f docker-compose.quickstart.yml pull
+   docker compose -f docker-compose.quickstart.yml up -d
+   ```
 
----
-
-## Who this is for
-
-Controla is built for:
-
-* developers running n8n in production
-* builders of AI agents using n8n as orchestration layer
-* freelancers and agencies managing multiple client instances
-
----
-
-## What Controla is not
-
-* not a replacement for n8n
-* not a workflow builder
-* not a low-code platform
-
-Controla focuses on **operations, monitoring and reliability**.
-
----
-
-## 🏗️ Architecture
-
-* Backend: Spring Boot (Java 17)
-* Frontend: Next.js 16, React 19 (TypeScript, Tailwind, TanStack Query)
-* Database: PostgreSQL 16 (H2 for development)
-* Auth: JWT (Spring Security)
-* Deployment: Docker Compose
-
----
-
-## How it works
-
-Controla connects to your n8n instances and collects:
-
-* workflow executions
-* error events
-* instance health data
-
-This data is normalized and stored for:
-
-* monitoring
-* alerting
-* analytics
-
----
-
-## 🚀 Quick Start
+## Other ways to run Controla
 
 ### Hostinger VPS
 
 [![Deploy on Hostinger](https://assets.hostinger.com/vps/deploy.svg)](https://www.hostinger.com/docker-hosting?compose_url=https%3A%2F%2Fraw.githubusercontent.com%2Fmunichdeveloper%2Fcontrola%2Frefs%2Fheads%2Fmain%2Fdocker-compose.hostinger.yml)
 
-The button loads the production Compose file. A configured Traefik proxy, DNS
-hostname and unique installation secrets are required. Follow the
-[Hostinger deployment guide](docs/HOSTINGER.md) before deploying; maintainers must
-publish the public container image once before the button is ready for use.
+The button loads `docker-compose.hostinger.yml`. It needs a configured Traefik proxy, a DNS hostname and unique secrets, so follow the [Hostinger deployment guide](docs/HOSTINGER.md) first.
 
-### Local prerequisites
+### Build from source
 
-* Docker & Docker Compose
-
-### Start everything
+In a fresh clone, create `.env` and build the image with `docker-compose.yml`:
 
 ```bash
-cp .env.example .env
-docker compose up -d
+sh scripts/quickstart-env.sh
+docker compose up -d --build
 ```
 
-Open:
-http://localhost:3000
+All settings are listed in `.env.example` and the [Docker deployment guide](docs/DOCKER_DEPLOYMENT.md).
 
----
+## Community Edition and Managed Hosting
 
-### What you should see
+| | Community Edition | Managed Hosting |
+| --- | --- | --- |
+| Operation | You run and update it | Hosted for you |
+| Price | Free, open source | Solo: EUR 29/month; Agency: EUR 79/month |
+| Connected instances | No product-side limit | Solo: up to 10; Agency: up to 30 |
+| Manual workflow export | Included | Included |
+| Workflow import, scheduled Google Drive exports | Not included | Agency |
 
-After startup:
+How many instances a self-hosted installation can handle depends on your infrastructure and workload; there is no throughput or support guarantee.
 
-1. Register a user
-2. Add your first n8n instance
-3. Open the instance dashboard
-4. See status + workflows + events
+## Contributing
 
----
+Contributions are welcome. Please open an issue to discuss your idea first, and read [CONTRIBUTING.md](CONTRIBUTING.md). Technical details and the API overview are in [docs/API.md](docs/API.md); more documentation is in [docs](docs/README.md).
 
-## 📋 Community Edition Scope
+## License
 
-* Unlimited connected n8n instances on your own infrastructure
-* Basic monitoring
-* Basic metrics
-* Email alerts
-
-The Community license reports `maxInstances: -1` (no product-side cap). Practical
-capacity depends on your infrastructure and workload; this is not a throughput or
-support SLA. Self-hosters operate and update Controla themselves. Manual workflow
-export remains included; workflow import, scheduled Google Drive exports and
-Enterprise/Companion features are not added by removing the instance cap.
-
-The hosted offer (Managed Hosting) replaces the license service: Solo is EUR 29/month for up to 10
-instances; Agency is EUR 79/month for up to 30 and adds import and scheduled Drive
-exports. Finite extension limits remain enforced per tenant using a PostgreSQL
-transaction and tenant-scoped advisory lock, including across backend processes.
-See [the confirmed CE decision](docs/CE_LIMIT_RECOMMENDATION.md).
-
-Run backend validation with `mvn -B -pl backend verify`. The concurrency tests use
-Testcontainers with PostgreSQL 16 and require a running Docker daemon.
-
----
-
-## 🐳 Docker
-
-### Build
-
-```bash
-docker build \
-  --build-arg NEXT_PUBLIC_BACKEND_BASE_URL=/api \
-  --build-arg BACKEND_URL=http://localhost:8081/api \
-  -t controla .
-```
-
-### Run
-
-```bash
-docker run --env-file .env -p 3000:3000 -p 8081:8081 controla
-```
-
----
-
-## 🔌 API Overview
-
-### Auth
-
-* POST /api/auth/login
-* POST /api/auth/register
-* GET /api/auth/me
-
-Login and password-reset requests have configurable in-memory limits in every
-edition. See [authentication rate limits](docs/AUTH_RATE_LIMITING.md) for defaults,
-retry behavior and client-IP configuration behind a proxy.
-
-### Instances
-
-* GET /api/instances
-  (`?includeArchived=true` includes archived instances; responses expose `archivedAt` and `slotAvailableAt`)
-* POST /api/instances
-* POST /api/instances/{id}/archive – pause monitoring and move the instance to the archive
-* POST /api/instances/{id}/restore – restore an archived instance subject to the instance limit
-* DELETE /api/instances/{id} – permanently delete configuration and API key; optional JSON body: `{"deleteExternalData":false}`
-* GET /api/instances/{id}
-* GET /api/instances/{id}/workflows
-* GET /api/instances/{id}/events
-* GET /api/instances/{id}/error-patterns – failed executions grouped by error
-* GET /api/instances/{id}/export – manual workflow export (ZIP)
-* GET /api/instances/{id}/diagnostics – diagnostic report (reachability, TLS, n8n health and readiness, API key, failed executions)
-
-Instance lifecycle support is provided by the CE backend in this source version (1.3.0,
-migration V9). Archive/restore controls require `instances.archive`; permanent deletion
-requires `instances.delete`. Both keys are reported through `/api/license`. A missing or
-false key hides its controls, including when connecting a newer frontend to an older backend.
-
-`controla.instances.archive-slot-lock` is a duration, default `PT6H`. Active instances,
-archives still within that period, and temporary reservations for deleted instances count
-towards `maxInstances`. Deletion starts a new reservation at the deletion time; expired
-reservations do not count and are cleaned up hourly. Restore reuses its own unexpired
-reservation. At capacity, creation/restore returns `409 instance_limit_exceeded`; creation
-with the same URL as a still-reserved archive/deletion returns `409 instance_slot_locked`
-and `availableAt`. URL identity ignores host case, default ports and trailing slashes.
-Unlimited licenses do not reject creation on account of these reservations.
-
-Editions may provide an `InstanceSlotPolicy` bean to choose the duration per tenant.
-`InstanceLifecycleListener` contributions receive `onArchived`, `onRestored` and
-`beforeDelete(instance, options)` in the same transaction; exceptions roll back the operation.
-CE has no additional persisted instance-dependent tables. Contributions clean up their
-own dependent data and interpret `options.deleteExternalData()` (default `false`);
-CE itself does not delete the external n8n installation or its workflows. External side
-effects should be coordinated by the contributing module, for example through an outbox.
-
-### License & features
-
-* GET /api/license – edition, instance limit and the feature keys of the running backend
-
-### Alerts
-
-* GET /api/alerts/settings
-* PUT /api/alerts/settings
-
----
-
-## 🔐 Configuration
-
-See `.env.example` for all configuration options.
-
----
-
-## 📦 License
-
-Controla Community Edition is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and [licensing and distribution notes](docs/LICENSING.md); the decision and the CE/Premium boundary are recorded in [ADR-003](docs/04_decisions/ADR-003-open-core-apache-license.md). Previous releases remain under their originally published license (including AGPLv3).
-
----
-
-## 🚧 Roadmap (excerpt)
-
-* advanced alerting rules
-* circuit breaker for workflows
-* multi-user / teams
-* integrations (Slack, Telegram)
-* advanced analytics
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome.
-
-Before contributing, please open an issue to discuss your idea.
-
----
-
-## 📚 Documentation
-
-See `/docs` for:
-
-* deployment
-* architecture decisions
-* technical details
+Controla Community Edition is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and [licensing and distribution notes](docs/LICENSING.md); the decision and the CE/Premium boundary are recorded in [ADR-003](docs/04_decisions/ADR-003-open-core-apache-license.md). Earlier releases remain available under AGPLv3.
