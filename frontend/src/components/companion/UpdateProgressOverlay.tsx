@@ -1,22 +1,20 @@
 'use client';
 
+import { useMessages } from '@/lib/i18n';
+import { companion } from '@/lib/i18n/messages/companion';
+
 interface UpdateProgressOverlayProps {
   isVisible: boolean;
   updatePhase?: string | null;
 }
 
 export function UpdateProgressOverlay({ isVisible, updatePhase }: UpdateProgressOverlayProps) {
+  const t = useMessages(companion);
   if (!isVisible) {
     return null;
   }
 
-  const phaseLabels: Record<string, string> = {
-    PULLING: 'Docker Image wird heruntergeladen…',
-    RESTARTING: 'n8n wird neugestartet…',
-    VERIFYING: 'Version wird verifiziert…',
-  };
-
-  const phaseText = updatePhase && phaseLabels[updatePhase] ? phaseLabels[updatePhase] : 'Update läuft…';
+  const phaseText = t.phase(updatePhase ?? '');
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 rounded-lg">

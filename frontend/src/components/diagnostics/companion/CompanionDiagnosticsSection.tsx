@@ -1,5 +1,7 @@
 'use client';
 
+import { useMessages } from '@/lib/i18n';
+import { diagnostics } from '@/lib/i18n/messages/diagnostics';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getCompanionDiagnosticServices, getCompanionStatus } from '@/lib/api';
@@ -24,6 +26,7 @@ interface Props {
  * backend feature key, companion configured/reachable, companion capability.
  */
 export function CompanionDiagnosticsSection({ externalId, onOpenCompanionTab }: Props) {
+  const t = useMessages(diagnostics);
   const { isFeatureEnabled } = useLicense();
   const [service, setService] = useState('n8n');
 
@@ -72,17 +75,17 @@ export function CompanionDiagnosticsSection({ externalId, onOpenCompanionTab }: 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-foreground">Container-Diagnose (Companion)</h3>
+        <h3 className="text-lg font-semibold text-foreground">{t.companionTitle}</h3>
         {states.bundle === 'ready' && <SupportBundleButton externalId={externalId} />}
       </div>
 
       {statusError && !status && (
         <div className={CARD}>
           <p className="text-sm text-danger">
-            Companion-Status konnte nicht geladen werden: {(statusError as Error).message}
+            {t.companionStatusFailed} {(statusError as Error).message}
           </p>
           <button onClick={() => refetchStatus()} disabled={statusFetching} className={`${BUTTON_SECONDARY} mt-3`}>
-            {statusFetching ? 'Lädt…' : 'Erneut versuchen'}
+            {statusFetching ? t.loading : t.retry}
           </button>
         </div>
       )}
@@ -92,7 +95,7 @@ export function CompanionDiagnosticsSection({ externalId, onOpenCompanionTab }: 
       )}
 
       {servicesError && (
-        <p className="text-sm text-danger">Services konnten nicht geladen werden: {(servicesError as Error).message}</p>
+        <p className="text-sm text-danger">{t.servicesFailed} {(servicesError as Error).message}</p>
       )}
       {states.container === 'ready' && services && (
         <ContainerDetailsCard externalId={externalId} service={service} services={serviceList} onServiceChange={setService} />

@@ -1,19 +1,22 @@
 'use client';
 
+import { useMessages } from '@/lib/i18n';
+import { diagnostics } from '@/lib/i18n/messages/diagnostics';
 import { Fragment, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getInstanceDiagnostics } from '@/lib/api';
 import type { DiagnosticResult } from '@/lib/types';
-import { BUTTON_SECONDARY, CARD, CARD_TITLE, CATEGORY_LABEL, STATUS_BADGE, STATUS_LABEL } from '@/lib/diagnostics/format';
+import { BUTTON_SECONDARY, CARD, CARD_TITLE, STATUS_BADGE, categoryLabel, statusLabel } from '@/lib/diagnostics/format';
 import { buildShareReport } from '@/lib/diagnostics/shareReport';
 import { formatDate } from '@/lib/utils';
 import { ShareReportDialog } from './ShareReportDialog';
 
 function StatusBadge({ status, incomplete }: { status: DiagnosticResult['status']; incomplete?: boolean }) {
+  const t = useMessages(diagnostics);
   const badge = incomplete ? STATUS_BADGE.WARN : STATUS_BADGE[status];
   return (
     <span className={`px-2.5 py-0.5 text-xs font-medium rounded-full border whitespace-nowrap ${badge}`}>
-      {incomplete ? 'Unvollständig' : STATUS_LABEL[status]}
+      {incomplete ? t.incomplete : statusLabel(status)}
     </span>
   );
 }
@@ -24,6 +27,7 @@ function StatusBadge({ status, incomplete }: { status: DiagnosticResult['status'
  * no UI of their own.
  */
 export function DiagnosticReportPanel({ externalId, baseUrl }: { externalId: string; baseUrl?: string }) {
+  const t = useMessages(diagnostics);
   const queryClient = useQueryClient();
   const shareButton = useRef<HTMLButtonElement>(null);
   const [shareText, setShareText] = useState<string | null>(null);
@@ -44,10 +48,10 @@ export function DiagnosticReportPanel({ externalId, baseUrl }: { externalId: str
     <div className={CARD}>
       <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
         <div>
-          <h3 className={`${CARD_TITLE} mb-1`}>Diagnosebericht</h3>
+          <h3 className={`${CARD_TITLE} mb-1`}>{t.reportTitle}</h3>
           {report && (
             <p className="text-xs text-muted">
-              Erstellt {formatDate(report.generatedAt)} · {report.checks.length} Prüfungen · {report.durationMs} ms
+              {t.reportMeta(formatDate(report.generatedAt), report.checks.length, report.durationMs)}
             </p>
           )}
         </div>
@@ -58,7 +62,7 @@ export function DiagnosticReportPanel({ externalId, baseUrl }: { externalId: str
             disabled={isFetching}
             className={BUTTON_SECONDARY}
           >
-            {isFetching ? 'Prüft…' : 'Diagnose ausführen'}
+            {isFetching ? t.checking : t.run}
           </button>
           {report && (
             <button
@@ -67,7 +71,7 @@ export function DiagnosticReportPanel({ externalId, baseUrl }: { externalId: str
               disabled={isFetching}
               className={BUTTON_SECONDARY}
             >
-              Bericht teilen
+              {t.share}
             </button>
           )}
         </div>
@@ -85,15 +89,15 @@ export function DiagnosticReportPanel({ externalId, baseUrl }: { externalId: str
 
       {error && (
         <div className="mb-4 p-4 bg-danger/5 text-danger rounded text-sm">
-          Der Diagnosebericht konnte nicht erstellt werden: {(error as Error).message}
+          {t.reportFailed} {(error as Error).message}
         </div>
       )}
 
-      {!report && isFetching && <p className="text-sm text-muted">Prüfungen laufen…</p>}
+      {!report && isFetching && <p className="text-sm text-muted">{t.checksRunning}</p>}
 
       {report?.incomplete && (
         <div className="mb-4 p-3 bg-warning/5 text-warning rounded text-sm">
-          {report.incompleteChecks ?? 1} Prüfung(en) nicht abgeschlossen – der Gesamtstatus berücksichtigt nur die abgeschlossenen Prüfungen.
+          {t.incompleteChecks(report.incompleteChecks ?? 1)}
         </div>
       )}
 
@@ -116,7 +120,7 @@ export function DiagnosticReportPanel({ externalId, baseUrl }: { externalId: str
           {Object.entries(grouped).map(([category, checks]) => (
             <div key={category}>
               <h4 className="font-mono text-[10px] uppercase tracking-wide text-muted mb-2">
-                {CATEGORY_LABEL[category] ?? category}
+                {categoryLabel(category)}
               </h4>
               <div className="divide-y divide-border border border-border rounded-lg">
                 {checks.map((check) => {
@@ -136,7 +140,7 @@ export function DiagnosticReportPanel({ externalId, baseUrl }: { externalId: str
                             onClick={() => setExpanded((prev) => ({ ...prev, [check.id]: !isOpen }))}
                             className="text-xs text-primary hover:underline whitespace-nowrap"
                           >
-                            {isOpen ? 'Details ausblenden' : 'Details'}
+                            {isOpen ? t.hideDetails : t.details}
                           </button>
                         )}
                       </div>

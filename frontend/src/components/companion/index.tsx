@@ -1,5 +1,7 @@
 'use client';
 
+import { useMessages } from '@/lib/i18n';
+import { companion } from '@/lib/i18n/messages/companion';
 import { useState } from 'react';
 import { FEATURES } from '@/lib/license/features';
 import { useLicense } from '@/lib/license/LicenseContext';
@@ -18,6 +20,7 @@ interface CompanionSectionProps {
 export function CompanionSection({ externalId }: CompanionSectionProps) {
   const { isFeatureEnabled, loading: licenseLoading } = useLicense();
   const companionEnabled = isFeatureEnabled(FEATURES.COMPANION_MANAGE);
+  const t = useMessages(companion);
   const [updateKey, setUpdateKey] = useState(0);
 
   // Polling für Status
@@ -30,7 +33,7 @@ export function CompanionSection({ externalId }: CompanionSectionProps) {
 
   // Premium-Guard
   if (licenseLoading) {
-    return <div className="p-4">Lädt…</div>;
+    return <div className="p-4">{t.loading}</div>;
   }
 
   if (!companionEnabled) {
@@ -73,7 +76,7 @@ export function CompanionSection({ externalId }: CompanionSectionProps) {
       {status?.configured && (
         <div>
           <h3 className="text-lg font-semibold mb-4 text-foreground">
-            Update-Verlauf
+            {t.updateHistory}
           </h3>
           <UpdateHistoryTable externalId={externalId} />
         </div>
