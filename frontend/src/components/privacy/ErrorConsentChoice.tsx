@@ -2,8 +2,10 @@
 
 import { useId } from 'react';
 import type { ErrorConsentStatus } from '@/lib/types';
+import { useMessages } from '@/lib/i18n';
+import { privacy } from '@/lib/i18n/messages/privacy';
 
-/** Version of the consent text below; sent with every decision. Change it together with the text. */
+/** Version of the consent text (lib/i18n/messages/privacy.ts); sent with every decision. Change it together with the text. */
 export const ERROR_CONSENT_TEXT_VERSION = '2026-12-30';
 
 // Both answers share one style: neither may look like the recommended one.
@@ -19,18 +21,19 @@ export function ErrorConsentChoice({ status = 'UNDECIDED', disabled = false, onC
   disabled?: boolean;
   onChoose: (granted: boolean) => void;
 }) {
+  const t = useMessages(privacy);
   const titleId = useId();
   const textId = useId();
   const answers = [
-    { granted: true, label: status === 'UNDECIDED' ? 'Ja, Fehler speichern' : 'Zustimmen', shown: status !== 'GRANTED' },
-    { granted: false, label: status === 'UNDECIDED' ? 'Nein, nicht speichern' : 'Zustimmung widerrufen', shown: status !== 'DECLINED' },
+    { granted: true, label: status === 'UNDECIDED' ? t.accept : t.grant, shown: status !== 'GRANTED' },
+    { granted: false, label: status === 'UNDECIDED' ? t.decline : t.revoke, shown: status !== 'DECLINED' },
   ].filter((answer) => answer.shown);
 
   return (
     <div role="group" aria-labelledby={titleId} aria-describedby={textId}>
-      <h2 id={titleId} className="text-lg font-semibold text-foreground">Workflow-Fehler speichern?</h2>
+      <h2 id={titleId} className="text-lg font-semibold text-foreground">{t.question}</h2>
       <p id={textId} className="mt-2 text-sm text-muted">
-        Controla speichert Fehlermeldung, Fehlertyp, Knoten und Zeitpunkt fehlgeschlagener Workflows. So bleiben Fehler nachvollziehbar, auch wenn n8n alte Läufe löscht. Zugangsdaten und E-Mail-Adressen werden vorher entfernt. Fehlermeldungen können trotzdem personenbezogene Daten enthalten. Du kannst deine Entscheidung jederzeit unter Einstellungen, Datenschutz ändern. Beim Widerruf werden die gespeicherten Fehler gelöscht.
+        {t.consentText}
       </p>
       <div className="mt-4 grid max-w-xl gap-3 sm:grid-cols-2">
         {answers.map((answer) => (

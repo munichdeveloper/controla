@@ -1,4 +1,6 @@
 import type { BackupSettings, BackupFailedInstance } from '@/lib/types';
+import { messagesFor } from '@/lib/i18n';
+import { backups } from '@/lib/i18n/messages/backups';
 
 export type BackupRunTone = 'ok' | 'warning' | 'error';
 
@@ -13,29 +15,27 @@ export interface BackupRunView {
   failedInstances: BackupFailedInstance[];
 }
 
-const CATEGORY_HINTS: Record<string, string> = {
-  FOLDER_NOT_FOUND:
-    'Der Google-Drive-Ordner wurde nicht gefunden. Prüfe die Folder ID und ob der Ordner für das verbundene Konto freigegeben ist.',
-  ACCESS_DENIED:
-    'Kein Zugriff auf Google Drive. Der Zugang wurde vermutlich entzogen oder ist abgelaufen. Verbinde Google Drive neu.',
-  QUOTA_EXCEEDED:
-    'Der Speicherplatz in Google Drive ist voll. Ein Service-Account braucht eine geteilte Ablage (Shared Drive) als Ziel.',
-  DRIVE_NOT_CONFIGURED: 'Google Drive ist nicht verbunden. Hinterlege die Zugangsdaten für Google Drive.',
-  TARGET_NOT_CONFIGURED: 'Das Backup-Ziel ist nicht vollständig eingerichtet. Prüfe die Zugangsdaten und Angaben des gewählten Ziels.',
-  EXPORT_FAILED: 'Die Workflows konnten nicht aus n8n gelesen werden. Prüfe, ob die Instanz erreichbar ist.',
-  UNKNOWN: 'Der Export ist mit einem unbekannten Fehler abgebrochen.',
-};
+const CATEGORY_HINTS = {
+  FOLDER_NOT_FOUND: 'hintFolderNotFound',
+  ACCESS_DENIED: 'hintAccessDenied',
+  QUOTA_EXCEEDED: 'hintQuotaExceeded',
+  DRIVE_NOT_CONFIGURED: 'hintDriveNotConfigured',
+  TARGET_NOT_CONFIGURED: 'hintTargetNotConfigured',
+  EXPORT_FAILED: 'hintExportFailed',
+  UNKNOWN: 'hintUnknown',
+} as const;
 
 /** Hint for an error category from the backend; unknown values fall back to the generic text. */
 export function backupErrorHint(category?: string | null, targetType?: string | null): string | undefined {
   if (!category) return undefined;
+  const t = messagesFor(backups);
   if (targetType === 'S3') {
     if (category === 'TARGET_NOT_CONFIGURED' || category === 'DRIVE_NOT_CONFIGURED') {
-      return 'Das S3-Ziel ist nicht vollständig eingerichtet. Prüfe Endpoint, Region, Bucket und die Zugangsdaten (Access Key ID und Secret Access Key).';
+      return t.hintS3NotConfigured;
     }
-    if (category === 'ACCESS_DENIED') return 'Kein Zugriff auf den S3-Bucket. Prüfe die Zugangsdaten und die Berechtigungen.';
+    if (category === 'ACCESS_DENIED') return t.hintS3AccessDenied;
   }
-  return CATEGORY_HINTS[category] ?? CATEGORY_HINTS.UNKNOWN;
+  return t[CATEGORY_HINTS[category as keyof typeof CATEGORY_HINTS] ?? CATEGORY_HINTS.UNKNOWN];
 }
 
 /**
@@ -49,14 +49,15 @@ export function describeBackupRun(settings?: BackupSettings | null): BackupRunVi
     attemptAt: settings.lastAttemptAt ?? undefined,
     failedInstances,
   };
+  const t = messagesFor(backups);
   switch (settings.lastStatus) {
     case 'SUCCESS':
-      return { ...base, tone: 'ok', title: 'Letzter Export erfolgreich' };
+      return { ...base, tone: 'ok', title: t.runSuccess };
     case 'PARTIAL':
       return {
         ...base,
         tone: 'warning',
-        title: `Letzter Export unvollständig: ${failedInstances.length || 'einige'} Instanz(en) fehlgeschlagen`,
+        title: t.runPartial(failedInstances.length),
         hint: backupErrorHint(settings.lastErrorCategory, settings.targetType),
         detail: settings.lastErrorMessage ?? undefined,
       };
@@ -64,7 +65,7 @@ export function describeBackupRun(settings?: BackupSettings | null): BackupRunVi
       return {
         ...base,
         tone: 'error',
-        title: 'Letzter Export fehlgeschlagen',
+        title: t.runFailed,
         hint: backupErrorHint(settings.lastErrorCategory, settings.targetType),
         detail: settings.lastErrorMessage ?? undefined,
       };

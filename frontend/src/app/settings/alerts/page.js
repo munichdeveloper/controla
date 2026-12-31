@@ -3,6 +3,8 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getAlertSettings, updateAlertSettings, resendAlertEmailVerification } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
+import { useMessages } from '@/lib/i18n';
+import { alerts } from '@/lib/i18n/messages/alerts';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/PageHeader';
@@ -11,6 +13,7 @@ import { ContainerAlertSettingsCard } from '@/components/alerts/ContainerAlertSe
 import { ModelShutdownAlertCard } from '@/components/alerts/ModelShutdownAlertCard';
 
 export default function AlertSettingsPage() {
+  const t = useMessages(alerts);
   const queryClient = useQueryClient();
   const { isFeatureEnabled, showLockedFeatures, loading: licenseLoading } = useLicense();
   const workflowErrorEnabled = isFeatureEnabled('alert.workflow_error');
@@ -128,19 +131,19 @@ export default function AlertSettingsPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Einstellungen" title="Alerts" description="Konfiguriere E-Mail-Benachrichtigungen für wichtige Ereignisse." />
+      <PageHeader eyebrow={t.eyebrow} title={t.title} description={t.description} />
 
       <div className="bg-card rounded-xl border border-border p-6 max-w-2xl">
         {showSuccess && (
           <div className="mb-6 bg-primary/5 border border-primary/20 rounded-lg p-4">
-            <p className="text-primary font-medium">Einstellungen erfolgreich gespeichert!</p>
+            <p className="text-primary font-medium">{t.saved}</p>
           </div>
         )}
 
         {mutation.isError && (
           <div className="mb-6 bg-danger/5 border border-danger/20 rounded-lg p-4">
             <p className="text-danger font-medium">
-              Fehler beim Speichern: {mutation.error?.message}
+              {t.saveFailed} {mutation.error?.message}
             </p>
           </div>
         )}
@@ -149,7 +152,7 @@ export default function AlertSettingsPage() {
           {/* E-Mail */}
           <div className="mb-6">
             <label htmlFor="email" className="block text-sm font-medium text-muted mb-2">
-              E-Mail-Adresse
+              {t.email}
             </label>
             <input
               type="email"
@@ -161,22 +164,22 @@ export default function AlertSettingsPage() {
               required={formData.enabled}
             />
             <p className="text-xs text-muted mt-1">
-              An diese E-Mail-Adresse werden Benachrichtigungen gesendet
+              {t.emailHint}
             </p>
             {!formData.enabled && formData.email !== (storedEmail?.address || '') && (
               <p className="text-sm mt-2 text-muted">
-                Eine geänderte Adresse wird erst gespeichert, wenn Benachrichtigungen aktiviert sind.
+                {t.addressNotSaved}
               </p>
             )}
             {storedEmail?.verified === true && (
-              <p className="text-sm mt-2 text-green-700 font-medium">Bestätigt</p>
+              <p className="text-sm mt-2 text-green-700 font-medium">{t.verified}</p>
             )}
             {emailChannel && emailChannel.verified === false && (
               <div className="mt-2 rounded-lg border border-yellow-300 bg-yellow-50 p-3">
                 <p className="text-sm text-yellow-800">
                   {emailChannel.verificationSentAt
-                    ? `Nicht bestätigt: Wir haben eine Bestätigungsmail an ${emailChannel.address} geschickt. Alarme gehen erst nach der Bestätigung raus.`
-                    : 'Nicht bestätigt: Bestätigungsmail konnte nicht gesendet werden'}
+                    ? t.verificationSent(emailChannel.address)
+                    : t.verificationNotSent}
                 </p>
                 <button
                   type="button"
@@ -184,10 +187,10 @@ export default function AlertSettingsPage() {
                   disabled={resendMutation.isPending}
                   className="mt-2 text-sm font-medium text-primary hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Bestätigungsmail erneut senden
+                  {t.resend}
                 </button>
                 {resendMutation.isSuccess && (
-                  <p role="status" className="text-sm text-green-700 mt-2">Bestätigungsmail wurde gesendet.</p>
+                  <p role="status" className="text-sm text-green-700 mt-2">{t.resent}</p>
                 )}
                 {resendMutation.isError && (
                   <p role="alert" className="text-sm text-danger mt-2">{resendMutation.error?.message}</p>
@@ -206,12 +209,12 @@ export default function AlertSettingsPage() {
               className="h-4 w-4 text-primary focus:ring-primary border-border rounded"
             />
             <label htmlFor="enabled" className="ml-2 block text-sm text-foreground font-medium">
-              Benachrichtigungen aktivieren
+              {t.enable}
             </label>
           </div>
 
           <div className={`space-y-4 border-t border-border pt-6 ${!formData.enabled ? 'opacity-50 pointer-events-none' : ''}`}>
-            <h3 className="text-lg font-medium text-foreground">Ereignisse</h3>
+            <h3 className="text-lg font-medium text-foreground">{t.events}</h3>
 
             <div className="flex items-start">
               <div className="flex items-center h-5">
@@ -226,9 +229,9 @@ export default function AlertSettingsPage() {
               </div>
               <div className="ml-3 text-sm">
                 <label htmlFor="notifyOnInstanceOffline" className="font-medium text-muted">
-                  Instanz Offline
+                  {t.instanceOffline}
                 </label>
-                <p className="text-muted">Benachrichtigung, wenn eine Instanz nicht mehr erreichbar ist</p>
+                <p className="text-muted">{t.instanceOfflineDescription}</p>
               </div>
             </div>
 
@@ -246,14 +249,14 @@ export default function AlertSettingsPage() {
                 </div>
                 <div className="ml-3 text-sm">
                   <label htmlFor="notifyOnWorkflowError" className={`font-medium text-muted ${!workflowErrorEnabled ? 'cursor-not-allowed' : ''}`}>
-                    Workflow Fehler
+                    {t.workflowError}
                   </label>
-                  <p className="text-muted">Benachrichtigung bei fehlgeschlagenen Workflow-Ausführungen</p>
+                  <p className="text-muted">{t.workflowErrorDescription}</p>
                 </div>
               </div>
               {!workflowErrorEnabled && (
                 <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-max px-3 py-1.5 bg-foreground text-background text-xs rounded-md shadow-lg z-50">
-                  Nur im Managed Hosting verfügbar (Solo und Agency)
+                  {t.hostedOnly}
                   <div className="absolute top-full left-4 -mt-1 border-4 border-transparent border-t-gray-900"></div>
                 </div>
               )}
@@ -273,14 +276,14 @@ export default function AlertSettingsPage() {
                 </div>
                 <div className="ml-3 text-sm">
                   <label htmlFor="notifyOnInvalidApiKey" className={`font-medium text-muted ${!invalidApiKeyEnabled ? 'cursor-not-allowed' : ''}`}>
-                    Ungültiger API Key
+                    {t.invalidApiKey}
                   </label>
-                  <p className="text-muted">Benachrichtigung, wenn der API Key einer Instanz abgelehnt wird</p>
+                  <p className="text-muted">{t.invalidApiKeyDescription}</p>
                 </div>
               </div>
               {!invalidApiKeyEnabled && (
                 <div className="absolute bottom-full left-0 mb-2 hidden group-hover:block w-max px-3 py-1.5 bg-foreground text-background text-xs rounded-md shadow-lg z-50">
-                  Nur im Managed Hosting verfügbar (Solo und Agency)
+                  {t.hostedOnly}
                   <div className="absolute top-full left-4 -mt-1 border-4 border-transparent border-t-gray-900"></div>
                 </div>
               )}
@@ -293,7 +296,7 @@ export default function AlertSettingsPage() {
               disabled={mutation.isPending}
               className="py-2 px-6 border border-transparent rounded-lg text-sm font-medium text-on-primary bg-primary hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
-              {mutation.isPending ? 'Speichere...' : 'Speichern'}
+              {mutation.isPending ? t.saving : t.save}
             </button>
           </div>
         </form>

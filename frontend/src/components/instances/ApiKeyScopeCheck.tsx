@@ -5,6 +5,8 @@ import { checkInstanceApiKey } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
 import type { ApiKeyCheckRequest, ApiKeyCheckResult } from '@/lib/types';
+import { useMessages } from '@/lib/i18n';
+import { apiKeyCheck } from '@/lib/i18n/messages/apiKeyCheck';
 
 /** Builds the request; without a new key the stored one is checked via instanceId. */
 export function buildApiKeyCheckRequest(baseUrl: string, apiKey: string, instanceId?: string): ApiKeyCheckRequest | null {
@@ -22,24 +24,25 @@ export async function runApiKeyCheck(enabled: boolean, request: ApiKeyCheckReque
 }
 
 export function ApiKeyCheckResultView({ result }: { result: ApiKeyCheckResult }) {
+  const t = useMessages(apiKeyCheck);
   if (!result.keyValid) {
     return (
       <div role="alert" data-testid="api-key-check-invalid" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-        Der Schlüssel ist ungültig.{result.error ? ` ${result.error}` : ''}
+        {t.invalid}{result.error ? ` ${result.error}` : ''}
       </div>
     );
   }
   if (!result.scopesKnown) {
     return (
       <div data-testid="api-key-check-unknown" className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-muted">
-        Diese n8n-Version meldet ihre Scopes nicht; Controla kann sie nicht prüfen.
+        {t.scopesUnknown}
       </div>
     );
   }
   if (result.missing.length === 0) {
     return (
       <div data-testid="api-key-check-ok" className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
-        Der Schlüssel hat alle Scopes, die Controla nutzt.
+        {t.complete}
       </div>
     );
   }
@@ -54,9 +57,9 @@ export function ApiKeyCheckResultView({ result }: { result: ApiKeyCheckResult })
             role={required ? 'alert' : undefined}
             className={`rounded-lg border px-3 py-2 text-sm ${required ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-border bg-background text-muted'}`}
           >
-            <span className="font-medium">{required ? 'Warnung: ' : 'Hinweis: '}{item.label}</span>
-            {required ? ' funktioniert nicht' : ' ist eingeschränkt'}
-            {' – fehlende Scopes: '}
+            <span className="font-medium">{`${required ? t.warning : t.note} `}{item.label}</span>
+            {` ${required ? t.broken : t.limited}`}
+            {` ${t.missingScopes} `}
             <span className="font-mono text-xs">{item.missingScopes.join(', ')}</span>
           </li>
         );

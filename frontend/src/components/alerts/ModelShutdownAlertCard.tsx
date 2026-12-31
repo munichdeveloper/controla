@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getModelShutdownAlertSettings, updateModelShutdownAlertSettings } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { FEATURES } from '@/lib/license/features';
+import { useMessages } from '@/lib/i18n';
+import { alerts } from '@/lib/i18n/messages/alerts';
 
 /**
  * Alert for AI models with a shutdown date (Premium).
@@ -12,6 +14,7 @@ import { FEATURES } from '@/lib/license/features';
  * Notifications use the channels configured above.
  */
 export function ModelShutdownAlertCard() {
+  const t = useMessages(alerts);
   const { isFeatureEnabled } = useLicense();
   const featureEnabled = isFeatureEnabled(FEATURES.ALERT_MODEL_SHUTDOWN);
   const queryClient = useQueryClient();
@@ -40,19 +43,19 @@ export function ModelShutdownAlertCard() {
 
   return (
     <div className="mt-8 bg-card rounded-xl border border-border p-8">
-      <h3 className="text-lg font-semibold text-foreground mb-1">Modellabschaltungen</h3>
+      <h3 className="text-lg font-semibold text-foreground mb-1">{t.modelTitle}</h3>
       <p className="text-sm text-muted mb-6">
-        Benachrichtigt wird über die oben eingerichteten Kanäle, wenn ein KI-Modell in einem Workflow abgeschaltet wird.
+        {t.modelIntro}
       </p>
       {loadError && (
         <div className="mb-4 text-sm text-danger">
-          Einstellungen konnten nicht geladen werden: {(loadError as Error).message}{' '}
+          {t.loadFailed} {(loadError as Error).message}{' '}
           <button onClick={() => refetch()} className="underline">
-            Erneut versuchen
+            {t.retry}
           </button>
         </div>
       )}
-      {isLoading && <p className="mb-4 text-sm text-muted">Lädt…</p>}
+      {isLoading && <p className="mb-4 text-sm text-muted">{t.loading}</p>}
       <label className="flex items-start gap-3 cursor-pointer">
         <input
           type="checkbox"
@@ -62,21 +65,21 @@ export function ModelShutdownAlertCard() {
           className="mt-1 h-4 w-4 text-primary rounded border-border focus:ring-primary"
         />
         <span>
-          <span className="block text-sm font-medium text-foreground">Bei Modellabschaltungen benachrichtigen</span>
+          <span className="block text-sm font-medium text-foreground">{t.modelEnable}</span>
           <span className="block text-sm text-muted">
-            Du wirst 30, 14 und 3 Tage vor dem Abschalttermin benachrichtigt, solange ein Workflow das Modell noch verwendet.
+            {t.modelDescription}
           </span>
         </span>
       </label>
       {mutation.error && <p className="mt-4 text-sm text-danger">{(mutation.error as Error).message}</p>}
       <div className="mt-6 flex justify-end items-center gap-3">
-        {saved && <span className="text-sm text-primary">Gespeichert</span>}
+        {saved && <span className="text-sm text-primary">{t.savedShort}</span>}
         <button
           onClick={() => mutation.mutate({ enabled })}
           disabled={!data || mutation.isPending}
           className="py-2 px-6 rounded-lg text-sm font-medium text-on-primary bg-primary hover:bg-primary-hover disabled:opacity-50"
         >
-          {mutation.isPending ? 'Speichere...' : 'Speichern'}
+          {mutation.isPending ? t.saving : t.save}
         </button>
       </div>
     </div>
