@@ -176,6 +176,12 @@ acceptance:
     login:
       path: /api/auth/login
       tokenField: token
+  # Johannes 2026-12-31 (SF #1194, live since 0.47.0): shared test mailbox (Mailpit) catches every e-mail the CE test
+  # instance sends; read-only mail tools. The value user:password is a secret of software-factory's production environment.
+  mailbox:
+    kind: mailpit
+    baseUrl: https://mail.test.digitalsmallbusiness.de
+    authEnv: SF_ACCEPTANCE_1120548532_MAILBOX_AUTH
   # Johannes 2026-12-24 (SF #988, controla #318): premium test instance (Hostinger project controla-test, backend from
   # n8n-instance-manager-premium, frontend from premium/frontend). Login = own Kitly test account with an Agency test
   # subscription, used only by the acceptance. Premium tasks go there via the label sf:abnahme-ziel-premium or the
@@ -211,7 +217,9 @@ acceptance:
     personal data. The login is the instance's only account, the administrator
     'admin' (the community edition allows no other logins). Never change its
     password, e-mail or 2FA, never use 'log out all sessions', never delete or
-    disable it: the owner may use the same account."
+    disable it: the owner may use the same account. E-mails the instance sends
+    (confirmations, password resets, alerts) land in the shared test mailbox;
+    read them with the mail tools."
   roles:
     - kind: bug-hunt
       weekday: wednesday
