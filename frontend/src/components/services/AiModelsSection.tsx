@@ -1,16 +1,12 @@
 'use client';
 
+import { getLocale, messagesFor, useMessages } from '@/lib/i18n';
+import { formatDay as formatCalendarDay } from '@/lib/i18n/format';
+import { aiModels } from '@/lib/i18n/messages/aiModels';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getInstanceAiModels } from '@/lib/api';
 import type { AiModelFinding, AiModelLevel } from '@/lib/api';
 import { formatRelativeTime, isHttpUrl } from '@/lib/utils';
-
-export const LEVELS: Record<AiModelLevel, { label: string; hint: string }> = {
-  CERTAIN: { label: 'Sicher', hint: 'Das Modell steht fest im Knoten.' },
-  LIKELY: { label: 'Wahrscheinlich', hint: 'Das Modell ergibt sich aus dem Standard des Knotentyps.' },
-  CHECK: { label: 'Bitte prüfen', hint: 'Das Modell ließ sich nicht bestimmen. Das ist nicht unbedenklich.' },
-  OBSERVED: { label: 'Im Lauf beobachtet', hint: 'Das Modell wurde in einer Ausführung gesehen.' },
-};
 
 /** The parts of a finding that decide stage, date and order; shared with the tenant-wide overview. */
 export type DatedFinding = Pick<AiModelFinding, 'level' | 'shutdownDate' | 'daysUntilShutdown' | 'effect' | 'replacements'>;
@@ -35,32 +31,34 @@ export function sortFindings<T extends SortableFinding>(findings: T[]): T[] {
     if (a.shutdownDate && b.shutdownDate && a.shutdownDate !== b.shutdownDate) {
       return a.shutdownDate < b.shutdownDate ? -1 : 1;
     }
-    return a.workflowName.localeCompare(b.workflowName, 'de') || a.nodeName.localeCompare(b.nodeName, 'de');
+    return a.workflowName.localeCompare(b.workflowName, getLocale()) || a.nodeName.localeCompare(b.nodeName, getLocale());
   });
 }
 
 export function formatDay(date: string): string {
-  const [y, m, d] = date.split('-');
-  return `${d}.${m}.${y}`;
+  const [y, m, d] = date.split('-').map(Number);
+  // Built from the parts: a calendar day must not move with the time zone.
+  return formatCalendarDay(new Date(y, m - 1, d));
 }
 
 export function Deadline({ finding }: { finding: DatedFinding }) {
+  const t = useMessages(aiModels);
   if (!finding.shutdownDate) {
-    return <span className="text-sm text-warning">Kein Termin bekannt – nicht als unbedenklich zu werten</span>;
+    return <span className="text-sm text-warning">{t.noDate}</span>;
   }
   const days = finding.daysUntilShutdown;
   if (isRerouted(finding)) {
     const target = finding.replacements && finding.replacements.length > 0
-      ? finding.replacements.join(', ') : 'ein Ersatzmodell';
+      ? finding.replacements.join(', ') : t.aReplacement;
     const date = formatDay(finding.shutdownDate);
     const past = days != null && days <= 0;
     return (
       <div>
         <p className="text-sm text-foreground">
-          {past ? `Umgeleitet auf ${target} seit ${date}` : `Wird am ${date} umgeleitet auf ${target}`}
+          {past ? t.reroutedSince(target, date) : t.reroutedOn(target, date)}
         </p>
         <p className="text-xs text-muted">
-          Der Workflow läuft weiter, Antworten und Preis können sich aber ändern.
+          {t.reroutedNote}
         </p>
       </div>
     );
@@ -69,9 +67,9 @@ export function Deadline({ finding }: { finding: DatedFinding }) {
   let urgent = false;
   if (days != null) {
     urgent = days < 0 || days <= 30;
-    if (days < 0) rest = `Bereits abgeschaltet seit ${-days} ${-days === 1 ? 'Tag' : 'Tagen'}`;
-    else if (days === 0) rest = 'Heute';
-    else rest = `noch ${days} ${days === 1 ? 'Tag' : 'Tage'}`;
+    if (days < 0) rest = t.shutDownSince(-days);
+    else if (days === 0) rest = t.today;
+    else rest = t.daysLeft(days);
   }
   return (
     <div>
@@ -83,20 +81,51 @@ export function Deadline({ finding }: { finding: DatedFinding }) {
 
 /** Stage badge. "Bitte prüfen" carries a warning sign so it never relies on colour alone. */
 export function LevelBadge({ level: key }: { level: AiModelLevel }) {
-  const level = LEVELS[key];
+  const t = useMessages(aiModels);
   return (
     <>
       <span className={`inline-block px-2.5 py-0.5 text-xs font-medium rounded-full border ${
         key === 'CHECK' ? 'bg-warning/5 text-warning border-warning/20' : 'bg-background text-foreground border-border'
       }`}>
-        {key === 'CHECK' && '⚠ '}{level.label}
+        {key === 'CHECK' && '⚠ '}{t.level(key)}
       </span>
-      <p className="text-xs text-muted mt-1">{level.hint}</p>
+      <p className="text-xs text-muted mt-1">{t.levelHint(key)}</p>
+    </>
+  );
+}
+
+function rowKey(f: AiModelFinding, i: number): string {
+  return `${f.workflowId}-${f.nodeName}-${f.model ?? ''}-${i}`;
+}
+
+function modelText(f: AiModelFinding): string {
+  return f.model ?? messagesFor(aiModels).unknownModel;
+}
+
+function replacementText(f: AiModelFinding): string {
+  return f.replacements && f.replacements.length > 0 ? f.replacements.join(', ') : messagesFor(aiModels).noReplacement;
+}
+
+/** Workflow name as link to the n8n editor when the instance URL is valid, plus the inactive marker. */
+function WorkflowLabel({ finding: f, baseUrl }: { finding: AiModelFinding; baseUrl?: string }) {
+  const t = useMessages(aiModels);
+  return (
+    <>
+      {isHttpUrl(baseUrl) ? (
+        <a href={`${baseUrl.replace(/\/$/, '')}/workflow/${f.workflowId}`} target="_blank"
+          rel="noopener noreferrer" className="font-medium text-primary hover:underline break-words">
+          {f.workflowName}
+        </a>
+      ) : <span className="font-medium text-foreground break-words">{f.workflowName}</span>}
+      {!f.workflowActive && (
+        <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-xs text-muted">{t.inactive}</span>
+      )}
     </>
   );
 }
 
 export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; baseUrl?: string }) {
+  const t = useMessages(aiModels);
   const queryClient = useQueryClient();
   const queryKey = ['instanceAiModels', instanceId];
   const { data, isFetching, error: loadError } = useQuery({
@@ -123,14 +152,14 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
   const listDate = data?.listUpdatedAt ? formatDay(data.listUpdatedAt) : null;
 
   return (
-    <section aria-label="KI-Modelle" className="bg-card p-6 rounded-xl border border-border" aria-busy={busy}>
+    <section aria-label={t.title} className="bg-card p-6 rounded-xl border border-border" aria-busy={busy}>
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
-          <h3 className="text-lg font-semibold text-foreground">KI-Modelle</h3>
+          <h3 className="text-lg font-semibold text-foreground">{t.title}</h3>
           {data && (
             <p className="text-xs text-muted mt-1">
-              Zuletzt eingelesen: {formatRelativeTime(data.scannedAt)}
-              {listDate && <>{' · '}Stand der Liste: {listDate}</>}
+              {t.lastScanned(formatRelativeTime(data.scannedAt))}
+              {listDate && <>{' · '}{t.listDate(listDate)}</>}
             </p>
           )}
         </div>
@@ -140,75 +169,96 @@ export function AiModelsSection({ instanceId, baseUrl }: { instanceId: string; b
           disabled={busy}
           className="px-3 py-1.5 text-sm rounded-md border border-border text-muted hover:bg-background disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {busy ? 'Wird eingelesen…' : 'Neu einlesen'}
+          {busy ? t.scanning : t.rescan}
         </button>
       </div>
 
       {error && (
         <div role="alert" className="mb-4 p-4 bg-danger/5 text-danger rounded text-sm">
-          Die KI-Modelle konnten nicht geladen werden: {error.message}
+          {t.loadFailed} {error.message}
         </div>
       )}
-      {!data && busy && <p role="status" className="text-sm text-muted">KI-Modelle werden eingelesen…</p>}
+      {!data && busy && <p role="status" className="text-sm text-muted">{t.scanningModels}</p>}
 
       {data && findings.length === 0 && (
         <p className="text-sm text-muted">
-          Es wurden keine KI-Modelle mit bekannter Abschaltung gefunden{listDate ? ` (Stand der Liste: ${listDate})` : ''}.
+          {t.none}{listDate ? ` (${t.listDate(listDate)})` : ''}.
         </p>
       )}
 
       {data && findings.length > 0 && (
         <>
           <p className="text-sm text-foreground mb-4" data-testid="ai-models-summary">
-            {shutdownWorkflows} {shutdownWorkflows === 1 ? 'Workflow betroffen' : 'Workflows betroffen'}
+            {shutdownWorkflows} {t.workflowsAffectedLabel(shutdownWorkflows)}
             {' · '}
-            {nextShutdown ? `Nächste Abschaltung: ${formatDay(nextShutdown)}` : 'Kein Abschalttermin bekannt'}
+            {nextShutdown ? t.nextShutdown(formatDay(nextShutdown)) : t.noShutdownDate}
             {reroutedWorkflows > 0 && (
-              <>{' · '}{reroutedWorkflows} {reroutedWorkflows === 1 ? 'Workflow umgeleitet' : 'Workflows umgeleitet'}</>
+              <>{' · '}{t.workflowsRerouted(reroutedWorkflows)}</>
             )}
           </p>
-          <div className="overflow-x-auto border border-border rounded-lg">
+          {/* Phones: one card per finding, so every value stays readable without sideways scrolling. */}
+          <ul className="space-y-3 md:hidden" aria-label={t.perWorkflow}>
+            {findings.map((f, i) => (
+              <li key={rowKey(f, i)} className="rounded-lg border border-border p-4 space-y-3 break-words">
+                <div>
+                  <WorkflowLabel finding={f} baseUrl={baseUrl} />
+                  <p className="text-xs text-muted mt-1">{t.nodeLabel(f.nodeName)}</p>
+                </div>
+                <dl className="space-y-3 text-sm">
+                  <div>
+                    <dt className="text-xs text-muted">{t.model}</dt>
+                    <dd className="text-foreground">
+                      {modelText(f)}
+                      {f.provider && <span className="block text-xs text-muted">{f.provider}</span>}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">{t.date}</dt>
+                    <dd><Deadline finding={f} /></dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">{t.replacement}</dt>
+                    <dd className="text-muted">{replacementText(f)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">{t.stage}</dt>
+                    <dd><LevelBadge level={f.level} /></dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden md:block overflow-x-auto border border-border rounded-lg">
             <table className="w-full text-left">
               <thead className="bg-background text-xs text-muted">
                 <tr>
-                  <th scope="col" className="p-3 font-medium">Workflow</th>
-                  <th scope="col" className="p-3 font-medium">Knoten</th>
-                  <th scope="col" className="p-3 font-medium">Modell</th>
-                  <th scope="col" className="p-3 font-medium">Termin</th>
-                  <th scope="col" className="p-3 font-medium">Ersatz</th>
-                  <th scope="col" className="p-3 font-medium">Stufe</th>
+                  <th scope="col" className="p-3 font-medium">{t.workflow}</th>
+                  <th scope="col" className="p-3 font-medium">{t.node}</th>
+                  <th scope="col" className="p-3 font-medium">{t.model}</th>
+                  <th scope="col" className="p-3 font-medium">{t.date}</th>
+                  <th scope="col" className="p-3 font-medium">{t.replacement}</th>
+                  <th scope="col" className="p-3 font-medium">{t.stage}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {findings.map((f, i) => {
-                  return (
-                    <tr key={`${f.workflowId}-${f.nodeName}-${f.model ?? ''}-${i}`} className="align-top">
-                      <td className="p-3 text-sm">
-                        {isHttpUrl(baseUrl) ? (
-                          <a href={`${baseUrl.replace(/\/$/, '')}/workflow/${f.workflowId}`} target="_blank"
-                            rel="noopener noreferrer" className="font-medium text-primary hover:underline">
-                            {f.workflowName}
-                          </a>
-                        ) : <span className="font-medium text-foreground">{f.workflowName}</span>}
-                        {!f.workflowActive && (
-                          <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-xs text-muted">inaktiv</span>
-                        )}
-                      </td>
-                      <td className="p-3 text-sm text-muted">{f.nodeName}</td>
-                      <td className="p-3 text-sm text-foreground">
-                        {f.model ?? 'Modell unbekannt'}
-                        {f.provider && <span className="block text-xs text-muted">{f.provider}</span>}
-                      </td>
-                      <td className="p-3"><Deadline finding={f} /></td>
-                      <td className="p-3 text-sm text-muted">
-                        {f.replacements && f.replacements.length > 0 ? f.replacements.join(', ') : 'Kein Ersatz genannt'}
-                      </td>
-                      <td className="p-3">
-                        <LevelBadge level={f.level} />
-                      </td>
-                    </tr>
-                  );
-                })}
+                {findings.map((f, i) => (
+                  <tr key={rowKey(f, i)} className="align-top">
+                    <td className="p-3 text-sm">
+                      <WorkflowLabel finding={f} baseUrl={baseUrl} />
+                    </td>
+                    <td className="p-3 text-sm text-muted">{f.nodeName}</td>
+                    <td className="p-3 text-sm text-foreground">
+                      {modelText(f)}
+                      {f.provider && <span className="block text-xs text-muted">{f.provider}</span>}
+                    </td>
+                    <td className="p-3"><Deadline finding={f} /></td>
+                    <td className="p-3 text-sm text-muted">{replacementText(f)}</td>
+                    <td className="p-3">
+                      <LevelBadge level={f.level} />
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

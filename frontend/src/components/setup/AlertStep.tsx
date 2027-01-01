@@ -5,23 +5,26 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getAlertSettings, updateAlertSettings } from '@/lib/api';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useLicense } from '@/lib/license/LicenseContext';
+import { useMessages } from '@/lib/i18n';
+import { setup } from '@/lib/i18n/messages/setup';
 import { buildSetupAlertPayload, visibleAlertEvents, type AlertEventKey, type StoredAlertSettings } from '@/lib/setup/alerts';
 import type { AlertSettings } from '@/lib/types';
 import { errorClass, inputClass, primaryButtonClass, secondaryButtonClass } from './styles';
 
 export function AlertStep({ onDone }: { onDone: () => void }) {
+  const t = useMessages(setup);
   const { data, error, isFetchedAfterMount } = useQuery({
     queryKey: ['alertSettings'],
     queryFn: getAlertSettings,
     refetchOnMount: 'always',
   });
 
-  if (!isFetchedAfterMount) return <p role="status" className="text-muted">Wird geladen…</p>;
+  if (!isFetchedAfterMount) return <p role="status" className="text-muted">{t.loading}</p>;
   if (!data) {
     return (
       <div className="space-y-4">
-        <div role="alert" className={errorClass}>Die Alarm-Einstellungen konnten nicht geladen werden. {error?.message}</div>
-        <button type="button" onClick={onDone} className={secondaryButtonClass}>Überspringen</button>
+        <div role="alert" className={errorClass}>{t.alertsLoadFailed(error?.message ?? '')}</div>
+        <button type="button" onClick={onDone} className={secondaryButtonClass}>{t.skip}</button>
       </div>
     );
   }
@@ -29,6 +32,7 @@ export function AlertStep({ onDone }: { onDone: () => void }) {
 }
 
 function AlertForm({ settings, onDone }: { settings: StoredAlertSettings; onDone: () => void }) {
+  const t = useMessages(setup);
   const { user } = useAuth();
   const { isFeatureEnabled } = useLicense();
   const queryClient = useQueryClient();
@@ -57,15 +61,15 @@ function AlertForm({ settings, onDone }: { settings: StoredAlertSettings; onDone
 
   return (
     <form method="post" onSubmit={submit} className="space-y-4">
-      <p className="text-sm text-muted">Controla schickt Alarme per E-Mail. Ohne Adresse erfährst du nichts von Ausfällen.</p>
+      <p className="text-sm text-muted">{t.alertsIntro}</p>
       <div>
-        <label htmlFor="setup-email" className="mb-1 block text-sm font-medium text-muted">E-Mail-Adresse für Alarme</label>
+        <label htmlFor="setup-email" className="mb-1 block text-sm font-medium text-muted">{t.alertEmail}</label>
         <input id="setup-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
           className={inputClass} placeholder="alerts@example.com" />
       </div>
 
       <fieldset className="space-y-3">
-        <legend className="mb-2 text-sm font-medium text-foreground">Ereignisse</legend>
+        <legend className="mb-2 text-sm font-medium text-foreground">{t.events}</legend>
         {events.map((event) => (
           <div key={event.key} className="flex items-start gap-3 text-sm">
             <input id={`setup-${event.key}`} type="checkbox" checked={selection[event.key]}
@@ -80,14 +84,14 @@ function AlertForm({ settings, onDone }: { settings: StoredAlertSettings; onDone
       </fieldset>
 
       {mutation.isError && (
-        <div role="alert" className={errorClass}>Fehler beim Speichern: {mutation.error.message}</div>
+        <div role="alert" className={errorClass}>{t.saveFailed(mutation.error.message)}</div>
       )}
 
       <div className="flex flex-wrap items-center gap-3 pt-2">
         <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
-          {mutation.isPending ? 'Speichere…' : 'Speichern und weiter'}
+          {mutation.isPending ? t.saving : t.saveAndContinue}
         </button>
-        <button type="button" disabled={mutation.isPending} onClick={onDone} className={secondaryButtonClass}>Überspringen</button>
+        <button type="button" disabled={mutation.isPending} onClick={onDone} className={secondaryButtonClass}>{t.skip}</button>
       </div>
     </form>
   );

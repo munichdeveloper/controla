@@ -1,10 +1,13 @@
 'use client';
 
+import { useMessages } from '@/lib/i18n';
+import { diagnostics } from '@/lib/i18n/messages/diagnostics';
 import { useState } from 'react';
 import { downloadCompanionSupportBundle, saveBlob } from '@/lib/api';
 import { BUTTON_SECONDARY } from '@/lib/diagnostics/format';
 
 export function SupportBundleButton({ externalId }: { externalId: string }) {
+  const t = useMessages(diagnostics);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +27,7 @@ export function SupportBundleButton({ externalId }: { externalId: string }) {
   return (
     <div className="flex items-center gap-3">
       <button onClick={download} disabled={loading} className={BUTTON_SECONDARY}>
-        {loading ? 'Bundle wird erstellt…' : 'Support-Bundle herunterladen'}
+        {loading ? t.bundleCreating : t.bundleDownload}
       </button>
       {error && <span className="text-sm text-danger">{error}</span>}
     </div>

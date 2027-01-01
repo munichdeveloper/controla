@@ -98,3 +98,8 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* German server markup stays hidden until it is shown in English (lib/i18n/boot.ts). */
+html[data-locale-pending] body {
+  visibility: hidden;
+}

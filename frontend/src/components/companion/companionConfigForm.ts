@@ -1,3 +1,5 @@
+import { messagesFor } from '@/lib/i18n';
+import { companion } from '@/lib/i18n/messages/companion';
 import type { CompanionConfig } from '@/lib/types';
 
 export interface CompanionFormState {
@@ -12,8 +14,9 @@ export const EMPTY_COMPANION_FORM: CompanionFormState = {
   apiKeyChanged: false,
 };
 
-export const COMPANION_URL_HINT = 'Die Companion-URL muss mit http:// oder https:// beginnen.';
-export const COMPANION_SAVE_ERROR = 'Fehler beim Speichern der Konfiguration';
+/** German wording, for tests. The interface takes the texts of the chosen language from the functions below. */
+export const COMPANION_URL_HINT = companion.de.urlHint;
+export const COMPANION_SAVE_ERROR = companion.de.saveError;
 
 export function formFromConfig(config: CompanionConfig): CompanionFormState {
   return { baseUrl: config.baseUrl ?? '', apiKey: '', apiKeyChanged: false };
@@ -29,7 +32,7 @@ export function buildCompanionPayload(
 ): { payload: CompanionConfig } | { hint: string } {
   const baseUrl = normalizeBaseUrl(form.baseUrl);
   if (!/^https?:\/\//.test(baseUrl)) {
-    return { hint: COMPANION_URL_HINT };
+    return { hint: messagesFor(companion).urlHint };
   }
   const payload: CompanionConfig = { baseUrl, apiKeyChanged: form.apiKeyChanged };
   if (form.apiKeyChanged) {
@@ -44,5 +47,5 @@ export function saveErrorMessage(err: unknown): string {
   if (typeof status === 'number' && typeof message === 'string' && message.trim()) {
     return message;
   }
-  return COMPANION_SAVE_ERROR;
+  return messagesFor(companion).saveError;
 }

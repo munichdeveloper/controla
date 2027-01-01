@@ -1,4 +1,6 @@
 import type { BackupSettings, BackupTargetType } from '@/lib/types';
+import { messagesFor } from '@/lib/i18n';
+import { backups } from '@/lib/i18n/messages/backups';
 
 export const SECRET_FIELDS = ['s3SecretAccessKey', 'clientSecret', 'refreshToken', 'serviceAccountJson'] as const;
 export type SecretField = (typeof SECRET_FIELDS)[number];
@@ -74,15 +76,17 @@ export function isSecretConfigured(settings: BackupSettings | null | undefined, 
   return settings?.[CONFIGURED_FLAG[field]] === true;
 }
 
-export const SECRET_PLACEHOLDER = 'hinterlegt, leer lassen zum Beibehalten';
+export function secretPlaceholder(): string {
+  return messagesFor(backups).secretStored;
+}
 
 /** Validates the retention input; empty keeps everything, otherwise an integer from 1 to 365. */
 export function validateRetention(value: string): string | null {
   const trimmed = value.trim();
   if (trimmed === '') return null;
-  if (!/^\d+$/.test(trimmed)) return 'Bitte eine ganze Zahl von 1 bis 365 eingeben oder das Feld leer lassen.';
+  if (!/^\d+$/.test(trimmed)) return messagesFor(backups).retentionNotInteger;
   const n = Number(trimmed);
-  if (n < 1 || n > 365) return 'Die Aufbewahrung muss zwischen 1 und 365 liegen.';
+  if (n < 1 || n > 365) return messagesFor(backups).retentionOutOfRange;
   return null;
 }
 
@@ -114,4 +118,35 @@ export function buildPayload(form: BackupFormData, extended: boolean): BackupSet
     refreshToken: secret(form.refreshToken),
     serviceAccountJson: secret(form.serviceAccountJson),
   };
+}
+
+/** German text of the fallback; describeSaveError returns it in the current language. */
+export const GENERIC_SAVE_ERROR = backups.de.saveRejected;
+
+export interface SaveError {
+  field: 'retentionCount' | 's3Endpoint' | 'form';
+  message: string;
+}
+
+/** The text the backend wrote itself; status names like "Bad Request" and HTML error pages do not count. */
+function backendMessage(error: { message?: string; details?: unknown }): string {
+  const body = error.details as { message?: unknown; detail?: unknown } | undefined;
+  // Without a parsed body the error message is the plain text response (or the API client's fallback).
+  const text = body ? [body.message, body.detail].find((v) => typeof v === 'string' && v.trim() !== '') : error.message;
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  return /^(bad request$|api error:|<)/i.test(trimmed) ? '' : trimmed;
+}
+
+/**
+ * Decides where a rejected save (400) is shown. A field gets the error only if the backend text names it
+ * and the field is visible; everything else is a message for the whole form.
+ */
+export function describeSaveError(
+  error: { message?: string; details?: unknown },
+  visible: { retentionCount: boolean; s3Endpoint: boolean },
+): SaveError {
+  const message = backendMessage(error);
+  if (visible.retentionCount && /retention|aufbewahr/i.test(message)) return { field: 'retentionCount', message };
+  if (visible.s3Endpoint && /endpoint/i.test(message)) return { field: 's3Endpoint', message };
+  return { field: 'form', message: message || messagesFor(backups).saveRejected };
 }

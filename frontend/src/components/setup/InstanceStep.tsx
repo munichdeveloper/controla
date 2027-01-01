@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { checkInstanceApiKey, createInstance } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
+import { useMessages } from '@/lib/i18n';
+import { setup } from '@/lib/i18n/messages/setup';
 import { FEATURES } from '@/lib/license/features';
 import { ApiKeyCheckResultView } from '@/components/instances/ApiKeyScopeCheck';
 import type { ApiKeyCheckResult, InstanceSummary } from '@/lib/types';
@@ -11,13 +13,16 @@ import { errorClass, inputClass, primaryButtonClass, secondaryButtonClass } from
 
 type Problem =
   | { kind: 'rejected' }
-  | { kind: 'unreachable' | 'checkFailed'; detail: string }
+  | { kind: 'unreachable'; detail: string }
+  | { kind: 'checkFailed'; detail?: string }
   | { kind: 'scopes'; result: ApiKeyCheckResult }
-  | { kind: 'createFailed'; detail: string };
+  | { kind: 'createFailed'; detail?: string };
 
-const message = (error: unknown) => (error instanceof Error && error.message ? error.message : 'Unbekannter Fehler');
+// Without a message the fallback is chosen while rendering, so it follows the language.
+const message = (error: unknown) => (error instanceof Error && error.message ? error.message : undefined);
 
 export function InstanceStep({ onLater }: { onLater: () => void }) {
+  const t = useMessages(setup);
   const { isFeatureEnabled } = useLicense();
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
@@ -99,43 +104,43 @@ export function InstanceStep({ onLater }: { onLater: () => void }) {
   return (
     <>
       <div className="mb-6 space-y-2 break-words text-sm text-muted">
-        <p>In n8n: Einstellungen, dann n8n API, dann ‚Create an API key‘. Vergib einen Namen und ein Ablaufdatum und kopiere den Schlüssel.</p>
+        <p>{t.apiKeyHowTo}</p>
         <p>
-          Ab n8n 2.14 wählst du beim Anlegen auch die Rechte (Scopes). Für Überblick und Monitoring braucht Controla{' '}
-          <code>workflow:list</code>, <code>workflow:read</code>, <code>execution:list</code> und <code>user:list</code>.
-          Ältere Versionen ohne Enterprise-Tarif vergeben immer alle Rechte.
+          {t.scopesIntro}{' '}
+          <code>workflow:list</code>, <code>workflow:read</code>, <code>execution:list</code> {t.scopesAnd} <code>user:list</code>.{' '}
+          {t.scopesOutro}
         </p>
-        <p>In der kostenlosen Testphase von n8n Cloud gibt es keine API.</p>
+        <p>{t.trialNoApi}</p>
       </div>
 
       <form ref={form} method="post" onSubmit={submit} className="space-y-4">
         <div>
-          <label htmlFor="setup-name" className="mb-1 block text-sm font-medium text-muted">Name</label>
+          <label htmlFor="setup-name" className="mb-1 block text-sm font-medium text-muted">{t.name}</label>
           <input id="setup-name" type="text" required readOnly={busy} value={name}
             onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="Production n8n" />
         </div>
         <div>
-          <label htmlFor="setup-url" className="mb-1 block text-sm font-medium text-muted">Adresse</label>
+          <label htmlFor="setup-url" className="mb-1 block text-sm font-medium text-muted">{t.address}</label>
           <input id="setup-url" type="url" required readOnly={busy} value={baseUrl}
             onChange={(e) => changeChecked(setBaseUrl)(e.target.value)} className={inputClass} placeholder="https://n8n.example.com" />
         </div>
         <div>
-          <label htmlFor="setup-key" className="mb-1 block text-sm font-medium text-muted">API-Schlüssel</label>
+          <label htmlFor="setup-key" className="mb-1 block text-sm font-medium text-muted">{t.apiKey}</label>
           <input id="setup-key" type="password" autoComplete="off" required readOnly={busy} value={apiKey}
             onChange={(e) => changeChecked(setApiKey)(e.target.value)} className={inputClass} />
         </div>
 
         {problem?.kind === 'rejected' && (
-          <div role="alert" className={errorClass}>Der API-Schlüssel wurde von n8n abgelehnt.</div>
+          <div role="alert" className={errorClass}>{t.keyRejected}</div>
         )}
         {problem?.kind === 'unreachable' && (
-          <div role="alert" className={errorClass}>Controla erreicht n8n unter dieser Adresse nicht. {problem.detail}</div>
+          <div role="alert" className={errorClass}>{t.unreachable(problem.detail)}</div>
         )}
         {problem?.kind === 'checkFailed' && (
-          <div role="alert" className={errorClass}>Die Prüfung ist fehlgeschlagen. {problem.detail}</div>
+          <div role="alert" className={errorClass}>{t.checkFailed(problem.detail ?? t.unknownError)}</div>
         )}
         {problem?.kind === 'createFailed' && (
-          <div role="alert" className={errorClass}>{problem.detail}</div>
+          <div role="alert" className={errorClass}>{problem.detail ?? t.unknownError}</div>
         )}
         {problem?.kind === 'scopes' && (
           <div className="break-words"><ApiKeyCheckResultView result={problem.result} /></div>
@@ -143,16 +148,16 @@ export function InstanceStep({ onLater }: { onLater: () => void }) {
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
           <button type="submit" disabled={busy} className={primaryButtonClass}>
-            {busy ? 'Verbinde…' : 'Verbinden'}
+            {busy ? t.connecting : t.connect}
           </button>
           {(problem?.kind === 'unreachable' || problem?.kind === 'checkFailed') && (
-            <button type="button" disabled={busy} onClick={createAnyway} className={secondaryButtonClass}>Trotzdem speichern</button>
+            <button type="button" disabled={busy} onClick={createAnyway} className={secondaryButtonClass}>{t.saveAnyway}</button>
           )}
           {problem?.kind === 'scopes' && (
-            <button type="button" disabled={busy} onClick={createAnyway} className={secondaryButtonClass}>Mit diesem Schlüssel weiter</button>
+            <button type="button" disabled={busy} onClick={createAnyway} className={secondaryButtonClass}>{t.continueWithKey}</button>
           )}
           <button type="button" disabled={busy} onClick={onLater} className="ml-auto text-sm font-medium text-primary hover:underline disabled:opacity-50">
-            Später einrichten
+            {t.setUpLater}
           </button>
         </div>
       </form>

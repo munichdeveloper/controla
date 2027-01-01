@@ -1,0 +1,66 @@
+// Privacy settings and the consent to store workflow errors.
+// Legally relevant: both languages must say the same. Change ERROR_CONSENT_TEXT_VERSION with the text.
+import { defineMessages } from '..';
+
+export const privacy = defineMessages({
+  de: {
+    eyebrow: 'Einstellungen',
+    title: 'Datenschutz',
+    description: 'Entscheide, welche Daten Controla speichert.',
+    loading: 'Wird geladen…',
+    revoked: 'Zustimmung widerrufen. Die gespeicherten Fehler wurden gelöscht.',
+    loadFailed: 'Einstellungen konnten nicht geladen werden:',
+    retry: 'Erneut versuchen',
+    saveFailed: (detail: string) => `Speichern fehlgeschlagen: ${detail}`,
+    statusLabel: 'Aktueller Stand',
+    statusUndecided: 'Noch nicht entschieden',
+    statusGranted: 'Zugestimmt',
+    statusDeclined: 'Abgelehnt',
+    decidedAt: 'Entschieden am',
+    storedErrors: 'Gespeicherte Fehler',
+
+    question: 'Workflow-Fehler speichern?',
+    consentText: 'Controla speichert Fehlermeldung, Fehlertyp, Knoten und Zeitpunkt fehlgeschlagener Workflows. So bleiben Fehler nachvollziehbar, auch wenn n8n alte Läufe löscht. Zugangsdaten und E-Mail-Adressen werden vorher entfernt. Fehlermeldungen können trotzdem personenbezogene Daten enthalten. Du kannst deine Entscheidung jederzeit unter Einstellungen, Datenschutz ändern. Beim Widerruf werden die gespeicherten Fehler gelöscht.',
+    accept: 'Ja, Fehler speichern',
+    decline: 'Nein, nicht speichern',
+    grant: 'Zustimmen',
+    revoke: 'Zustimmung widerrufen',
+
+    dialogTitle: 'Gespeicherte Fehler löschen?',
+    dialogText: (count: number) => `Alle gespeicherten Workflow-Fehler (${count}) werden sofort und endgültig gelöscht. Neue Fehler werden nicht mehr gespeichert. Workflows in n8n und aufgezeichnete Workflow-Änderungen bleiben erhalten.`,
+    revokeFailed: (detail: string) => `Widerruf fehlgeschlagen: ${detail}`,
+    cancel: 'Abbrechen',
+    deleting: 'Wird gelöscht…',
+    revokeAndDelete: 'Widerrufen und löschen',
+  },
+  en: {
+    eyebrow: 'Settings',
+    title: 'Privacy',
+    description: 'Decide which data Controla stores.',
+    loading: 'Loading…',
+    revoked: 'Consent revoked. The stored errors have been deleted.',
+    loadFailed: 'Could not load the settings:',
+    retry: 'Try again',
+    saveFailed: (detail) => `Could not save: ${detail}`,
+    statusLabel: 'Current status',
+    statusUndecided: 'Not decided yet',
+    statusGranted: 'Consented',
+    statusDeclined: 'Declined',
+    decidedAt: 'Decided on',
+    storedErrors: 'Stored errors',
+
+    question: 'Store workflow errors?',
+    consentText: 'Controla stores the error message, error type, node and time of failed workflows. This keeps errors traceable even when n8n deletes old runs. Credentials and email addresses are removed beforehand. Error messages may still contain personal data. You can change your decision at any time under Settings, Privacy. If you revoke your consent, the stored errors are deleted.',
+    accept: 'Yes, store errors',
+    decline: 'No, do not store',
+    grant: 'Give consent',
+    revoke: 'Revoke consent',
+
+    dialogTitle: 'Delete stored errors?',
+    dialogText: (count) => `All stored workflow errors (${count}) will be deleted immediately and permanently. New errors will no longer be stored. Workflows in n8n and recorded workflow changes are kept.`,
+    revokeFailed: (detail) => `Could not revoke: ${detail}`,
+    cancel: 'Cancel',
+    deleting: 'Deleting…',
+    revokeAndDelete: 'Revoke and delete',
+  },
+});

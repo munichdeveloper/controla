@@ -1,3 +1,5 @@
+import { messagesFor } from '../i18n';
+import { diagnostics } from '../i18n/messages/diagnostics';
 import type { DiagnosticStatus } from '../types';
 
 export function formatBytes(bytes: number | null | undefined): string {
@@ -12,13 +14,10 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${value.toFixed(value < 10 && unit > 0 ? 1 : 0)} ${units[unit]}`;
 }
 
-export const STATUS_LABEL: Record<DiagnosticStatus, string> = {
-  OK: 'OK',
-  WARN: 'Warnung',
-  FAIL: 'Fehler',
-  SKIPPED: 'Übersprungen',
-  ERROR: 'Prüfung fehlgeschlagen',
-};
+/** Label of a check status in the chosen language. */
+export function statusLabel(status: DiagnosticStatus): string {
+  return messagesFor(diagnostics).status(status);
+}
 
 export const STATUS_BADGE: Record<DiagnosticStatus, string> = {
   OK: 'bg-primary/5 text-primary border-primary/20',
@@ -28,14 +27,10 @@ export const STATUS_BADGE: Record<DiagnosticStatus, string> = {
   SKIPPED: 'bg-background text-muted border-border',
 };
 
-export const CATEGORY_LABEL: Record<string, string> = {
-  CONNECTIVITY: 'Verbindung',
-  N8N: 'n8n',
-  WORKFLOWS: 'Workflows',
-  CONTAINER: 'Container',
-  HOST: 'Host',
-  LOGS: 'Logs',
-};
+/** Label of a check category in the chosen language; unknown categories are shown as delivered. */
+export function categoryLabel(category: string): string {
+  return messagesFor(diagnostics).category(category);
+}
 
 export const CARD = 'bg-card p-6 rounded-xl border border-border';
 export const CARD_TITLE = 'text-lg font-semibold mb-4 text-foreground';

@@ -1,5 +1,7 @@
 'use client';
 
+import { messagesFor, useMessages } from '@/lib/i18n';
+import { companion } from '@/lib/i18n/messages/companion';
 import { useState, useEffect, useCallback } from 'react';
 import { getCompanionConfig, updateCompanionConfig, deleteCompanionConfig } from '@/lib/api';
 import { CompanionConfig } from '@/lib/types';
@@ -16,10 +18,12 @@ interface CompanionSettingsPanelProps {
 }
 
 export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelProps) {
+  const t = useMessages(companion);
   const [config, setConfig] = useState<CompanionConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Kept as a function so that the message follows a language change.
+  const [error, setError] = useState<{ text: () => string } | null>(null);
   const [showApiKey, setShowApiKey] = useState(false);
   const [formData, setFormData] = useState<CompanionFormState>(EMPTY_COMPANION_FORM);
 
@@ -35,7 +39,7 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
         // Config not found, show empty form
         setConfig(null);
       } else {
-        setError('Fehler beim Laden der Konfiguration');
+        setError({ text: () => messagesFor(companion).loadError });
         console.error(err);
       }
     } finally {
@@ -65,16 +69,16 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
       setError(null);
       const built = buildCompanionPayload(formData);
       if ('hint' in built) {
-        setError(built.hint);
+        setError({ text: () => messagesFor(companion).urlHint });
         return;
       }
       setSaving(true);
       const saved = await updateCompanionConfig(externalId, built.payload);
       setConfig(saved);
       setFormData(formFromConfig(saved));
-      alert('Konfiguration gespeichert');
+      alert(messagesFor(companion).saved);
     } catch (err: any) {
-      setError(saveErrorMessage(err));
+      setError({ text: () => saveErrorMessage(err) });
       console.error(err);
     } finally {
       setSaving(false);
@@ -82,7 +86,7 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Companion-Konfiguration wirklich löschen?')) {
+    if (!window.confirm(messagesFor(companion).confirmDelete)) {
       return;
     }
     try {
@@ -91,9 +95,9 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
       await deleteCompanionConfig(externalId);
       setConfig(null);
       setFormData(EMPTY_COMPANION_FORM);
-      alert('Konfiguration gelöscht');
+      alert(messagesFor(companion).deleted);
     } catch (err: any) {
-      setError('Fehler beim Löschen der Konfiguration');
+      setError({ text: () => messagesFor(companion).deleteError });
       console.error(err);
     } finally {
       setSaving(false);
@@ -101,25 +105,25 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
   };
 
   if (loading) {
-    return <div className="p-4">Lädt...</div>;
+    return <div className="p-4">{t.loadingDots}</div>;
   }
 
   return (
     <div className="bg-card p-6 rounded-xl border border-border">
       <h3 className="text-lg font-semibold mb-4 text-foreground">
-        Companion-Konfiguration
+        {t.configuration}
       </h3>
 
       {error && (
         <div className="mb-4 p-4 bg-danger/5 text-danger rounded">
-          {error}
+          {error.text()}
         </div>
       )}
 
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-muted mb-1">
-            Companion-URL
+            {t.url}
           </label>
           <input
             type="text"
@@ -133,14 +137,14 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
 
         <div>
           <label className="block text-sm font-medium text-muted mb-1">
-            API-Key
+            {t.apiKey}
           </label>
           <div className="relative">
             <input
               type={showApiKey ? 'text' : 'password'}
               value={formData.apiKey}
               onChange={handleApiKeyChange}
-              placeholder={config ? '●●●●●●●●●' : 'API-Key eingeben'}
+              placeholder={config ? '●●●●●●●●●' : t.apiKeyPlaceholder}
               className="w-full px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-primary focus:border-primary"
             />
             <button
@@ -153,7 +157,7 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
           </div>
           {config && !formData.apiKeyChanged && (
             <p className="text-xs text-muted mt-1">
-              Aktueller Key: {config.apiKey}
+              {t.currentKey(config.apiKey ?? '')}
             </p>
           )}
         </div>
@@ -164,7 +168,7 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
             disabled={saving}
             className="flex-1 px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {saving ? 'Speichert...' : 'Speichern'}
+            {saving ? t.saving : t.save}
           </button>
           {config && (
             <button
@@ -172,7 +176,7 @@ export function CompanionSettingsPanel({ externalId }: CompanionSettingsPanelPro
               disabled={saving}
               className="flex-1 px-4 py-2 border border-danger/40 text-danger rounded-lg hover:bg-danger/5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {saving ? 'Löscht...' : 'Löschen'}
+              {saving ? t.deleting : t.delete}
             </button>
           )}
         </div>

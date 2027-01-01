@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { AUTH_EMAIL_LOGIN } from '@/lib/license/features';
+import { ApiError } from '@/lib/api';
+import { messagesFor, useMessages } from '@/lib/i18n';
+import { auth } from '@/lib/i18n/messages/auth';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { editionLabel } from '@/lib/license/edition';
 import { useRouter } from 'next/navigation';
@@ -14,7 +17,9 @@ import { ApiConnectionToast } from '@/components/ApiConnectionToast';
 export default function LoginPage() {
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  // Stored as a function so that a shown message follows a language change.
+  const [error, setError] = useState<(() => string) | null>(null);
+  const t = useMessages(auth);
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const { license, isPremium, isFeatureEnabled, loading: licenseLoading } = useLicense();
@@ -30,14 +35,16 @@ export default function LoginPage() {
     e.preventDefault();
     if (loading || !licenseReady) return;
 
-    setError('');
+    setError(null);
     setLoading(true);
 
     try {
       await login(username, password);
       router.push('/');
     } catch (err: any) {
-      setError(err.message || 'Ein Fehler ist aufgetreten');
+      // Rejected credentials get a translated text; the backend only answers in German.
+      const rejected = err instanceof ApiError && err.status === 401;
+      setError(() => () => (rejected ? messagesFor(auth).invalidCredentials : err.message || messagesFor(auth).unknownError));
     } finally {
       setLoading(false);
     }
@@ -65,20 +72,20 @@ export default function LoginPage() {
         </div>
         <div className="bg-card shadow-panel border border-border rounded-2xl p-8">
           <div className="mb-6 text-center">
-            <h3 className="text-lg font-medium text-foreground">Anmelden</h3>
+            <h3 className="text-lg font-medium text-foreground">{t.signIn}</h3>
           </div>
 
           <FormContainer method={licenseReady ? 'post' : undefined} onSubmit={handleSubmit}>
             <fieldset className="space-y-6" disabled={!licenseReady || loading}>
               {error && (
-                <div className="bg-danger/5 border border-danger/20 text-danger px-4 py-3 rounded-lg text-sm">
-                  {error}
+                <div role="alert" className="bg-danger/5 border border-danger/20 text-danger px-4 py-3 rounded-lg text-sm">
+                  {error()}
                 </div>
               )}
 
               <div>
                 <label htmlFor="username" className="block text-sm font-medium text-muted mb-1">
-                  {licenseLoading ? <Skeleton className="h-4 w-24" /> : (emailLogin ? 'E-Mail' : 'Benutzername')}
+                  {licenseLoading ? <Skeleton className="h-4 w-24" /> : (emailLogin ? t.email : t.username)}
                 </label>
                 <input
                   id="username"
@@ -96,13 +103,13 @@ export default function LoginPage() {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label htmlFor="password" className="block text-sm font-medium text-muted">
-                    Passwort
+                    {t.password}
                   </label>
                   <Link
                     href="/forgot-password"
                     className="text-xs text-primary hover:text-primary transition-colors"
                   >
-                    Passwort vergessen?
+                    {t.forgotPasswordLink}
                   </Link>
                 </div>
                 <input
@@ -121,7 +128,7 @@ export default function LoginPage() {
                 disabled={loading || !licenseReady}
                 className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg text-sm font-medium text-on-primary bg-primary hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
-                {loading ? 'Lade...' : 'Anmelden'}
+                {loading ? t.loading : t.signIn}
               </button>
             </fieldset>
           </FormContainer>

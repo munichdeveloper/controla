@@ -1,4 +1,5 @@
-import { FEATURES } from '@/lib/license/features';
+import { messagesFor } from '@/lib/i18n';
+import { setup } from '@/lib/i18n/messages/setup';
 import type { AlertEmailChannel } from '@/lib/types';
 
 /** Response of GET /api/alerts/settings (see app/settings/alerts/page.js). */
@@ -10,14 +11,18 @@ export interface StoredAlertSettings {
 
 export type AlertEventKey = 'instanceOffline' | 'workflowError' | 'invalidApiKey';
 
-export const SETUP_ALERT_EVENTS: { key: AlertEventKey; label: string; description: string; feature?: string }[] = [
-  { key: 'instanceOffline', label: 'Instanz offline', description: 'Eine Instanz ist nicht mehr erreichbar.' },
-  { key: 'workflowError', label: 'Workflow-Fehler', description: 'Eine Workflow-Ausführung ist fehlgeschlagen.', feature: 'alert.workflow_error' },
-  { key: 'invalidApiKey', label: 'API-Schlüssel ungültig', description: 'n8n lehnt den API-Schlüssel einer Instanz ab.', feature: 'alert.invalid_api_key' },
-];
+/** The events with their texts in the current language; call it while rendering. */
+export function setupAlertEvents(): { key: AlertEventKey; label: string; description: string; feature?: string }[] {
+  const t = messagesFor(setup);
+  return [
+    { key: 'instanceOffline', label: t.eventInstanceOffline, description: t.eventInstanceOfflineDescription },
+    { key: 'workflowError', label: t.eventWorkflowError, description: t.eventWorkflowErrorDescription, feature: 'alert.workflow_error' },
+    { key: 'invalidApiKey', label: t.eventInvalidApiKey, description: t.eventInvalidApiKeyDescription, feature: 'alert.invalid_api_key' },
+  ];
+}
 
 export function visibleAlertEvents(isFeatureEnabled: (key: string) => boolean) {
-  return SETUP_ALERT_EVENTS.filter((event) => !event.feature || isFeatureEnabled(event.feature));
+  return setupAlertEvents().filter((event) => !event.feature || isFeatureEnabled(event.feature));
 }
 
 /** Same format as the alerts page; events that are not shown keep their stored value. */
