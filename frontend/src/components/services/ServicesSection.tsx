@@ -1,5 +1,7 @@
 'use client';
 
+import { useMessages } from '@/lib/i18n';
+import { services as texts } from '@/lib/i18n/messages/services';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getInstanceServices, getServiceProbeTypes } from '@/lib/api';
@@ -11,36 +13,26 @@ import { AiModelsSection } from './AiModelsSection';
 import { ServiceProbeDialog } from './ServiceProbeDialog';
 import type { ProbeAction } from './ServiceProbeDialog';
 
-const CATEGORIES: { category: ServiceCategory; label: string }[] = [
-  { category: 'EMAIL', label: 'E-Mail' },
-  { category: 'DATABASE', label: 'Datenbanken' },
-  { category: 'GOOGLE', label: 'Google' },
-  { category: 'MESSAGING', label: 'Messaging' },
-  { category: 'AI', label: 'KI' },
-  { category: 'PAYMENT', label: 'Zahlungen' },
-  { category: 'SAAS', label: 'SaaS' },
-  { category: 'HTTP', label: 'HTTP-APIs' },
-  { category: 'OTHER', label: 'Sonstige' },
-];
+const CATEGORIES: ServiceCategory[] = ['EMAIL', 'DATABASE', 'GOOGLE', 'MESSAGING', 'AI', 'PAYMENT', 'SAAS', 'HTTP', 'OTHER'];
 
-const PROBE_STATES: Record<ServiceProbe['state'], { label: string; className: string }> = {
-  OK: { label: 'OK', className: 'bg-primary/5 text-primary border-primary/20' },
-  FAILING: { label: 'Fehler', className: 'bg-danger/5 text-danger border-danger/20' },
-  STALE: { label: 'Keine Rückmeldung', className: 'bg-warning/5 text-warning border-warning/20' },
-  PENDING: { label: 'Wird eingerichtet', className: 'bg-background text-muted border-border' },
+const PROBE_STATE_CLASSES: Record<ServiceProbe['state'], string> = {
+  OK: 'bg-primary/5 text-primary border-primary/20',
+  FAILING: 'bg-danger/5 text-danger border-danger/20',
+  STALE: 'bg-warning/5 text-warning border-warning/20',
+  PENDING: 'bg-background text-muted border-border',
 };
 
 function ProbeStatus({ probe }: { probe: ServiceProbe | null }) {
-  if (!probe) return <span className="text-sm text-muted">Nicht überwacht</span>;
+  const t = useMessages(texts);
+  if (!probe) return <span className="text-sm text-muted">{t.notMonitored}</span>;
 
-  const status = PROBE_STATES[probe.state];
   return (
     <div className="space-y-1">
-      <span className={`inline-block px-2.5 py-0.5 text-xs font-medium rounded-full border ${status.className}`}>
-        {status.label}
+      <span className={`inline-block px-2.5 py-0.5 text-xs font-medium rounded-full border ${PROBE_STATE_CLASSES[probe.state]}`}>
+        {t.probeState(probe.state)}
       </span>
       <p className="text-xs text-muted">
-        zuletzt geprüft: <span title={formatDate(probe.lastCheckedAt)}>{formatRelativeTime(probe.lastCheckedAt)}</span>
+        {t.lastChecked} <span title={formatDate(probe.lastCheckedAt)}>{formatRelativeTime(probe.lastCheckedAt)}</span>
       </p>
       {probe.message && <p className="text-xs text-muted break-words">{probe.message}</p>}
     </div>
@@ -49,6 +41,7 @@ function ProbeStatus({ probe }: { probe: ServiceProbe | null }) {
 
 /** Mounted only while the feature-gated Dienste tab is active. */
 export function ServicesSection({ instanceId, baseUrl }: { instanceId: string; baseUrl?: string }) {
+  const t = useMessages(texts);
   const { isFeatureEnabled } = useLicense();
   const modelsEnabled = isFeatureEnabled(FEATURES.SERVICES_MODELS);
   const probesEnabled = isFeatureEnabled(FEATURES.SERVICES_PROBES);
@@ -82,11 +75,11 @@ export function ServicesSection({ instanceId, baseUrl }: { instanceId: string; b
       <div className="bg-card p-6 rounded-xl border border-border" aria-busy={busy}>
         <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
           <div>
-            <h3 className="text-lg font-semibold text-foreground">Dienste</h3>
+            <h3 className="text-lg font-semibold text-foreground">{t.title}</h3>
             {catalog && (
               <p className="text-xs text-muted mt-1">
-                Zuletzt eingelesen: <span title={formatDate(catalog.scannedAt)}>{formatRelativeTime(catalog.scannedAt)}</span>
-                {' · '}{catalog.workflowCount} {catalog.workflowCount === 1 ? 'Workflow gelesen' : 'Workflows gelesen'}
+                {t.lastScanned} <span title={formatDate(catalog.scannedAt)}>{formatRelativeTime(catalog.scannedAt)}</span>
+                {' · '}{t.workflowsRead(catalog.workflowCount)}
               </p>
             )}
           </div>
@@ -96,26 +89,27 @@ export function ServicesSection({ instanceId, baseUrl }: { instanceId: string; b
             disabled={busy}
             className="px-3 py-1.5 text-sm rounded-md border border-border text-muted hover:bg-background disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {busy ? 'Wird eingelesen…' : 'Neu einlesen'}
+            {busy ? t.scanning : t.rescan}
           </button>
         </div>
 
         {error && (
           <div role="alert" className="mb-4 p-4 bg-danger/5 text-danger rounded text-sm">
-            Der Dienstkatalog konnte nicht geladen werden: {error.message}
+            {t.catalogFailed} {error.message}
           </div>
         )}
         {probesEnabled && probeTypesError && (
-          <p role="alert" className="mb-4 text-sm text-danger">Die verfügbaren Prüfungen konnten nicht geladen werden. Bitte versuche es später erneut.</p>
+          <p role="alert" className="mb-4 text-sm text-danger">{t.probeTypesFailed}</p>
         )}
-        {!catalog && busy && <p role="status" className="text-sm text-muted">Dienste werden eingelesen…</p>}
+        {!catalog && busy && <p role="status" className="text-sm text-muted">{t.scanningServices}</p>}
         {catalog?.services.length === 0 && (
-          <p className="text-sm text-muted">In den Workflows dieser Instanz wurden keine externen Dienste gefunden.</p>
+          <p className="text-sm text-muted">{t.empty}</p>
         )}
 
         {catalog && (
           <div className="space-y-6">
-            {CATEGORIES.map(({ category, label }) => {
+            {CATEGORIES.map(category => {
+              const label = t.category(category);
               const services = catalog.services.filter(service => service.category === category);
               if (services.length === 0) return null;
               return (
@@ -125,9 +119,9 @@ export function ServicesSection({ instanceId, baseUrl }: { instanceId: string; b
                     <table className="w-full text-left">
                       <thead className="bg-background text-xs text-muted">
                         <tr>
-                          <th scope="col" className="p-3 font-medium">Dienst</th>
-                          <th scope="col" className="p-3 font-medium">Nutzung</th>
-                          <th scope="col" className="p-3 font-medium">Status</th>
+                          <th scope="col" className="p-3 font-medium">{t.service}</th>
+                          <th scope="col" className="p-3 font-medium">{t.usage}</th>
+                          <th scope="col" className="p-3 font-medium">{t.status}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
@@ -139,20 +133,20 @@ export function ServicesSection({ instanceId, baseUrl }: { instanceId: string; b
                               <td className="p-3">
                                 <p className="text-sm font-medium text-foreground">{service.label}</p>
                                 {service.host && <p className="text-xs font-mono text-muted break-all mt-1">{service.host}</p>}
-                                {service.dynamicTargets && <p className="text-xs text-muted mt-1">dynamische Adressen</p>}
+                                {service.dynamicTargets && <p className="text-xs text-muted mt-1">{t.dynamicTargets}</p>}
                               </td>
                               <td className="p-3 text-sm text-muted">
                                 <details>
                                   <summary className="cursor-pointer hover:text-foreground">
-                                    genutzt von {service.usedBy.length} {service.usedBy.length === 1 ? 'Workflow' : 'Workflows'}, davon {activeCount} aktiv
+                                    {t.usedBy(service.usedBy.length, activeCount)}
                                   </summary>
                                   <ul className="mt-2 space-y-2">
                                     {service.usedBy.map(workflow => (
                                       <li key={workflow.workflowId}>
                                         <p className="font-medium text-foreground">
-                                          {workflow.workflowName} <span className="text-xs font-normal text-muted">({workflow.workflowActive ? 'aktiv' : 'inaktiv'})</span>
+                                          {workflow.workflowName} <span className="text-xs font-normal text-muted">({workflow.workflowActive ? t.active : t.inactive})</span>
                                         </p>
-                                        <p className="text-xs">Nodes: {workflow.nodeNames.join(', ')}</p>
+                                        <p className="text-xs">{t.nodes(workflow.nodeNames.join(', '))}</p>
                                       </li>
                                     ))}
                                   </ul>
@@ -164,19 +158,19 @@ export function ServicesSection({ instanceId, baseUrl }: { instanceId: string; b
                                   <div className="mt-2">
                                     {service.probe ? (
                                       <details>
-                                        <summary className="cursor-pointer text-sm text-muted hover:text-foreground">Überwachung</summary>
+                                        <summary className="cursor-pointer text-sm text-muted hover:text-foreground">{t.monitoring}</summary>
                                         <button type="button" onClick={() => setProbeAction({ mode: 'remove', service })}
                                           className="mt-2 rounded-md border border-border px-3 py-1.5 text-sm text-danger hover:bg-danger/5">
-                                          Überwachung beenden
+                                          {t.stopMonitoring}
                                         </button>
                                       </details>
                                     ) : probeType ? (
                                       <button type="button" onClick={() => setProbeAction({ mode: 'create', service, probeType })}
                                         className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-background">
-                                        Überwachen
+                                        {t.monitor}
                                       </button>
                                     ) : probeTypes ? (
-                                      <p className="text-xs text-muted">Prüfung für diesen Dienst noch nicht verfügbar</p>
+                                      <p className="text-xs text-muted">{t.probeUnavailable}</p>
                                     ) : null}
                                   </div>
                                 )}

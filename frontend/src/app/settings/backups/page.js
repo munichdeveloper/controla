@@ -4,19 +4,21 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getBackupSettings, updateBackupSettings, getInstances, getAllLastBackups } from '@/lib/api';
 import { FEATURES } from '@/lib/license/features';
 import { useLicense } from '@/lib/license/LicenseContext';
+import { useMessages } from '@/lib/i18n';
+import { backups } from '@/lib/i18n/messages/backups';
+import { formatDistance } from '@/lib/i18n/format';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/PageHeader';
-import { formatDistanceToNow } from 'date-fns';
-import { de } from 'date-fns/locale';
 import { Skeleton } from '@/components/Skeleton';
 import { describeBackupRun, backupErrorHint } from '@/lib/backups/runStatus';
 import {
   EMPTY_FORM,
-  SECRET_PLACEHOLDER,
   buildPayload,
+  describeSaveError,
   formFromSettings,
   isSecretConfigured,
+  secretPlaceholder,
   supportsExtendedBackup,
   validateRetention,
 } from '@/lib/backups/form';
@@ -30,12 +32,14 @@ const RUN_TONE_CLASSES = {
 };
 
 export default function BackupSettingsPage() {
+  const t = useMessages(backups);
   const queryClient = useQueryClient();
   const { isFeatureEnabled, showLockedFeatures, loading: licenseLoading } = useLicense();
   const backupsEnabled = isFeatureEnabled(FEATURES.BACKUP_SCHEDULED);
 
   const [formData, setFormData] = useState(EMPTY_FORM);
-  const [retentionError, setRetentionError] = useState(null);
+  // The cause of a failed save, not its text, so the message follows the language.
+  const [saveFailure, setSaveFailure] = useState(null);
   const [showSuccess, setShowSuccess] = useState(false);
 
   const { data: settings, isLoading: settingsLoading } = useQuery({
@@ -64,8 +68,8 @@ export default function BackupSettingsPage() {
       setTimeout(() => setShowSuccess(false), 3000);
     },
     onError: (error) => {
-      // A 400 from the backend carries the validation message for the retention field.
-      if (error?.status === 400) setRetentionError(error.message);
+      if (error?.status !== 400) return;
+      setSaveFailure({ error, visible: { retentionCount: extended, s3Endpoint: isS3 } });
     },
   });
 
@@ -80,18 +84,25 @@ export default function BackupSettingsPage() {
   const run = describeBackupRun(settings);
   const failedById = Object.fromEntries((run?.failedInstances ?? []).map((f) => [f.externalId, f]));
 
+  const saveError = !saveFailure ? null
+    : saveFailure.retention !== undefined
+      ? { field: 'retentionCount', message: validateRetention(saveFailure.retention) }
+      : describeSaveError(saveFailure.error, saveFailure.visible);
+  const errorFor = (field) => (saveError?.field === field ? saveError.message : null);
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (extended) {
-      const error = validateRetention(formData.retentionCount);
-      setRetentionError(error);
-      if (error) return;
+    setSaveFailure(null);
+    if (extended && validateRetention(formData.retentionCount)) {
+      setSaveFailure({ retention: formData.retentionCount });
+      return;
     }
     mutation.mutate(buildPayload(formData, extended));
   };
 
   const handleChange = (field, value) => {
-    if (field === 'retentionCount') setRetentionError(null);
+    // A general message may concern any input; a field message only its own field.
+    if (saveError && (saveError.field === 'form' || saveError.field === field)) setSaveFailure(null);
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -105,13 +116,15 @@ export default function BackupSettingsPage() {
         onChange={(e) => handleChange(field, e.target.value)}
         className={INPUT_CLASS}
         placeholder={placeholder}
+        aria-invalid={errorFor(field) ? 'true' : undefined}
       />
+      {errorFor(field) && <p role="alert" className="mt-1 text-sm text-danger">{errorFor(field)}</p>}
     </div>
   );
 
   // Secrets are never prefilled; the placeholder tells the user whether one is stored.
   const secretField = (field, label, kind) => {
-    const placeholder = isSecretConfigured(settings, field) ? SECRET_PLACEHOLDER : '';
+    const placeholder = isSecretConfigured(settings, field) ? secretPlaceholder() : '';
     return (
       <div key={field}>
         <label htmlFor={field} className="block text-sm font-medium text-muted mb-1">{label}</label>
@@ -195,9 +208,9 @@ export default function BackupSettingsPage() {
     // Hosted plan without scheduled backups: no upgrade teaser for paying customers.
     return (
       <div>
-        <PageHeader eyebrow="Einstellungen" title="Backups" />
+        <PageHeader eyebrow={t.eyebrow} title={t.title} />
         <div className="bg-card rounded-xl border border-border p-8 max-w-2xl text-muted">
-          Automatische Backups sind in deinem Tarif nicht enthalten.
+          {t.notInPlan}
         </div>
       </div>
     );
@@ -206,7 +219,7 @@ export default function BackupSettingsPage() {
   if (!backupsEnabled) {
     return (
       <div>
-        <PageHeader eyebrow="Einstellungen" title="Backups" />
+        <PageHeader eyebrow={t.eyebrow} title={t.title} />
 
         <div className="bg-card rounded-xl border border-border p-8 max-w-2xl text-center">
           <div className="mb-6 flex justify-center">
@@ -217,10 +230,10 @@ export default function BackupSettingsPage() {
             </div>
           </div>
           <h3 className="text-xl font-semibold text-foreground mb-2">
-            Automatische Backups
+            {t.teaserTitle}
           </h3>
           <p className="text-muted mb-6">
-            Sichere deine Workflows automatisch auf Google Drive. Geplante Workflow-Exporte sind im Managed Hosting enthalten (Solo und Agency).
+            {t.teaserText}
           </p>
           <a
             href="https://www.controla.dev/pricing"
@@ -228,7 +241,7 @@ export default function BackupSettingsPage() {
             rel="noopener noreferrer"
             className="inline-flex items-center px-6 py-3 text-base font-medium text-on-primary bg-primary hover:bg-primary-hover rounded-lg transition-colors "
           >
-            Jetzt upgraden
+            {t.upgrade}
           </a>
         </div>
       </div>
@@ -238,11 +251,11 @@ export default function BackupSettingsPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Einstellungen" title="Backups" description="Konfiguriere automatische Backups deiner Workflows auf Google Drive oder S3." />
+      <PageHeader eyebrow={t.eyebrow} title={t.title} description={t.description} />
 
       <div className="space-y-6">
         <div className="bg-card rounded-xl border border-border p-6">
-          <h3 className="text-lg font-medium text-foreground mb-4">Backup-Status</h3>
+          <h3 className="text-lg font-medium text-foreground mb-4">{t.statusTitle}</h3>
 
           {run && (
             <div role={run.tone === 'ok' ? 'status' : 'alert'} className={`mb-4 rounded-lg border p-4 ${RUN_TONE_CLASSES[run.tone]}`}>
@@ -250,7 +263,7 @@ export default function BackupSettingsPage() {
                 {run.title}
                 {run.attemptAt && (
                   <span className="font-normal opacity-80">
-                    {' '}({formatDistanceToNow(new Date(run.attemptAt), { addSuffix: true, locale: de })})
+                    {' '}({formatDistance(new Date(run.attemptAt))})
                   </span>
                 )}
               </p>
@@ -260,7 +273,7 @@ export default function BackupSettingsPage() {
           )}
 
           {!instances || instances.length === 0 ? (
-            <p className="text-muted text-sm">Keine Instanzen gefunden.</p>
+            <p className="text-muted text-sm">{t.noInstances}</p>
           ) : (
             <div className="space-y-2">
               {instances.map((instance) => {
@@ -282,9 +295,9 @@ export default function BackupSettingsPage() {
                     <div className="text-right whitespace-nowrap ml-4">
                       <div className={`text-xs ${lastBackup ? 'text-primary' : 'text-muted'}`}>
                         {lastBackup ? (
-                          formatDistanceToNow(new Date(lastBackup), { addSuffix: true, locale: de })
+                          formatDistance(new Date(lastBackup))
                         ) : (
-                          'Nie'
+                          t.never
                         )}
                       </div>
                     </div>
@@ -298,7 +311,7 @@ export default function BackupSettingsPage() {
         <div className="bg-card rounded-xl border border-border p-6">
           {showSuccess && (
             <div className="mb-6 bg-primary/5 border border-primary/20 rounded-lg p-4">
-              <p className="text-primary font-medium">Einstellungen erfolgreich gespeichert!</p>
+              <p className="text-primary font-medium">{t.saved}</p>
             </div>
           )}
 
@@ -306,10 +319,10 @@ export default function BackupSettingsPage() {
             <div className="flex items-center justify-between">
               <div>
                 <label htmlFor="enabled" className="text-base font-medium text-foreground">
-                  Automatische Backups aktivieren
+                  {t.enable}
                 </label>
                 <p className="text-sm text-muted">
-                  Workflows werden regelmäßig exportiert und gesichert
+                  {t.enableHint}
                 </p>
               </div>
               <label className="relative inline-block w-12 h-6 transition duration-200 ease-in-out rounded-full cursor-pointer">
@@ -328,7 +341,7 @@ export default function BackupSettingsPage() {
               {extended && (
                 <div>
                   <label htmlFor="targetType" className="block text-sm font-medium text-muted mb-1">
-                    Backup-Ziel
+                    {t.target}
                   </label>
                   <select
                     id="targetType"
@@ -337,7 +350,7 @@ export default function BackupSettingsPage() {
                     className={INPUT_CLASS}
                   >
                     <option value="GOOGLE_DRIVE">Google Drive</option>
-                    <option value="S3">S3-kompatibel</option>
+                    <option value="S3">{t.s3Compatible}</option>
                   </select>
                 </div>
               )}
@@ -345,13 +358,13 @@ export default function BackupSettingsPage() {
               {isS3 ? (
                 <>
                   {textField('s3Endpoint', 'Endpoint', 'https://s3.example.com')}
-                  {textField('s3Region', 'Region', 'z.B. eu-central-1')}
-                  {textField('s3Bucket', 'Bucket', 'z.B. controla-backups')}
-                  {textField('s3Prefix', 'Präfix (optional)', 'z.B. controla/')}
+                  {textField('s3Region', 'Region', t.example('eu-central-1'))}
+                  {textField('s3Bucket', 'Bucket', t.example('controla-backups'))}
+                  {textField('s3Prefix', t.prefix, t.example('controla/'))}
                   <div className="flex items-center justify-between">
                     <div>
                       <label htmlFor="s3PathStyle" className="block text-sm font-medium text-muted">Path-Style</label>
-                      <p className="text-sm text-muted">Für MinIO nötig.</p>
+                      <p className="text-sm text-muted">{t.pathStyleHint}</p>
                     </div>
                     <input
                       type="checkbox"
@@ -375,11 +388,11 @@ export default function BackupSettingsPage() {
                   value={formData.googleDriveFolderId}
                   onChange={(e) => handleChange('googleDriveFolderId', e.target.value)}
                   className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-primary focus:border-primary bg-card text-foreground"
-                  placeholder="z.B. 1A2B3C4D5E6F7G8H9I0J"
+                  placeholder={t.example('1A2B3C4D5E6F7G8H9I0J')}
                   required={formData.enabled}
                 />
                 <p className="mt-1 text-sm text-muted">
-                  Die ID des Ordners in Google Drive, in dem die Backups gespeichert werden sollen.
+                  {t.folderIdHint}
                 </p>
               </div>
 
@@ -387,7 +400,7 @@ export default function BackupSettingsPage() {
                 <>
                   {secretField('clientSecret', 'Client Secret', 'input')}
                   {secretField('refreshToken', 'Refresh Token', 'input')}
-                  {secretField('serviceAccountJson', 'Service-Account-JSON', 'textarea')}
+                  {secretField('serviceAccountJson', t.serviceAccountJson, 'textarea')}
                 </>
               )}
 
@@ -396,7 +409,7 @@ export default function BackupSettingsPage() {
 
               <div>
                 <label htmlFor="intervalHours" className="block text-sm font-medium text-muted mb-1">
-                  Backup-Intervall (Stunden)
+                  {t.interval}
                 </label>
                 <select
                   id="intervalHours"
@@ -404,17 +417,17 @@ export default function BackupSettingsPage() {
                   onChange={(e) => handleChange('intervalHours', parseInt(e.target.value))}
                   className="w-full px-3 py-2 border border-border rounded-lg focus:ring-2 focus:ring-primary focus:border-primary bg-card text-foreground"
                 >
-                  <option value={1}>Stündlich</option>
-                  <option value={24}>Täglich</option>
-                  <option value={168}>Wöchentlich</option>
-                  <option value={720}>Monatlich</option>
+                  <option value={1}>{t.hourly}</option>
+                  <option value={24}>{t.daily}</option>
+                  <option value={168}>{t.weekly}</option>
+                  <option value={720}>{t.monthly}</option>
                 </select>
               </div>
 
               {extended && (
                 <div>
                   <label htmlFor="retentionCount" className="block text-sm font-medium text-muted mb-1">
-                    Aufbewahrung: letzte N Sicherungen je Instanz behalten
+                    {t.retention}
                   </label>
                   <input
                     type="number"
@@ -424,25 +437,26 @@ export default function BackupSettingsPage() {
                     value={formData.retentionCount}
                     onChange={(e) => handleChange('retentionCount', e.target.value)}
                     className={INPUT_CLASS}
-                    aria-invalid={retentionError ? 'true' : undefined}
+                    aria-invalid={errorFor('retentionCount') ? 'true' : undefined}
                     aria-describedby="retentionCountHelp"
-                    placeholder="Alle behalten"
+                    placeholder={t.keepAll}
                   />
-                  {retentionError && <p role="alert" className="mt-1 text-sm text-danger">{retentionError}</p>}
+                  {errorFor('retentionCount') && <p role="alert" className="mt-1 text-sm text-danger">{errorFor('retentionCount')}</p>}
                   <p id="retentionCountHelp" className="mt-1 text-sm text-muted">
-                    Ältere Sicherungen werden nach einem erfolgreichen Export gelöscht. Leer lassen, um alle Sicherungen zu behalten (1 bis 365).
+                    {t.retentionHint}
                   </p>
                 </div>
               )}
             </div>
 
-            <div className="pt-4 border-t border-border flex justify-end">
+            <div className="pt-4 border-t border-border flex items-center justify-end gap-4">
+              {errorFor('form') && <p role="alert" className="text-sm text-danger break-words min-w-0">{errorFor('form')}</p>}
               <button
                 type="submit"
                 disabled={mutation.isPending}
                 className="py-2 px-6 border border-transparent rounded-lg text-sm font-medium text-on-primary bg-primary hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
-                {mutation.isPending ? 'Speichere...' : 'Speichern'}
+                {mutation.isPending ? t.saving : t.save}
               </button>
             </div>
           </form>

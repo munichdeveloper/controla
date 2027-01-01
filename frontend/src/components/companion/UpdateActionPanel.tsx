@@ -1,5 +1,7 @@
 'use client';
 
+import { messagesFor, useMessages } from '@/lib/i18n';
+import { companion } from '@/lib/i18n/messages/companion';
 import { useState, useEffect, useCallback } from 'react';
 import {
   getCompanionUpdateSettings,
@@ -18,11 +20,13 @@ interface UpdateActionPanelProps {
 }
 
 export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: UpdateActionPanelProps) {
+  const t = useMessages(companion);
   const [settings, setSettings] = useState<CompanionUpdateSettings | null>(null);
   const [versions, setVersions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Kept as a function so that the message follows a language change.
+  const [error, setError] = useState<{ text: () => string } | null>(null);
 
   const [autoUpdateEnabled, setAutoUpdateEnabled] = useState(false);
   const [selectedVersion, setSelectedVersion] = useState<string>('');
@@ -45,7 +49,7 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
         setHasScheduled(true);
       }
     } catch (err) {
-      setError('Fehler beim Laden der Update-Einstellungen');
+      setError({ text: () => messagesFor(companion).settingsLoadError });
       console.error(err);
     } finally {
       setLoading(false);
@@ -68,7 +72,7 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
       setAutoUpdateEnabled(!autoUpdateEnabled);
       setSettings(newSettings);
     } catch (err) {
-      setError('Fehler beim Speichern der Auto-Update-Einstellung');
+      setError({ text: () => messagesFor(companion).autoUpdateSaveError });
       console.error(err);
     } finally {
       setSaving(false);
@@ -81,12 +85,12 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
       setError(null);
       await startCompanionUpdate(externalId, selectedVersion);
       onUpdateStarted();
-      alert('Update gestartet');
+      alert(messagesFor(companion).updateStarted);
     } catch (err: any) {
       if (err.status === 409) {
-        setError('Ein Update läuft bereits');
+        setError({ text: () => messagesFor(companion).updateRunning });
       } else {
-        setError('Fehler beim Starten des Updates');
+        setError({ text: () => messagesFor(companion).startError });
       }
       console.error(err);
     } finally {
@@ -96,7 +100,7 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
 
   const handleScheduleUpdate = async () => {
     if (!scheduledDate) {
-      setError('Bitte wählen Sie ein Datum und eine Uhrzeit');
+      setError({ text: () => messagesFor(companion).dateRequired });
       return;
     }
     try {
@@ -105,9 +109,9 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
       const isoDate = new Date(scheduledDate).toISOString();
       await scheduleCompanionUpdate(externalId, isoDate);
       setHasScheduled(true);
-      alert('Update geplant');
+      alert(messagesFor(companion).updateScheduled);
     } catch (err) {
-      setError('Fehler beim Planen des Updates');
+      setError({ text: () => messagesFor(companion).scheduleError });
       console.error(err);
     } finally {
       setSaving(false);
@@ -121,9 +125,9 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
       await cancelScheduledUpdate(externalId);
       setHasScheduled(false);
       setScheduledDate('');
-      alert('Geplantes Update storniert');
+      alert(messagesFor(companion).updateCancelled);
     } catch (err) {
-      setError('Fehler beim Stornieren des Updates');
+      setError({ text: () => messagesFor(companion).cancelError });
       console.error(err);
     } finally {
       setSaving(false);
@@ -131,18 +135,18 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
   };
 
   if (loading) {
-    return <div className="p-4">Lädt...</div>;
+    return <div className="p-4">{t.loadingDots}</div>;
   }
 
   return (
     <div className="bg-card p-6 rounded-xl border border-border">
       <h3 className="text-lg font-semibold mb-4 text-foreground">
-        Update-Einstellungen
+        {t.updateSettings}
       </h3>
 
       {error && (
         <div className="mb-4 p-4 bg-danger/5 text-danger rounded">
-          {error}
+          {error.text()}
         </div>
       )}
 
@@ -160,10 +164,10 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
             />
             <div className="flex-1">
               <label htmlFor="autoUpdate" className="text-sm font-medium text-foreground cursor-pointer">
-                Automatisch auf neueste Version aktualisieren
+                {t.autoUpdate}
               </label>
               <p className="text-xs text-muted mt-1">
-                Auto-Update installiert immer die semantisch höchste verfügbare Version, auch wenn diese noch nicht als stable markiert ist.
+                {t.autoUpdateNote}
               </p>
             </div>
           </div>
@@ -171,7 +175,7 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
 
         {/* Manual Update */}
         <div className="border-b border-border pb-6">
-          <h4 className="font-medium text-foreground mb-3">Sofortiges Update</h4>
+          <h4 className="font-medium text-foreground mb-3">{t.manualUpdate}</h4>
           <div className="flex gap-3">
             <select
               value={selectedVersion}
@@ -179,7 +183,7 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
               disabled={saving || updating}
               className="flex-1 px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-primary focus:border-primary"
             >
-              <option value="">Version wählen (optional)</option>
+              <option value="">{t.chooseVersion}</option>
               {versions.map((v) => (
                 <option key={v} value={v}>
                   {v}
@@ -191,18 +195,18 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
               disabled={saving || updating}
               className="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {saving ? 'Wird…' : 'Jetzt'}
+              {saving ? t.busy : t.now}
             </button>
           </div>
         </div>
 
         {/* Scheduled Update */}
         <div>
-          <h4 className="font-medium text-foreground mb-3">Geplantes Update</h4>
+          <h4 className="font-medium text-foreground mb-3">{t.scheduledUpdate}</h4>
           {hasScheduled ? (
             <div className="p-4 bg-soft rounded-md mb-3">
               <p className="text-sm text-foreground">
-                Update geplant für: <strong>{new Date(scheduledDate).toLocaleString('de-DE')}</strong>
+                {t.scheduledFor} <strong>{t.dateTime(new Date(scheduledDate))}</strong>
               </p>
             </div>
           ) : null}
@@ -223,7 +227,7 @@ export function UpdateActionPanel({ externalId, updating, onUpdateStarted }: Upd
                   : 'border border-border bg-card text-foreground hover:bg-soft'
               } disabled:opacity-50 disabled:cursor-not-allowed`}
             >
-              {saving ? 'Wird…' : hasScheduled ? 'Stornieren' : 'Planen'}
+              {saving ? t.busy : hasScheduled ? t.cancelSchedule : t.schedule}
             </button>
           </div>
         </div>

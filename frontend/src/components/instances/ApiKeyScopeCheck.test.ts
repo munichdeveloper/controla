@@ -72,3 +72,11 @@ describe('ApiKeyScopeCheck', () => {
     expect(view({ ...base, error: null, keyValid: false })).not.toContain(secret);
   });
 });
+
+describe('invalid key', () => {
+  it('shows the error notice with the backend error and keeps the page', () => {
+    const html = view({ ...base, keyValid: false, scopesKnown: false, scopes: [], error: 'Key rejected' });
+    expect(html).toContain('api-key-check-invalid');
+    expect(html).toContain('Key rejected');
+  });
+});

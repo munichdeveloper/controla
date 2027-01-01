@@ -4,7 +4,7 @@ export interface InstanceSummary {
   id: string;
   name: string;
   baseUrl: string;
-  status: 'online' | 'offline' | 'unknown';
+  status: 'online' | 'offline' | 'error' | 'locked' | 'unknown';
   version: string;
   latestVersion?: string;
   lastSeenAt: string;
@@ -16,7 +16,7 @@ export interface InstanceDetail {
   id: string;
   name: string;
   baseUrl: string;
-  status: 'online' | 'offline' | 'unknown';
+  status: 'online' | 'offline' | 'error' | 'locked' | 'unknown';
   version: string;
   latestVersion?: string;
   lastSeenAt: string;
@@ -77,6 +77,8 @@ export interface AlertSettings {
   notifyOnWorkflowError: boolean;
   notifyOnInvalidApiKey: boolean;
   channels?: { email?: AlertEmailChannel };
+  /** Response only: stored address while notifications are disabled. */
+  pausedEmail?: AlertEmailChannel;
 }
 
 export interface BackupFailedInstance {
@@ -153,6 +155,16 @@ export interface InstanceUptimeStatsDto {
 
 export interface VersionInfo {
   version: string;
+}
+
+export interface SystemVersionInfo {
+  currentVersion: string | null;
+  latestVersion: string | null;
+  updateAvailable: boolean | null;
+  releaseUrl: string | null;
+  publishedAt: string | null;
+  checkedAt: string | null;
+  checkEnabled: boolean | null;
 }
 
 // Companion API Types

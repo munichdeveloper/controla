@@ -1,6 +1,6 @@
 'use client';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -11,15 +11,18 @@ import { editionLabel, HOSTED_OFFER_NAME } from '@/lib/license/edition';
 import { getVersion } from '@/lib/api';
 import { Brand } from '@/components/Brand';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { FEATURES, SYSTEM_VERSION } from '@/lib/license/features';
+import { getLocale, messagesFor, subscribeLocale, useMessages, useRevealPage } from '@/lib/i18n';
+import { shell } from '@/lib/i18n/messages/shell';
 
 const allLinks = [
-  { label: 'Instanzen', href: '/' },
-  { label: 'KI-Modelle', href: '/ai-models', feature: FEATURES.ALERT_MODEL_SHUTDOWN },
-  { label: 'Alerts', href: '/settings/alerts' },
+  { label: 'navInstances', href: '/' },
+  { label: 'navAiModels', href: '/ai-models', feature: FEATURES.ALERT_MODEL_SHUTDOWN },
+  { label: 'navAlerts', href: '/settings/alerts' },
   // Hosted plans without scheduled backups hide the entry; CE keeps it as upgrade teaser.
-  { label: 'Backups', href: '/settings/backups', feature: FEATURES.BACKUP_SCHEDULED },
-  { label: 'Datenschutz', href: '/settings/privacy', feature: FEATURES.HISTORY_ERRORS },
+  { label: 'navBackups', href: '/settings/backups', feature: FEATURES.BACKUP_SCHEDULED },
+  { label: 'navPrivacy', href: '/settings/privacy', feature: FEATURES.HISTORY_ERRORS },
 ] as const;
 
 // Auth pages render their own centered layout without the app chrome,
@@ -29,6 +32,36 @@ const AUTH_ROUTES = ['/login', '/forgot-password', '/reset-password', '/settings
 export function isAuthRoute(pathname: string | null) {
   if (!pathname) return false;
   return AUTH_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+}
+
+// Queries whose answers contain texts from the backend, in the language of the request.
+const LOCALIZED_QUERIES: readonly unknown[] = [
+  'diagnostics', 'diagnosticSnapshot', 'companionLogs', 'serviceProbeTypes', 'instanceServices',
+];
+
+export function reloadOnLocaleChange(queryClient: QueryClient) {
+  const filters = { predicate: (query: { queryKey: readonly unknown[] }) => LOCALIZED_QUERIES.includes(query.queryKey[0]) };
+  let current = getLocale();
+  return subscribeLocale(() => {
+    if (getLocale() === current) return;
+    current = getLocale();
+    // Cancel first: a first load still in flight would otherwise be reused in the old language.
+    void queryClient.cancelQueries(filters).then(() => queryClient.invalidateQueries(filters));
+  });
+}
+
+function LocaleEffects() {
+  const queryClient = useQueryClient();
+  useRevealPage();
+  useEffect(() => reloadOnLocaleChange(queryClient), [queryClient]);
+  return null;
+}
+
+// Pages without header carry the switcher in their top corner.
+function AuthPageLanguageSwitcher() {
+  const pathname = usePathname();
+  if (!isAuthRoute(pathname)) return null;
+  return <LanguageSwitcher className="absolute right-4 top-4" />;
 }
 
 function isActive(pathname: string | null, href: string) {
@@ -51,16 +84,22 @@ export function EditionChip() {
   );
 }
 
-export function visibleNavLinks(isFeatureEnabled: (key: string) => boolean, showLockedFeatures: boolean) {
+export function visibleNavLinks(
+  isFeatureEnabled: (key: string) => boolean,
+  showLockedFeatures: boolean,
+  texts = messagesFor(shell),
+) {
   return allLinks.filter((link) => !('feature' in link) || isFeatureEnabled(link.feature)
-    || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED));
+    || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED))
+    .map((link) => ({ ...link, label: texts[link.label] }));
 }
 
 function Navigation() {
+  const t = useMessages(shell);
   const { isAuthenticated, user, logout } = useAuth();
   const { isPremium, isFeatureEnabled, showLockedFeatures } = useLicense();
   const pathname = usePathname();
-  const links = visibleNavLinks(isFeatureEnabled, showLockedFeatures);
+  const links = visibleNavLinks(isFeatureEnabled, showLockedFeatures, t);
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);
@@ -75,12 +114,12 @@ function Navigation() {
         <div className="flex min-h-16 items-center justify-between gap-6 py-3">
           {/* Six links need the lg breakpoint; below it the menu button takes over. */}
           <div className="flex shrink-0 items-center gap-8">
-            <Link href="/" aria-label="Controla Instanzübersicht" className="flex items-center gap-3">
+            <Link href="/" aria-label={t.homeLabel} className="flex items-center gap-3">
               <Brand />
               {/* Hidden below xl: at 1024-1279 px the header row has no room for the badge. */}
               <span className="hidden xl:inline"><EditionChip /></span>
             </Link>
-            <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 lg:flex">
+            <nav aria-label={t.mainNavigation} className="hidden items-center gap-1 lg:flex">
               {links.map((link) => {
                 const active = isActive(pathname, link.href);
                 return (
@@ -107,9 +146,11 @@ function Navigation() {
                 href="https://www.controla.dev/pricing"
                 className="hidden rounded-lg border border-primary/30 px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/5 lg:inline-flex"
               >
-                Upgrade
+                {t.upgrade}
               </a>
             )}
+            {/* Below lg the header has no room; the switcher is in the menu there. */}
+            <LanguageSwitcher className="hidden shrink-0 lg:inline-flex" />
             <ThemeToggle className="shrink-0" />
             <span className="hidden max-w-[14rem] truncate text-sm text-muted lg:inline" title={user?.username}>
               {user?.username}
@@ -119,7 +160,7 @@ function Navigation() {
               onClick={logout}
               className="hidden h-10 rounded-lg border border-border px-4 text-sm font-medium text-foreground transition-colors hover:border-danger hover:text-danger lg:inline-flex lg:items-center"
             >
-              Abmelden
+              {t.logout}
             </button>
             <button
               type="button"
@@ -128,7 +169,7 @@ function Navigation() {
               onClick={() => setOpen((value) => !value)}
               className="h-10 rounded-lg border border-border px-4 text-sm lg:hidden"
             >
-              {open ? 'Schließen' : 'Menü'}
+              {open ? t.close : t.menu}
             </button>
           </div>
         </div>
@@ -145,9 +186,13 @@ function Navigation() {
               </Link>
             ))}
             <div className="mt-2 flex items-center justify-between gap-3 border-t border-border px-3 pt-3 text-sm text-muted">
+              <span>{t.language}</span>
+              <LanguageSwitcher />
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-3 px-3 text-sm text-muted">
               <span className="truncate">{user?.username}</span>
               <button type="button" onClick={logout} className="rounded-lg border border-border px-4 py-2 font-medium text-foreground">
-                Abmelden
+                {t.logout}
               </button>
             </div>
           </div>
@@ -202,6 +247,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+  const t = useMessages(shell);
   const isPublic = isAuthRoute(pathname);
   const needsLogin = !isPublic && !isLoading && !isAuthenticated;
 
@@ -210,12 +256,13 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   }, [needsLogin, router]);
 
   if (!isPublic && (isLoading || !isAuthenticated)) {
-    return <p role="status" className="text-muted">Wird geladen…</p>;
+    return <p role="status" className="text-muted">{t.loading}</p>;
   }
   return <>{children}</>;
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const t = useMessages(shell);
   const [queryClient] = useState(() => new QueryClient({
     defaultOptions: {
       queries: {
@@ -230,14 +277,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <AuthProvider>
         <LicenseProvider>
           <ThemeProvider>
-            <div className="flex min-h-screen flex-col">
+            <LocaleEffects />
+            <div className="relative flex min-h-screen flex-col">
               <a
                 href="#main-content"
                 className="sr-only focus:not-sr-only focus:block focus:bg-foreground focus:p-4 focus:text-background"
               >
-                Zum Inhalt springen
+                {t.skipToContent}
               </a>
               <Navigation />
+              <AuthPageLanguageSwitcher />
               <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-5 py-10 sm:px-8">
                 <AuthGuard>{children}</AuthGuard>
               </main>

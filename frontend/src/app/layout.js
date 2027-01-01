@@ -1,5 +1,6 @@
 import localFont from 'next/font/local';
 import { AppShell } from '@/components/AppShell';
+import { LOCALE_BOOT_SCRIPT } from '@/lib/i18n/boot';
 import './globals.css';
 
 // Same typefaces as controla.dev, hosted locally (licenses in ./fonts/LICENSE.txt).
@@ -21,6 +22,8 @@ export default function RootLayout({ children }) {
             __html: `(function(){try{var t=localStorage.getItem('theme');var d=t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.classList.toggle('dark',d)}catch(e){}})();`,
           }}
         />
+        {/* Apply the language before first paint, so English users do not see German first. */}
+        <script dangerouslySetInnerHTML={{ __html: LOCALE_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-full bg-background text-foreground antialiased">
         <AppShell>{children}</AppShell>

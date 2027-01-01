@@ -133,6 +133,20 @@ describe('AiModelsSection', () => {
     expect(html).toContain('Bereits abgeschaltet seit 51 Tagen');
   });
 
+  it('renders a phone card list and a desktop table, with the same values', () => {
+    const html = render(data([finding({ level: 'CHECK', shutdownDate: null, daysUntilShutdown: null, model: null })]));
+    const cards = html.slice(html.indexOf('<ul'), html.indexOf('</ul>'));
+    expect(html).toContain('<ul class="space-y-3 md:hidden"');
+    expect(html).toContain('<div class="hidden md:block overflow-x-auto border border-border rounded-lg">');
+    for (const label of ['Modell', 'Termin', 'Ersatz', 'Stufe']) {
+      expect(cards).toContain(`>${label}</dt>`);
+    }
+    expect(cards).toContain('Modell unbekannt');
+    expect(cards).toContain('Kein Termin bekannt');
+    expect(cards).toContain('model-b');
+    expect(cards).toContain('⚠ Bitte prüfen');
+  });
+
   it('shows the empty text with the list date', () => {
     const html = render(data([], { summary: { total: 0, workflows: 0, nextShutdownDate: null } }));
     expect(html).toContain('keine KI-Modelle');

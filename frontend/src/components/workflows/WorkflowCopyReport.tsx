@@ -1,5 +1,7 @@
 'use client';
 
+import { messagesFor, useMessages } from '@/lib/i18n';
+import { workflowCopy } from '@/lib/i18n/messages/workflowCopy';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
@@ -70,29 +72,10 @@ export function createCopyStarter(request: WorkflowCopyPlanRequest, deps: {
   };
 }
 
-export const STATUS_LABELS: Record<WorkflowCopyRunStatus, string> = {
-  RUNNING: 'Läuft',
-  COMPLETED: 'Abgeschlossen',
-  COMPLETED_WITH_ERRORS: 'Abgeschlossen mit Fehlern',
-  FAILED: 'Fehlgeschlagen',
-};
+/** Results in the order of the summary. */
+const RESULTS: WorkflowCopyItemResult[] = ['CREATED', 'UPDATED', 'MAPPED', 'EXISTS', 'SKIPPED', 'FAILED'];
 
-export const RESULT_LABELS: Record<WorkflowCopyItemResult, string> = {
-  CREATED: 'Angelegt',
-  UPDATED: 'Aktualisiert',
-  MAPPED: 'Zugeordnet',
-  EXISTS: 'Vorhanden',
-  SKIPPED: 'Übersprungen',
-  FAILED: 'Fehlgeschlagen',
-};
-
-const KINDS: { kind: WorkflowCopyItemKind; title: string }[] = [
-  { kind: 'WORKFLOW', title: 'Workflows' },
-  { kind: 'CREDENTIAL', title: 'Zugangsdaten' },
-  { kind: 'TAG', title: 'Tags' },
-  { kind: 'FOLDER', title: 'Ordner' },
-  { kind: 'COMMUNITY_PACKAGE', title: 'Community-Pakete' },
-];
+const KINDS: WorkflowCopyItemKind[] = ['WORKFLOW', 'CREDENTIAL', 'TAG', 'FOLDER', 'COMMUNITY_PACKAGE'];
 
 function statusClass(status: WorkflowCopyRunStatus) {
   if (status === 'FAILED') return 'text-danger';
@@ -100,7 +83,7 @@ function statusClass(status: WorkflowCopyRunStatus) {
   return 'text-foreground';
 }
 
-/** Counts per result, in the order of RESULT_LABELS. */
+/** Counts per result, in the order of RESULTS. */
 export function countResults(items: WorkflowCopyItem[]): Record<WorkflowCopyItemResult, number> {
   const counts = { CREATED: 0, UPDATED: 0, MAPPED: 0, EXISTS: 0, SKIPPED: 0, FAILED: 0 };
   for (const item of items) if (item.result in counts) counts[item.result] += 1;
@@ -130,10 +113,11 @@ function safeUrl(url: string | null | undefined): string | null {
 function formatTime(value: string | null) {
   if (!value) return '–';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('de-DE');
+  return Number.isNaN(date.getTime()) ? value : messagesFor(workflowCopy).dateTime(date);
 }
 
 function ItemTable({ title, items }: { title: string; items: WorkflowCopyItem[] }) {
+  const t = useMessages(workflowCopy);
   return (
     <section>
       <h4 className="mb-1 text-sm font-semibold">{title}</h4>
@@ -141,9 +125,9 @@ function ItemTable({ title, items }: { title: string; items: WorkflowCopyItem[] 
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="text-xs text-muted">
-              <th scope="col" className="p-2 font-medium">Name</th>
-              <th scope="col" className="p-2 font-medium">Ergebnis</th>
-              <th scope="col" className="p-2 font-medium">Meldung</th>
+              <th scope="col" className="p-2 font-medium">{t.name}</th>
+              <th scope="col" className="p-2 font-medium">{t.resultColumn}</th>
+              <th scope="col" className="p-2 font-medium">{t.message}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -156,8 +140,8 @@ function ItemTable({ title, items }: { title: string; items: WorkflowCopyItem[] 
                 <tr key={`${item.sourceId ?? item.name}-${index}`} data-highlight={highlight ?? undefined} className={`align-top ${rowClass}`}>
                   <td className="p-2">{item.name}</td>
                   <td className="p-2">
-                    {RESULT_LABELS[item.result] ?? item.result}
-                    {highlight === 'placeholder' && <span className="block text-xs font-normal">Platzhalter, auf dem Ziel ausfüllen</span>}
+                    {t.result(item.result)}
+                    {highlight === 'placeholder' && <span className="block text-xs font-normal">{t.placeholderNote}</span>}
                   </td>
                   <td className="p-2">
                     {showMessage && (
@@ -178,23 +162,24 @@ function ItemTable({ title, items }: { title: string; items: WorkflowCopyItem[] 
 }
 
 export function NextSteps({ run, targetBaseUrl }: { run: WorkflowCopyRun; targetBaseUrl?: string | null }) {
+  const t = useMessages(workflowCopy);
   const placeholders = run.items.filter(item => item.kind === 'CREDENTIAL' && item.result === 'CREATED').length;
   const url = safeUrl(targetBaseUrl);
   const packagesBlocked = run.items.some(item => item.code === 'COMMUNITY_PACKAGE_NOT_ALLOWED' || item.code === 'COMMUNITY_PACKAGE_INSTALL_FAILED');
   return (
     <section>
-      <h4 className="mb-1 text-sm font-semibold">Nächste Schritte</h4>
+      <h4 className="mb-1 text-sm font-semibold">{t.nextSteps}</h4>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         {placeholders > 0 && (
           <li>
-            Zugangsdaten auf dem Ziel ausfüllen: {placeholders} {placeholders === 1 ? 'Platzhalter wurde' : 'Platzhalter wurden'} angelegt.
+            {t.fillCredentials(placeholders)}
           </li>
         )}
-        {packagesBlocked && <li>Community-Pakete auf dem Ziel freigeben</li>}
-        <li>Workflows auf dem Ziel prüfen und aktivieren. Kopierte Workflows sind inaktiv.</li>
+        {packagesBlocked && <li>{t.allowPackages}</li>}
+        <li>{t.activate}</li>
         {url && (
           <li>
-            <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary underline">Zielinstanz öffnen</a>
+            <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t.openTarget}</a>
           </li>
         )}
       </ul>
@@ -204,41 +189,41 @@ export function NextSteps({ run, targetBaseUrl }: { run: WorkflowCopyRun; target
 
 /** Report of a run: summary with counts per result, one table per kind and, after the end, the next steps. */
 export function WorkflowCopyReport({ run, targetBaseUrl }: { run: WorkflowCopyRun; targetBaseUrl?: string | null }) {
+  const t = useMessages(workflowCopy);
   const counts = countResults(run.items);
   const running = run.status === 'RUNNING';
-  const known = new Set<string>(KINDS.map(entry => entry.kind));
+  const known = new Set<string>(KINDS);
   const groups = [
     ...KINDS,
-    ...Array.from(new Set(run.items.map(item => item.kind).filter(kind => !known.has(kind))))
-      .map(kind => ({ kind, title: kind as string })),
+    ...Array.from(new Set(run.items.map(item => item.kind).filter(kind => !known.has(kind)))),
   ];
   return (
     <div className="space-y-5">
       <section>
-        <h4 className="mb-1 text-sm font-semibold">Zusammenfassung</h4>
+        <h4 className="mb-1 text-sm font-semibold">{t.summary}</h4>
         <p className={`text-sm ${statusClass(run.status)}`} role={running ? 'status' : undefined}>
-          Status: <span className="font-medium">{STATUS_LABELS[run.status] ?? run.status}</span>
-          {running && ' – der Stand wird alle 2 Sekunden aktualisiert.'}
+          {t.status}: <span className="font-medium">{t.runStatus(run.status)}</span>
+          {running && t.autoRefresh}
         </p>
         {run.errorMessage && <p role="alert" className="mt-1 text-sm text-danger">{run.errorMessage}</p>}
         <p className="mt-1 text-xs text-muted">
-          Gestartet {formatTime(run.startedAt)}{run.startedBy ? ` von ${run.startedBy}` : ''}
-          {run.finishedAt ? `, beendet ${formatTime(run.finishedAt)}` : ''}
+          {t.started(formatTime(run.startedAt), run.startedBy ?? '')}
+          {run.finishedAt ? t.finished(formatTime(run.finishedAt)) : ''}
         </p>
         <dl className="mt-2 flex flex-wrap gap-2 text-sm">
-          {(Object.keys(RESULT_LABELS) as WorkflowCopyItemResult[]).map(result => (
+          {RESULTS.map(result => (
             <div key={result} data-result={result}
               className={`rounded-lg border border-border px-3 py-1 ${result === 'FAILED' && counts.FAILED > 0 ? 'border-danger text-danger font-semibold' : ''}`}>
-              <dt className="inline">{RESULT_LABELS[result]}: </dt>
+              <dt className="inline">{t.result(result)}: </dt>
               <dd className="inline font-medium">{counts[result]}</dd>
             </div>
           ))}
         </dl>
       </section>
-      {run.items.length === 0 && <p className="text-sm text-muted">{running ? 'Noch keine Einträge.' : 'Keine Einträge.'}</p>}
-      {groups.map(({ kind, title }) => {
+      {run.items.length === 0 && <p className="text-sm text-muted">{running ? t.noItemsYet : t.noItems}</p>}
+      {groups.map(kind => {
         const items = run.items.filter(item => item.kind === kind);
-        return items.length > 0 ? <ItemTable key={kind} title={title} items={items} /> : null;
+        return items.length > 0 ? <ItemTable key={kind} title={t.kind(kind)} items={items} /> : null;
       })}
       {!running && <NextSteps run={run} targetBaseUrl={targetBaseUrl} />}
     </div>
@@ -247,6 +232,7 @@ export function WorkflowCopyReport({ run, targetBaseUrl }: { run: WorkflowCopyRu
 
 /** Loads a run and polls it every 2 seconds while it is RUNNING. */
 export function WorkflowCopyRunView({ runId, targetBaseUrl }: { runId: string; targetBaseUrl?: string | null }) {
+  const t = useMessages(workflowCopy);
   const run = useQuery({
     queryKey: ['workflowCopyRun', runId],
     queryFn: () => getWorkflowCopy(runId),
@@ -254,7 +240,7 @@ export function WorkflowCopyRunView({ runId, targetBaseUrl }: { runId: string; t
   });
   return (
     <>
-      {run.isLoading && <p role="status" className="text-sm text-muted">Bericht wird geladen…</p>}
+      {run.isLoading && <p role="status" className="text-sm text-muted">{t.loadingReport}</p>}
       {run.error && <WorkflowCopyError error={run.error} />}
       {run.data && <WorkflowCopyReport run={run.data} targetBaseUrl={targetBaseUrl} />}
     </>
@@ -267,19 +253,20 @@ export function WorkflowCopyHistoryList({ runs, instanceNames, onOpen }: {
   instanceNames: Record<string, string>;
   onOpen: (run: WorkflowCopyRunListEntry) => void;
 }) {
-  if (runs.length === 0) return <p className="text-sm text-muted">Aus dieser Instanz wurde noch nichts kopiert.</p>;
+  const t = useMessages(workflowCopy);
+  if (runs.length === 0) return <p className="text-sm text-muted">{t.noCopies}</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead>
           <tr className="text-xs text-muted">
-            <th scope="col" className="p-2 font-medium">Ziel</th>
-            <th scope="col" className="p-2 font-medium">Zeitpunkt</th>
-            <th scope="col" className="p-2 font-medium">Status</th>
-            <th scope="col" className="p-2 font-medium">Angelegt</th>
-            <th scope="col" className="p-2 font-medium">Aktualisiert</th>
-            <th scope="col" className="p-2 font-medium">Übersprungen</th>
-            <th scope="col" className="p-2 font-medium">Fehlgeschlagen</th>
+            <th scope="col" className="p-2 font-medium">{t.targetColumn}</th>
+            <th scope="col" className="p-2 font-medium">{t.timeColumn}</th>
+            <th scope="col" className="p-2 font-medium">{t.status}</th>
+            <th scope="col" className="p-2 font-medium">{t.result('CREATED')}</th>
+            <th scope="col" className="p-2 font-medium">{t.result('UPDATED')}</th>
+            <th scope="col" className="p-2 font-medium">{t.result('SKIPPED')}</th>
+            <th scope="col" className="p-2 font-medium">{t.result('FAILED')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -291,7 +278,7 @@ export function WorkflowCopyHistoryList({ runs, instanceNames, onOpen }: {
                 </button>
               </td>
               <td className="p-2">{formatTime(run.startedAt)}</td>
-              <td className={`p-2 ${statusClass(run.status)}`}>{STATUS_LABELS[run.status] ?? run.status}</td>
+              <td className={`p-2 ${statusClass(run.status)}`}>{t.runStatus(run.status)}</td>
               <td className="p-2">{run.created}</td>
               <td className="p-2">{run.updated}</td>
               <td className="p-2">{run.skipped}</td>
@@ -310,6 +297,7 @@ export function WorkflowCopyReportDialog({ runId, targetBaseUrl, onClose }: {
   targetBaseUrl?: string | null;
   onClose: () => void;
 }) {
+  const t = useMessages(workflowCopy);
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => { dialog.current?.showModal(); }, []);
@@ -317,10 +305,10 @@ export function WorkflowCopyReportDialog({ runId, targetBaseUrl, onClose }: {
     <dialog ref={dialog} aria-labelledby={`${id}-title`} aria-modal="true"
       onCancel={event => { event.preventDefault(); onClose(); }}
       className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl border border-border bg-card p-6 text-foreground shadow-2xl backdrop:bg-black/50">
-      <h2 id={`${id}-title`} className="mb-4 text-xl font-semibold">Bericht: Kopiervorgang</h2>
+      <h2 id={`${id}-title`} className="mb-4 text-xl font-semibold">{t.reportTitle}</h2>
       <WorkflowCopyRunView runId={runId} targetBaseUrl={targetBaseUrl} />
       <div className="mt-6 flex justify-end">
-        <button type="button" onClick={onClose} className="rounded-lg border border-border px-4 py-2">Schließen</button>
+        <button type="button" onClick={onClose} className="rounded-lg border border-border px-4 py-2">{t.close}</button>
       </div>
     </dialog>
   );
@@ -328,6 +316,7 @@ export function WorkflowCopyReportDialog({ runId, targetBaseUrl, onClose }: {
 
 /** Section "Kopien aus dieser Instanz" (feature key workflow.copy). Renders nothing, and loads nothing, without the key. */
 export function WorkflowCopyHistory({ sourceInstanceId, limit = 10 }: { sourceInstanceId: string; limit?: number }) {
+  const t = useMessages(workflowCopy);
   const { isFeatureEnabled } = useLicense();
   const enabled = isFeatureEnabled(FEATURES.WORKFLOW_COPY);
   const [openRun, setOpenRun] = useState<WorkflowCopyRunListEntry | null>(null);
@@ -338,8 +327,8 @@ export function WorkflowCopyHistory({ sourceInstanceId, limit = 10 }: { sourceIn
   const names = Object.fromEntries(known.map(instance => [instance.id, instance.name]));
   return (
     <section className="border-t border-border p-4">
-      <h3 className="mb-2 text-lg font-medium text-foreground">Kopien aus dieser Instanz</h3>
-      {runs.isLoading && <p role="status" className="text-sm text-muted">Kopiervorgänge werden geladen…</p>}
+      <h3 className="mb-2 text-lg font-medium text-foreground">{t.historyTitle}</h3>
+      {runs.isLoading && <p role="status" className="text-sm text-muted">{t.loadingCopies}</p>}
       {runs.error && <WorkflowCopyError error={runs.error} />}
       {runs.data && <WorkflowCopyHistoryList runs={runs.data} instanceNames={names} onOpen={setOpenRun} />}
       {openRun && (

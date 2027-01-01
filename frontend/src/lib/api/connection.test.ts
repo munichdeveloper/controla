@@ -23,6 +23,7 @@ describe('getLicenseInfo', () => {
     expect(fetch).toHaveBeenCalledWith('/api/license', {
       cache: 'no-store',
       signal: controller.signal,
+      headers: {},
     });
   });
 

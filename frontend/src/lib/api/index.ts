@@ -40,6 +40,9 @@ import {
   WorkflowCopyRunListEntry,
   WorkflowCopyStart,
 } from '../types';
+import { getLocale, messagesFor } from '../i18n';
+import { formatTime } from '../i18n/format';
+import { api } from '../i18n/messages/api';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_BASE_URL || '/api';
 
@@ -60,6 +63,19 @@ export class ApiError extends Error {
   }
 }
 
+// The interface language only exists for a rendered page; a header set by the caller wins.
+function getLanguageHeader(headers: Record<string, string> | undefined): Record<string, string> {
+  if (typeof document === 'undefined' || !document.documentElement) return {};
+  if (Object.keys(headers ?? {}).some((name) => name.toLowerCase() === 'accept-language')) return {};
+  return { 'Accept-Language': getLocale() };
+}
+
+/** fetch against the API with the interface language as Accept-Language. */
+export function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = init.headers as Record<string, string> | undefined;
+  return fetch(input, { ...init, headers: { ...headers, ...getLanguageHeader(headers) } });
+}
+
 function getAuthHeader(): HeadersInit {
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('token');
@@ -71,7 +87,7 @@ function getAuthHeader(): HeadersInit {
 }
 
 async function fetchApi<T>(path: string, options?: RequestInit, redirectOnUnauthorized = true): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -96,7 +112,7 @@ async function fetchApi<T>(path: string, options?: RequestInit, redirectOnUnauth
     try { errorBody = JSON.parse(errorText); } catch { /* Older endpoints return plain text. */ }
     if (errorBody?.code) {
       const hint = errorBody.availableAt
-        ? ` Platz wieder frei ab ${new Date(errorBody.availableAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}.`
+        ? ` ${messagesFor(api).slotFreeFrom(formatTime(new Date(errorBody.availableAt)))}`
         : '';
       throw new ApiError((errorBody.message || errorBody.code) + hint, response.status, errorBody.code, errorBody.availableAt, errorBody);
     }
@@ -118,7 +134,7 @@ export interface LoginResponse {
 }
 
 export async function login(username: string, password: string): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -127,7 +143,7 @@ export async function login(username: string, password: string): Promise<LoginRe
   });
 
   if (!response.ok) {
-    let errorMessage = 'Login fehlgeschlagen';
+    let errorMessage = messagesFor(api).loginFailed(response.status);
     try {
       // Clone the response so we can read it multiple times if needed
       const clonedResponse = response.clone();
@@ -143,25 +159,25 @@ export async function login(username: string, password: string): Promise<LoginRe
           errorMessage = text;
         }
       } else {
-        errorMessage = `Login fehlgeschlagen (${response.status} ${response.statusText})`;
+        errorMessage = messagesFor(api).loginFailed(response.status);
       }
     } catch (e) {
       // Fallback if response body cannot be read
-      errorMessage = `Login fehlgeschlagen (${response.status} ${response.statusText})`;
+      errorMessage = messagesFor(api).loginFailed(response.status);
     }
-    throw new Error(errorMessage);
+    throw new ApiError(errorMessage, response.status);
   }
 
   // Success case - parse JSON response
   try {
     return await response.json();
-  } catch (e) {
-    throw new Error('Ungültige Antwort vom Server erhalten');
+  } catch {
+    throw new Error(messagesFor(api).invalidServerResponse);
   }
 }
 
 export async function register(username: string, password: string, email: string): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/auth/register`, {
+  const response = await apiFetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -170,7 +186,7 @@ export async function register(username: string, password: string, email: string
   });
 
   if (!response.ok) {
-    let errorMessage = 'Registrierung fehlgeschlagen';
+    let errorMessage = messagesFor(api).registrationFailed;
     try {
       // Clone the response so we can read it multiple times if needed
       const clonedResponse = response.clone();
@@ -186,11 +202,11 @@ export async function register(username: string, password: string, email: string
           errorMessage = text;
         }
       } else {
-        errorMessage = `Registrierung fehlgeschlagen (${response.status} ${response.statusText})`;
+        errorMessage = messagesFor(api).registrationFailedStatus(response.status, response.statusText);
       }
     } catch (e) {
       // Fallback if response body cannot be read
-      errorMessage = `Registrierung fehlgeschlagen (${response.status} ${response.statusText})`;
+      errorMessage = messagesFor(api).registrationFailedStatus(response.status, response.statusText);
     }
     throw new Error(errorMessage);
   }
@@ -436,11 +452,29 @@ export async function getMaintenanceWindows(externalId: string): Promise<Mainten
   return fetchApi<MaintenanceWindow[]>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`);
 }
 
+/** Texts for rejected windows, used when the backend sends no "message" field. */
+const MAINTENANCE_REJECTION_TEXTS = {
+  400: 'maintenanceInvalidRange',
+  409: 'maintenanceOverlap',
+} as const;
+
 export async function createMaintenanceWindow(externalId: string, data: CreateMaintenanceWindowRequest): Promise<MaintenanceWindow> {
-  return fetchApi<MaintenanceWindow>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+  try {
+    return await fetchApi<MaintenanceWindow>(`/premium/instances/${encodeURIComponent(externalId)}/maintenance-windows`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  } catch (error) {
+    // A JSON error body without "message" (e.g. only status, error, path) would show the bare reason phrase.
+    if (error instanceof ApiError) {
+      const key = MAINTENANCE_REJECTION_TEXTS[error.status as keyof typeof MAINTENANCE_REJECTION_TEXTS];
+      const body = error.details;
+      if (key && body && typeof body === 'object' && typeof (body as { message?: unknown }).message !== 'string') {
+        throw new ApiError(messagesFor(api)[key], error.status, error.code, error.availableAt, body);
+      }
+    }
+    throw error;
+  }
 }
 
 export async function deleteMaintenanceWindow(externalId: string, id: number | string): Promise<void> {
@@ -552,19 +586,19 @@ export async function getInstanceUptimeStats(externalId: string): Promise<Instan
 
 // Bootstrap anonymously; request tenant entitlements only after verified login.
 export async function getLicenseInfo(signal?: AbortSignal, authenticated = false): Promise<LicenseInfo> {
-  const response = await fetch(`${API_BASE_URL}/license`, {
+  const response = await apiFetch(`${API_BASE_URL}/license`, {
     cache: 'no-store',
     signal,
     ...(authenticated ? { headers: getAuthHeader() } : {}),
   });
 
   if (!response.ok) {
-    throw new ApiError('API nicht erreichbar', response.status);
+    throw new ApiError(messagesFor(api).apiUnreachable, response.status);
   }
 
   const license = await response.json();
   if (typeof license?.edition !== 'string') {
-    throw new Error('Ungültige Antwort von der API');
+    throw new Error(messagesFor(api).invalidApiResponse);
   }
   return license;
 }
@@ -575,7 +609,7 @@ export async function exportInstanceWorkflows(id: string, workflowIds?: string[]
     query.append('ids', workflowIds.join(','));
   }
 
-  const response = await fetch(`${API_BASE_URL}/instances/${id}/export?${query.toString()}`, {
+  const response = await apiFetch(`${API_BASE_URL}/instances/${id}/export?${query.toString()}`, {
     method: 'GET',
     headers: {
       ...getAuthHeader(),
@@ -583,14 +617,15 @@ export async function exportInstanceWorkflows(id: string, workflowIds?: string[]
   });
 
   if (!response.ok) {
-    throw new Error('Export fehlgeschlagen');
+    const body = await response.json().catch(() => null);
+    throw new ApiError(body?.message || messagesFor(api).exportFailed, response.status, body?.code);
   }
 
   return response.blob();
 }
 
 export async function importWorkflow(instanceId: string, workflowJson: any): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/premium/instances/${instanceId}/import`, {
+  const response = await apiFetch(`${API_BASE_URL}/premium/instances/${instanceId}/import`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -715,7 +750,7 @@ function diagnosticsQuery(params: Record<string, string | number | undefined>): 
 }
 
 async function fetchBlob(path: string, fallbackError: string): Promise<Blob> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers: { ...getAuthHeader() } });
+  const response = await apiFetch(`${API_BASE_URL}${path}`, { headers: { ...getAuthHeader() } });
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     throw new ApiError(text || fallbackError, response.status);
@@ -742,7 +777,7 @@ export async function getCompanionLogs(externalId: string, params: CompanionLogP
 }
 
 export async function downloadCompanionLogs(externalId: string, params: CompanionLogParams): Promise<Blob> {
-  return fetchBlob(`/premium/companion/${externalId}/diagnostics/logs/download${diagnosticsQuery({ ...params })}`, 'Download fehlgeschlagen');
+  return fetchBlob(`/premium/companion/${externalId}/diagnostics/logs/download${diagnosticsQuery({ ...params })}`, messagesFor(api).downloadFailed);
 }
 
 export async function getCompanionStats(externalId: string, service: string): Promise<CompanionStats> {
@@ -758,7 +793,7 @@ export async function getCompanionEvents(externalId: string, service: string, si
 }
 
 export async function downloadCompanionSupportBundle(externalId: string): Promise<Blob> {
-  return fetchBlob(`/premium/companion/${externalId}/diagnostics/bundle`, 'Support-Bundle konnte nicht erstellt werden');
+  return fetchBlob(`/premium/companion/${externalId}/diagnostics/bundle`, messagesFor(api).supportBundleFailed);
 }
 
 export async function getDiagnosticSnapshots(externalId: string): Promise<DiagnosticSnapshotSummary[]> {
