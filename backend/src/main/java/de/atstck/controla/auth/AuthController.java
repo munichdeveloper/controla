@@ -321,6 +321,19 @@ public class AuthController {
     }
 
     /**
+     * GET /api/auth/me?optional=true
+     * Sitzungsprüfung des Frontends: 204 statt 401 ohne gültige Session, damit der Browser
+     * beim ersten Aufruf keinen Fehler in der Konsole protokolliert
+     */
+    @GetMapping(value = "/me", params = "optional=true")
+    public ResponseEntity<?> getOptionalCurrentUser(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return ResponseEntity.noContent().build();
+        }
+        return getCurrentUser(authentication);
+    }
+
+    /**
      * POST /api/auth/request-password-reset
      * Fordert einen Password-Reset an (sendet E-Mail)
      */

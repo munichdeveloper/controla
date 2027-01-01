@@ -53,6 +53,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -404,6 +405,25 @@ class SessionCookieSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("alice"));
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void optionalSessionCheckAnswersAnonymousCallersWithoutContent() throws Exception {
+        mvc.perform(get("/api/auth/me").param("optional", "true"))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        mvc.perform(get("/api/auth/me").param("optional", "true").cookie(session("not-a-token")))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        mvc.perform(get("/api/auth/me").param("optional", "true").cookie(session(validToken())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("alice"));
+    }
+
+    @Test
+    void optionalParameterOpensNothingElse() throws Exception {
+        mvc.perform(get("/api/auth/me").param("optional", "false")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/probe").param("optional", "true")).andExpect(status().isUnauthorized());
     }
 
     @Test
