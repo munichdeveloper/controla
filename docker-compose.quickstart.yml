@@ -21,7 +21,7 @@ services:
   # controla Backend & Frontend (combined in one container)
   controla:
     restart: unless-stopped
-    image: ${CONTROLA_IMAGE:-ghcr.io/munichdeveloper/controla:1.6.2}
+    image: ${CONTROLA_IMAGE:-ghcr.io/munichdeveloper/controla:1.7.0}
     # The image is published for amd64 only; ARM machines run it under emulation.
     platform: linux/amd64
     extra_hosts:
