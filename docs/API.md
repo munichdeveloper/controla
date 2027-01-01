@@ -70,7 +70,8 @@ docker run --env-file .env -p 3000:3000 -p 8081:8081 controla
 
 * POST /api/auth/login
 * POST /api/auth/register
-* GET /api/auth/me
+* GET /api/auth/me – current user; 401 without a session
+  (`?optional=true` answers 204 instead, used by the frontend's session check)
 
 Login and password-reset requests have configurable in-memory limits in every
 edition. See [authentication rate limits](AUTH_RATE_LIMITING.md) for defaults,

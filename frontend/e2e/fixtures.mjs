@@ -72,6 +72,7 @@ export async function mockApi(page, options = {}) {
     }
     if (path === '/auth/reset-password') return reply({ message: 'ok' });
     if (path === '/auth/request-password-reset') return reply({ message: 'ok' });
+    if (!username && path === '/auth/me' && url.searchParams.get('optional') === 'true') return route.fulfill({ status: 204 });
     if (!username) return text('Session expired', 401);
     if (path === '/auth/logout-all' && method === 'POST') {
       if (state.failLogoutAll) return text('Abmelden fehlgeschlagen', 503);

@@ -284,10 +284,14 @@ export async function register(username: string, password: string, email: string
   return response.text();
 }
 
-/** Resolves the session from the cookie: the user when signed in, null on 401. */
+/**
+ * Resolves the session from the cookie: the user when signed in, otherwise null.
+ * `optional` asks for 204 instead of 401, which the browser would log as a console error.
+ * Backends that ignore it still answer 401.
+ */
 export async function getCurrentUser(): Promise<LoginResponse | null> {
-  const response = await apiFetch(`${API_BASE_URL}/auth/me`);
-  if (response.status === 401) return null;
+  const response = await apiFetch(`${API_BASE_URL}/auth/me?optional=true`);
+  if (response.status === 204 || response.status === 401) return null;
   if (!response.ok) throw new ApiError(`API error: ${response.status} ${response.statusText}`, response.status);
   return response.json();
 }

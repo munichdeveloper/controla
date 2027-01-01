@@ -67,6 +67,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login", "/api/auth/login/2fa", "/api/auth/logout", "/api/auth/test", "/api/auth/request-password-reset", "/api/auth/reset-password", "/api/auth/validate-reset-token", "/actuator/health", "/h2-console/**", "/api/license", "/api/alerts/email/confirm").permitAll()
+                        .requestMatchers(SecurityConfig::isOptionalSessionCheck).permitAll()
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
@@ -78,6 +79,13 @@ public class SecurityConfig {
         http.headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin));
 
         return http.build();
+    }
+
+    /** {@code GET /api/auth/me?optional=true} also answers anonymous callers (204, no user data). */
+    private static boolean isOptionalSessionCheck(HttpServletRequest request) {
+        return "GET".equals(request.getMethod())
+                && "/api/auth/me".equals(request.getRequestURI().substring(request.getContextPath().length()))
+                && "true".equals(request.getParameter("optional"));
     }
 
     private static final Set<String> CSRF_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
