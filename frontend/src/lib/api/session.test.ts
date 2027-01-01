@@ -148,8 +148,14 @@ describe('session state', () => {
   it('getCurrentUser returns the user on 200', async () => {
     const fetch = stubFetch(Response.json(user));
     await expect(getCurrentUser()).resolves.toEqual(user);
-    expect(fetch.mock.calls[0][0]).toBe('/api/auth/me');
+    expect(fetch.mock.calls[0][0]).toBe('/api/auth/me?optional=true');
     expect(lastInit(fetch).credentials).toBe('include');
+  });
+
+  it('getCurrentUser returns null on 204 without redirecting', async () => {
+    stubFetch(new Response(null, { status: 204 }));
+    await expect(getCurrentUser()).resolves.toBeNull();
+    expect(location.href).toBe('/');
   });
 
   it('getCurrentUser returns null on 401 without redirecting', async () => {

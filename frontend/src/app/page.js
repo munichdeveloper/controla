@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getInstances, createInstance, updateInstance, exportInstanceWorkflows, getInstanceErrorPatterns, getInstanceEvents } from '@/lib/api';
+import { ApiError, getInstances, createInstance, updateInstance, exportInstanceWorkflows, getInstanceErrorPatterns, getInstanceEvents } from '@/lib/api';
 import { summarizeErrorPatterns, formatErrorCount, pickLatestError } from '@/lib/dashboard/errorSummary';
 import { workflowErrorHint } from '@/lib/errors/workflowErrorHint';
 import { getInstanceStatus, isDisruptedStatus } from '@/lib/instanceStatus';
@@ -419,7 +419,8 @@ export default function Dashboard() {
       document.body.removeChild(a);
     } catch (err) {
       console.error(err);
-      alert(messagesFor(messages).exportFailed);
+      const texts = messagesFor(messages);
+      alert(err instanceof ApiError ? texts.exportFailedDetail(err.message) : texts.exportFailed);
     } finally {
       setExportingId(null);
     }
