@@ -1,4 +1,4 @@
-import { ApiError, type MfaRequired } from '@/lib/api';
+import { ApiError, SELECTION_EXPIRED, type MfaRequired, type Tenant, type TenantSelectionRequired } from '@/lib/api';
 import { authErrorMessage, MFA_LIFETIME_MS } from '@/lib/auth/errors';
 import { messagesFor } from '@/lib/i18n';
 import { auth } from '@/lib/i18n/messages/auth';
@@ -9,8 +9,12 @@ import { auth } from '@/lib/i18n/messages/auth';
 
 export interface MfaChallenge { token: string; expiresAt: number }
 
+/** The token stays in memory: never put it into the address or browser storage. */
+export interface TenantSelection { token: string; tenants: Tenant[] }
+
 export type LoginStepResult =
   | { kind: 'done' }
+  | { kind: 'tenants'; selection: TenantSelection }
   | { kind: 'challenge'; challenge: MfaChallenge }
   | { kind: 'expired' }
   /** `localize` returns the message in the language chosen at the time of the call. */
@@ -27,8 +31,12 @@ export interface LoginStepInput {
 }
 
 export interface LoginStepDeps {
-  login: (username: string, password: string) => Promise<MfaRequired | void>;
-  loginTwoFactor: (mfaToken: string, code: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<MfaRequired | TenantSelectionRequired | void>;
+  loginTwoFactor: (mfaToken: string, code: string) => Promise<TenantSelectionRequired | void>;
+}
+
+function tenantStep(response: TenantSelectionRequired): LoginStepResult {
+  return { kind: 'tenants', selection: { token: response.selectionToken, tenants: response.tenants } };
 }
 
 export async function submitLoginStep(input: LoginStepInput, deps: LoginStepDeps): Promise<LoginStepResult> {
@@ -37,11 +45,12 @@ export async function submitLoginStep(input: LoginStepInput, deps: LoginStepDeps
   try {
     if (challenge) {
       if (now() >= challenge.expiresAt) return { kind: 'expired' };
-      await deps.loginTwoFactor(challenge.token, input.code.trim());
-      return { kind: 'done' };
+      const selection = await deps.loginTwoFactor(challenge.token, input.code.trim());
+      return selection ? tenantStep(selection) : { kind: 'done' };
     }
     const startedAt = now();
     const response = await deps.login(input.username, input.password);
+    if (response && 'requiresTenantSelection' in response) return tenantStep(response);
     if (response) {
       if (!input.twoFactorAvailable) {
         const localize = () => messagesFor(auth).twoFactorUnavailable;
@@ -56,6 +65,30 @@ export async function submitLoginStep(input: LoginStepInput, deps: LoginStepDeps
     }
     const localize = () => authErrorMessage(err, challenge ? 'code' : 'login');
     return { kind: 'error', message: localize(), localize };
+  }
+}
+
+export type TenantStepResult =
+  | { kind: 'done' }
+  | { kind: 'expired'; localize: () => string }
+  /** The selection stays open, so that another tenant can be chosen. */
+  | { kind: 'error'; localize: () => string };
+
+export async function submitTenantStep(
+  input: { selection: TenantSelection; tenantId: string },
+  deps: { loginTenant: (selectionToken: string, tenantId: string) => Promise<void> },
+): Promise<TenantStepResult> {
+  try {
+    await deps.loginTenant(input.selection.token, input.tenantId);
+    return { kind: 'done' };
+  } catch (err) {
+    if (err instanceof ApiError && err.code === SELECTION_EXPIRED) {
+      return { kind: 'expired', localize: () => messagesFor(auth).selectionExpired };
+    }
+    if (err instanceof ApiError && err.status === 403) {
+      return { kind: 'error', localize: () => messagesFor(auth).tenantForbidden };
+    }
+    return { kind: 'error', localize: () => authErrorMessage(err, 'login') };
   }
 }
 

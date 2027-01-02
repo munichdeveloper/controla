@@ -1,18 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { FEATURES, AUTH_EMAIL_LOGIN } from '@/lib/license/features';
 import { mfaExpiredMessage } from '@/lib/auth/errors';
 import { useMessages } from '@/lib/i18n';
 import { auth } from '@/lib/i18n/messages/auth';
-import { submitLoginStep, type MfaChallenge } from '@/lib/auth/flows';
+import { submitLoginStep, submitTenantStep, type MfaChallenge, type TenantSelection } from '@/lib/auth/flows';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { editionLabel } from '@/lib/license/edition';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Brand } from '@/components/Brand';
 import { MfaCodeStep } from '@/components/auth/MfaCodeStep';
+import { TenantStep } from '@/components/auth/TenantStep';
 import { Skeleton } from '@/components/Skeleton';
 import { ApiConnectionToast } from '@/components/ApiConnectionToast';
 
@@ -26,7 +27,11 @@ export default function LoginPage() {
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState(false);
-  const { login, loginTwoFactor } = useAuth();
+  const [selection, setSelection] = useState<TenantSelection | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // A new object moves the focus to the heading once the step is rendered.
+  const [headingFocus, setHeadingFocus] = useState<object | null>(null);
+  const { login, loginTwoFactor, loginTenant } = useAuth();
   const { license, isPremium, isFeatureEnabled, loading: licenseLoading } = useLicense();
   // auth.emailLogin (Premium, behaviour only): login with e-mail instead of user name.
   const emailLogin = isFeatureEnabled(AUTH_EMAIL_LOGIN);
@@ -41,7 +46,12 @@ export default function LoginPage() {
     setPassword('');
     setCode('');
     setRecovery(false);
+    setSelection(null);
   };
+
+  useEffect(() => {
+    if (headingFocus) headingRef.current?.focus();
+  }, [headingFocus]);
 
   useEffect(() => {
     if (!challenge) return;
@@ -57,7 +67,7 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading || !licenseReady) return;
+    if (loading || !licenseReady || selection) return;
 
     setError(null);
     setLoading(true);
@@ -70,6 +80,11 @@ export default function LoginPage() {
         case 'done':
           resetChallenge();
           router.push('/');
+          break;
+        case 'tenants':
+          resetChallenge();
+          setSelection(result.selection);
+          setHeadingFocus({});
           break;
         case 'challenge':
           setPassword('');
@@ -86,6 +101,27 @@ export default function LoginPage() {
           setError(() => result.localize);
           break;
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSelectTenant = async (tenantId: string) => {
+    if (loading || !selection) return;
+
+    setError(null);
+    setLoading(true);
+    try {
+      const result = await submitTenantStep({ selection, tenantId }, { loginTenant });
+      if (result.kind === 'done') {
+        // The selection stays visible until the navigation, like the other steps.
+        router.push('/');
+        return;
+      }
+      if (result.kind === 'expired') resetChallenge();
+      setError(() => result.localize);
+      // The disabled buttons have lost the focus.
+      setHeadingFocus({});
     } finally {
       setLoading(false);
     }
@@ -113,7 +149,9 @@ export default function LoginPage() {
         </div>
         <div className="bg-card shadow-panel border border-border rounded-2xl p-8">
           <div className="mb-6 text-center">
-            <h3 className="text-lg font-medium text-foreground">{challenge ? t.twoFactorSignIn : t.signIn}</h3>
+            <h3 ref={headingRef} tabIndex={-1} className="text-lg font-medium text-foreground">
+              {selection ? t.chooseTenant : challenge ? t.twoFactorSignIn : t.signIn}
+            </h3>
           </div>
 
           <FormContainer method={licenseReady ? 'post' : undefined} onSubmit={handleSubmit}>
@@ -124,7 +162,9 @@ export default function LoginPage() {
                 </div>
               )}
 
-              {challenge ? <MfaCodeStep recovery={recovery} code={code} disabled={loading}
+              {selection ? <TenantStep tenants={selection.tenants} onSelect={handleSelectTenant}
+                onBack={() => { resetChallenge(); setError(null); setHeadingFocus({}); }} />
+              : challenge ? <MfaCodeStep recovery={recovery} code={code} disabled={loading}
                 onCodeChange={setCode} onBack={() => { resetChallenge(); setError(null); }}
                 onToggleRecovery={() => { setRecovery(!recovery); setCode(''); setError(null); }} />
               : <>
@@ -170,13 +210,13 @@ export default function LoginPage() {
                 </div>
               </>}
 
-              <button
+              {!selection && <button
                 type={licenseReady ? 'submit' : 'button'}
                 disabled={loading || !licenseReady}
                 className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg text-sm font-medium text-on-primary bg-primary hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {loading ? t.loading : challenge ? t.confirmCode : t.signIn}
-              </button>
+              </button>}
             </fieldset>
           </FormContainer>
         </div>

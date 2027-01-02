@@ -12,6 +12,9 @@ export const auth = defineMessages({
     loading: 'Lade...',
     confirmCode: 'Code bestätigen',
     backToLogin: 'Zurück zur Anmeldung',
+    chooseTenant: 'Wo möchtest du arbeiten?',
+    selectionExpired: 'Die Auswahl ist abgelaufen. Bitte melde dich erneut an.',
+    tenantForbidden: 'Auf diesen Mandanten kannst du gerade nicht zugreifen. Wähle einen anderen.',
 
     recoveryCodeHint: 'Gib einen deiner unbenutzten Recovery-Codes ein.',
     totpHint: 'Gib den sechsstelligen Code aus deiner Authenticator-App ein.',
@@ -101,6 +104,9 @@ export const auth = defineMessages({
     loading: 'Loading...',
     confirmCode: 'Confirm code',
     backToLogin: 'Back to sign-in',
+    chooseTenant: 'Where would you like to work?',
+    selectionExpired: 'Your selection has expired. Please sign in again.',
+    tenantForbidden: 'You cannot access this tenant right now. Choose another one.',
 
     recoveryCodeHint: 'Enter one of your unused recovery codes.',
     totpHint: 'Enter the six-digit code from your authenticator app.',
