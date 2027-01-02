@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getInstances } from '@/lib/api';
 import { useErrorConsent } from '@/components/privacy/useErrorConsent';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { usePermissions } from '@/lib/auth/permissions';
 import { useLicense } from '@/lib/license/LicenseContext';
 import { useMessages } from '@/lib/i18n';
 import { setup } from '@/lib/i18n/messages/setup';
@@ -105,6 +106,13 @@ function SetupFlow() {
 function SetupGate() {
   const t = useMessages(setup);
   const { license, loading: licenseLoading } = useLicense();
+  const router = useRouter();
+  const { write } = usePermissions();
+  // Every step changes something: read-only users go back to the overview.
+  useEffect(() => {
+    if (!write) router.replace('/');
+  }, [write, router]);
+  if (!write) return <Loading />;
   // The instance list depends on the license (archived instances), so wait for it.
   if (licenseLoading) return <Loading />;
   if (!license) return <LoadError message={t.licenseLoadFailed} />;

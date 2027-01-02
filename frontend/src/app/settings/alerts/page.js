@@ -8,6 +8,8 @@ import { alerts } from '@/lib/i18n/messages/alerts';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/PageHeader';
+import { ReadOnlyNotice } from '@/components/ReadOnlyNotice';
+import { usePermissions } from '@/lib/auth/permissions';
 import { Skeleton } from '@/components/Skeleton';
 import { ContainerAlertSettingsCard } from '@/components/alerts/ContainerAlertSettingsCard';
 import { ModelShutdownAlertCard } from '@/components/alerts/ModelShutdownAlertCard';
@@ -15,6 +17,7 @@ import { ModelShutdownAlertCard } from '@/components/alerts/ModelShutdownAlertCa
 export default function AlertSettingsPage() {
   const t = useMessages(alerts);
   const queryClient = useQueryClient();
+  const { write } = usePermissions();
   const { isFeatureEnabled, showLockedFeatures, loading: licenseLoading } = useLicense();
   const workflowErrorEnabled = isFeatureEnabled('alert.workflow_error');
   const invalidApiKeyEnabled = isFeatureEnabled('alert.invalid_api_key');
@@ -132,7 +135,10 @@ export default function AlertSettingsPage() {
   return (
     <div>
       <PageHeader eyebrow={t.eyebrow} title={t.title} description={t.description} />
+      <ReadOnlyNotice />
 
+      {/* A disabled fieldset locks every field and button inside, including the cards below. */}
+      <fieldset disabled={!write} className="min-w-0">
       <div className="bg-card rounded-xl border border-border p-6 max-w-2xl">
         {showSuccess && (
           <div className="mb-6 bg-primary/5 border border-primary/20 rounded-lg p-4">
@@ -303,6 +309,7 @@ export default function AlertSettingsPage() {
       </div>
       <ContainerAlertSettingsCard />
       <ModelShutdownAlertCard />
+      </fieldset>
     </div>
   );
 }

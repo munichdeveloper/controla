@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getCompanionDiagnosticServices, getCompanionStatus } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
+import { usePermissions } from '@/lib/auth/permissions';
 import { FEATURES } from '@/lib/license/features';
 import { COMPANION_CAPABILITIES as CAP, companionSectionState, worstState } from '@/lib/diagnostics/gating';
 import { BUTTON_SECONDARY, CARD } from '@/lib/diagnostics/format';
@@ -30,7 +31,9 @@ export function CompanionDiagnosticsSection({ externalId, onOpenCompanionTab }: 
   const { isFeatureEnabled } = useLicense();
   const [service, setService] = useState('n8n');
 
-  const anyFeature = [
+  const { diagnostics: allowed } = usePermissions();
+
+  const anyFeature = allowed && [
     FEATURES.COMPANION_DIAG_CONTAINER,
     FEATURES.COMPANION_DIAG_LOGS,
     FEATURES.COMPANION_DIAG_STATS,

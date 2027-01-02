@@ -2,6 +2,7 @@
 
 import { useMessages } from '@/lib/i18n';
 import { privacy } from '@/lib/i18n/messages/privacy';
+import { usePermissions } from '@/lib/auth/permissions';
 import { ErrorConsentChoice } from './ErrorConsentChoice';
 import { RevokeErrorConsentDialog } from './RevokeErrorConsentDialog';
 import { useErrorConsent, useErrorConsentDecision } from './useErrorConsent';
@@ -9,7 +10,8 @@ import { useErrorConsent, useErrorConsentDecision } from './useErrorConsent';
 /** Asks existing customers who have not decided yet (Premium, feature key history.errors). */
 export function ErrorConsentCard({ hasInstances }: { hasInstances: boolean }) {
   const t = useMessages(privacy);
-  const { data, enabled } = useErrorConsent(hasInstances);
+  const { write } = usePermissions();
+  const { data, enabled } = useErrorConsent(hasInstances && write);
   const decision = useErrorConsentDecision(data);
 
   if (!enabled || data?.status !== 'UNDECIDED') return null;

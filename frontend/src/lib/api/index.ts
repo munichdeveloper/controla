@@ -47,6 +47,7 @@ import {
 import { getLocale, messagesFor } from '../i18n';
 import { formatTime } from '../i18n/format';
 import { api } from '../i18n/messages/api';
+import type { Permissions } from '../auth/permissions';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_BASE_URL || '/api';
 
@@ -119,6 +120,23 @@ function redirectToLogin(): void {
   }
 }
 
+/** ApiError code of a request the role of the user does not allow. */
+export const ROLE_FORBIDDEN = 'role_forbidden';
+
+const roleForbiddenListeners = new Set<() => void>();
+
+export function subscribeRoleForbidden(listener: () => void): () => void {
+  roleForbiddenListeners.add(listener);
+  return () => { roleForbiddenListeners.delete(listener); };
+}
+
+/** The error for a 403 `{"error":"role_forbidden"}`, otherwise null. The session stays valid. */
+function roleForbiddenError(status: number, body: unknown): ApiError | null {
+  if (status !== 403 || (body as { error?: unknown } | null | undefined)?.error !== ROLE_FORBIDDEN) return null;
+  roleForbiddenListeners.forEach((listener) => listener());
+  return new ApiError(messagesFor(api).roleForbidden, status, ROLE_FORBIDDEN);
+}
+
 async function fetchApi<T>(path: string, options?: RequestInit, redirectOnUnauthorized = true): Promise<T> {
   const response = await apiFetch(`${API_BASE_URL}${path}`, {
     ...options,
@@ -137,6 +155,8 @@ async function fetchApi<T>(path: string, options?: RequestInit, redirectOnUnauth
     const errorText = await response.text();
     let errorBody;
     try { errorBody = JSON.parse(errorText); } catch { /* Older endpoints return plain text. */ }
+    const forbidden = roleForbiddenError(response.status, errorBody);
+    if (forbidden) throw forbidden;
     if (errorBody?.code) {
       const hint = errorBody.availableAt
         ? ` ${messagesFor(api).slotFreeFrom(formatTime(new Date(errorBody.availableAt)))}`
@@ -160,6 +180,8 @@ export interface LoginResponse {
   email: string;
   role: string;
   twoFactorEnabled?: boolean;
+  /** Only from /auth/me of backends with roles. */
+  permissions?: Partial<Permissions>;
 }
 
 export interface MfaRequired {
@@ -707,6 +729,8 @@ export async function exportInstanceWorkflows(id: string, workflowIds?: string[]
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);
+    const forbidden = roleForbiddenError(response.status, body);
+    if (forbidden) throw forbidden;
     throw new ApiError(body?.message || messagesFor(api).exportFailed, response.status, body?.code);
   }
 
@@ -845,6 +869,10 @@ async function fetchBlob(path: string, fallbackError: string): Promise<Blob> {
   const response = await apiFetch(`${API_BASE_URL}${path}`);
   if (!response.ok) {
     const text = await response.text().catch(() => '');
+    let body: unknown;
+    try { body = JSON.parse(text); } catch { /* plain text */ }
+    const forbidden = roleForbiddenError(response.status, body);
+    if (forbidden) throw forbidden;
     throw new ApiError(text || fallbackError, response.status);
   }
   return response.blob();

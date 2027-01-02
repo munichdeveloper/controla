@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { login as apiLogin, loginTwoFactor as apiLoginTwoFactor, register as apiRegister, logout as apiLogout, logoutAll as apiLogoutAll, getCurrentUser, LoginResponse, MfaRequired } from '@/lib/api';
+import { PermissionsContext, resolvePermissions } from './permissions';
 
 interface AuthContextType {
   user: LoginResponse | null;
@@ -41,22 +42,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
-  const acceptLogin = (response: LoginResponse) => {
+  const acceptLogin = async (response: LoginResponse) => {
+    // Only /auth/me carries the permissions. Load them before the first render of the
+    // account, so a read-only user never sees controls for changes.
+    const me = await getCurrentUser().catch(() => null);
     // Client navigation keeps providers alive across sessions. Drop private
     // cached data before rendering the newly authenticated account.
     queryClient.clear();
     // The session is the HttpOnly cookie; the token from the body is intentionally dropped.
-    setUser({ username: response.username, email: response.email, role: response.role, twoFactorEnabled: response.twoFactorEnabled });
+    setUser({ username: response.username, email: response.email, role: response.role, twoFactorEnabled: response.twoFactorEnabled, permissions: me?.permissions });
   };
 
   const login = async (username: string, password: string) => {
     const response = await apiLogin(username, password);
     if ('mfaRequired' in response) return response;
-    acceptLogin(response);
+    await acceptLogin(response);
   };
 
   const loginTwoFactor = async (mfaToken: string, code: string) => {
-    acceptLogin(await apiLoginTwoFactor(mfaToken, code));
+    await acceptLogin(await apiLoginTwoFactor(mfaToken, code));
   };
 
   const register = async (username: string, password: string, email: string) => {
@@ -95,7 +99,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         logoutAll,
       }}
     >
-      {children}
+      <PermissionsContext.Provider value={resolvePermissions(user?.permissions)}>
+        {children}
+      </PermissionsContext.Provider>
     </AuthContext.Provider>
   );
 }

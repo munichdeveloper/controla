@@ -10,6 +10,8 @@ import { formatDistance } from '@/lib/i18n/format';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/PageHeader';
+import { ReadOnlyNotice } from '@/components/ReadOnlyNotice';
+import { usePermissions } from '@/lib/auth/permissions';
 import { Skeleton } from '@/components/Skeleton';
 import { describeBackupRun, backupErrorHint } from '@/lib/backups/runStatus';
 import {
@@ -34,6 +36,7 @@ const RUN_TONE_CLASSES = {
 export default function BackupSettingsPage() {
   const t = useMessages(backups);
   const queryClient = useQueryClient();
+  const { write } = usePermissions();
   const { isFeatureEnabled, showLockedFeatures, loading: licenseLoading } = useLicense();
   const backupsEnabled = isFeatureEnabled(FEATURES.BACKUP_SCHEDULED);
 
@@ -252,6 +255,7 @@ export default function BackupSettingsPage() {
   return (
     <div>
       <PageHeader eyebrow={t.eyebrow} title={t.title} description={t.description} />
+      <ReadOnlyNotice />
 
       <div className="space-y-6">
         <div className="bg-card rounded-xl border border-border p-6">
@@ -315,7 +319,8 @@ export default function BackupSettingsPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit}>
+            <fieldset disabled={!write} className="min-w-0 space-y-6">
             <div className="flex items-center justify-between">
               <div>
                 <label htmlFor="enabled" className="text-base font-medium text-foreground">
@@ -459,6 +464,7 @@ export default function BackupSettingsPage() {
                 {mutation.isPending ? t.saving : t.save}
               </button>
             </div>
+            </fieldset>
           </form>
         </div>
       </div>

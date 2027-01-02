@@ -33,6 +33,7 @@ import { ServicesTab } from '@/components/services/ServicesTab';
 import { DiagnosticSnapshotDialog } from '@/components/diagnostics/DiagnosticSnapshotDialog';
 import { FEATURES, INSTANCES_INCIDENTS, INSTANCES_UPTIME } from '@/lib/license/features';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { usePermissions } from '@/lib/auth/permissions';
 import { MaintenanceWindows } from '@/components/maintenance/MaintenanceWindows';
 import { useCurrentMaintenance, maintenanceDetail } from '@/components/maintenance/maintenance';
 import { messagesFor, useMessages } from '@/lib/i18n';
@@ -168,20 +169,20 @@ export default function InstanceDetailPage() {
   const [collapsedGroups, setCollapsedGroups] = useState({});
   const { id: instanceId } = useParams();
   const { isFeatureEnabled } = useLicense();
-  const importEnabled = isFeatureEnabled(FEATURES.WORKFLOW_IMPORT);
+  const { write, diagnostics: companionAllowed } = usePermissions();
+  const importEnabled = write && isFeatureEnabled(FEATURES.WORKFLOW_IMPORT);
   const backupsEnabled = isFeatureEnabled(FEATURES.BACKUP_SCHEDULED);
-  const companionEnabled = isFeatureEnabled(FEATURES.COMPANION_MANAGE);
+  const companionEnabled = companionAllowed && isFeatureEnabled(FEATURES.COMPANION_MANAGE);
   const diagnosticsEnabled = isFeatureEnabled(FEATURES.DIAGNOSTICS_REPORT);
   const servicesEnabled = isFeatureEnabled(FEATURES.SERVICES_CATALOG);
   // instances.incidents / instances.uptime: GET /api/premium/instances/{externalId}/incidents and /uptime (Premium backend).
   const incidentsEnabled = isFeatureEnabled(INSTANCES_INCIDENTS);
   const uptimeEnabled = isFeatureEnabled(INSTANCES_UPTIME);
-  const snapshotsEnabled = isFeatureEnabled(FEATURES.COMPANION_DIAG_SNAPSHOTS);
+  const snapshotsEnabled = companionAllowed && isFeatureEnabled(FEATURES.COMPANION_DIAG_SNAPSHOTS);
   const [openSnapshotId, setOpenSnapshotId] = useState(null);
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  // Same gate as the other write actions on this page: any signed-in user may edit the instance.
-  const canEdit = !!user;
+  const canEdit = !!user && write;
   const maintenance = useCurrentMaintenance()[instanceId];
   const fileInputRef = useRef(null);
 

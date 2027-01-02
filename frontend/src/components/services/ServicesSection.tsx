@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getInstanceServices, getServiceProbeTypes } from '@/lib/api';
 import type { ServiceCategory, ServiceProbe } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
+import { usePermissions } from '@/lib/auth/permissions';
 import { FEATURES } from '@/lib/license/features';
 import { formatDate, formatRelativeTime } from '@/lib/utils';
 import { AiModelsSection } from './AiModelsSection';
@@ -44,7 +45,8 @@ export function ServicesSection({ instanceId, baseUrl }: { instanceId: string; b
   const t = useMessages(texts);
   const { isFeatureEnabled } = useLicense();
   const modelsEnabled = isFeatureEnabled(FEATURES.SERVICES_MODELS);
-  const probesEnabled = isFeatureEnabled(FEATURES.SERVICES_PROBES);
+  const { write } = usePermissions();
+  const probesEnabled = write && isFeatureEnabled(FEATURES.SERVICES_PROBES);
   const [probeAction, setProbeAction] = useState<ProbeAction | null>(null);
   const queryClient = useQueryClient();
   const { data: probeTypes, error: probeTypesError } = useQuery({
