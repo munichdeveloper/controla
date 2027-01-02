@@ -37,6 +37,10 @@ import {
   ModelShutdownAlertSettings,
   ModelShutdownOverview,
   SystemVersionInfo,
+  TeamInvitation,
+  TeamMember,
+  TeamMemberChange,
+  TeamRole,
   WorkflowCopyPreflight,
   WorkflowCopyPlan,
   WorkflowCopyPlanRequest,
@@ -1033,4 +1037,30 @@ export function saveBlob(blob: Blob, filename: string): void {
   link.click();
   link.remove();
   window.URL.revokeObjectURL(url);
+}
+
+// Team API, Premium (feature key security.roles). Failures carry their value in `error` of the body.
+export async function getTeamMembers(): Promise<TeamMember[]> {
+  return fetchApi<TeamMember[]>('/premium/team/members');
+}
+
+/** Ends the sessions of the changed person at once. */
+export async function updateTeamMember(userId: string, change: TeamMemberChange): Promise<TeamMember> {
+  return fetchApi<TeamMember>(`/premium/team/members/${encodeURIComponent(userId)}`, {
+    method: 'PUT', body: JSON.stringify(change),
+  });
+}
+
+export async function getTeamInvitations(): Promise<TeamInvitation[]> {
+  return fetchApi<TeamInvitation[]>('/premium/team/invitations');
+}
+
+export async function createTeamInvitation(email: string, role: TeamRole): Promise<TeamInvitation> {
+  return fetchApi<TeamInvitation>('/premium/team/invitations', {
+    method: 'POST', body: JSON.stringify({ email, role }),
+  });
+}
+
+export async function revokeTeamInvitation(id: string): Promise<void> {
+  return fetchApi<void>(`/premium/team/invitations/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

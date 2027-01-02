@@ -1,0 +1,39 @@
+'use client';
+
+import { useEffect, useId, useRef } from 'react';
+
+/** Modal confirmation; Escape cancels and the focus returns to the control that opened it. */
+export function TeamDialog({ title, text, cancelLabel, confirmLabel, pending, onCancel, onConfirm }: {
+  title: string;
+  text: string;
+  cancelLabel: string;
+  confirmLabel: string;
+  pending: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const textId = useId();
+
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    dialog.current?.showModal();
+    return () => opener?.focus();
+  }, []);
+
+  return (
+    <dialog ref={dialog} aria-modal="true" aria-labelledby={titleId} aria-describedby={textId}
+      onCancel={(event) => { event.preventDefault(); if (!pending) onCancel(); }}
+      className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-left text-foreground shadow-2xl backdrop:bg-black/50">
+      <h2 id={titleId} className="mb-4 text-xl font-semibold">{title}</h2>
+      <p id={textId} className="text-sm text-muted [overflow-wrap:anywhere]">{text}</p>
+      <div className="mt-6 flex flex-wrap justify-end gap-3">
+        <button type="button" disabled={pending} onClick={onCancel}
+          className="rounded-lg border border-border px-4 py-2 disabled:opacity-50">{cancelLabel}</button>
+        <button type="button" disabled={pending} onClick={onConfirm}
+          className="rounded-lg bg-danger px-4 py-2 text-on-primary disabled:opacity-50">{confirmLabel}</button>
+      </div>
+    </dialog>
+  );
+}

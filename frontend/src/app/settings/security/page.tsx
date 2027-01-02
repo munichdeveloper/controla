@@ -8,6 +8,7 @@ import { useLicense } from '@/lib/license/LicenseContext';
 import { useMessages } from '@/lib/i18n';
 import { security } from '@/lib/i18n/messages/security';
 import { audit } from '@/lib/i18n/messages/audit';
+import { team } from '@/lib/i18n/messages/team';
 import { FEATURES } from '@/lib/license/features';
 import { TwoFactorSettings } from '@/components/auth/TwoFactorSettings';
 import { LoginHistory } from '@/components/auth/LoginHistory';
@@ -15,6 +16,7 @@ import { LoginHistory } from '@/components/auth/LoginHistory';
 export default function SecuritySettingsPage() {
   const t = useMessages(security);
   const auditTexts = useMessages(audit);
+  const teamTexts = useMessages(team);
   const { logoutAll } = useAuth();
   const { isFeatureEnabled, loading } = useLicense();
   const [pending, setPending] = useState(false);
@@ -24,6 +26,7 @@ export default function SecuritySettingsPage() {
   const historyEnabled = !loading && isFeatureEnabled(FEATURES.LOGIN_HISTORY);
 
   const auditEnabled = !loading && isFeatureEnabled(FEATURES.AUDIT_LOG);
+  const teamEnabled = !loading && isFeatureEnabled(FEATURES.TEAM_ROLES);
 
   const handleLogoutAll = async () => {
     if (pending || !enabled || !window.confirm(t.confirmLogoutAll)) return;
@@ -56,6 +59,14 @@ export default function SecuritySettingsPage() {
         </> : <p className="mt-2 text-muted">{t.logoutAllUnavailable}</p>}
       </section>}
       {historyEnabled && <LoginHistory />}
+      {teamEnabled && <section className="mt-6 max-w-2xl rounded-xl border border-border bg-card p-6" aria-labelledby="team-title">
+        <h2 id="team-title" className="text-lg font-semibold">{teamTexts.title}</h2>
+        <p className="mt-2 text-muted">{teamTexts.description}</p>
+        <Link href="/settings/security/team"
+          className="mt-4 inline-block rounded-lg border border-border px-4 py-2 font-medium hover:bg-soft">
+          {teamTexts.open}
+        </Link>
+      </section>}
       {auditEnabled && <section className="mt-6 max-w-2xl rounded-xl border border-border bg-card p-6" aria-labelledby="audit-title">
         <h2 id="audit-title" className="text-lg font-semibold">{auditTexts.title}</h2>
         <p className="mt-2 text-muted">{auditTexts.description}</p>
