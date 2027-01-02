@@ -22,7 +22,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -30,6 +33,10 @@ import java.util.UUID;
 @ConditionalOnMissingBean(name = "customAuthController")
 @Slf4j
 public class AuthController {
+
+    private static final int MAX_FIELD_LENGTH = 255;
+    private static final int MAX_PASSWORD_BYTES = 72;
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("[^\\s@]+@[^\\s@.]+(\\.[^\\s@.]+)*");
 
     private final AuthenticationManager authenticationManager;
     private final CustomUserDetailsService userDetailsService;
@@ -116,6 +123,10 @@ public class AuthController {
     @PostMapping("/register")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> register(@RequestBody RegisterRequestDto request) {
+        Optional<String> invalid = registrationError(request);
+        if (invalid.isPresent()) {
+            return ResponseEntity.badRequest().body(invalid.get());
+        }
         try {
             // Prüfen ob Username bereits existiert
             if (userRepository.existsByUsername(request.getUsername())) {
@@ -147,8 +158,32 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Registration failed", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(text("auth.registrationFailed", e.getMessage()));
+                    .body(text("auth.registrationFailed"));
         }
+    }
+
+    /** Prüft die Eingaben vor dem Speichern; liefert die Meldung zum ersten fehlerhaften Feld. */
+    private Optional<String> registrationError(RegisterRequestDto request) {
+        String[][] fields = {
+                {"username", request.getUsername()},
+                {"password", request.getPassword()},
+                {"email", request.getEmail()}};
+        for (String[] field : fields) {
+            if (field[1] == null || field[1].isBlank()) {
+                return Optional.of(text("auth.fieldRequired", field[0]));
+            }
+            if (field[1].length() > MAX_FIELD_LENGTH) {
+                return Optional.of(text("auth.fieldTooLong", field[0], MAX_FIELD_LENGTH));
+            }
+        }
+        // BCrypt verarbeitet höchstens 72 Bytes und lehnt längere Passwörter ab.
+        if (request.getPassword().getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            return Optional.of(text("auth.passwordTooLong", MAX_PASSWORD_BYTES));
+        }
+        if (!EMAIL_PATTERN.matcher(request.getEmail()).matches()) {
+            return Optional.of(text("auth.emailInvalid"));
+        }
+        return Optional.empty();
     }
 
     /**
