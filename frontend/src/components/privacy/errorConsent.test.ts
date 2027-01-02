@@ -71,6 +71,21 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe('retention period', () => {
+  it('shows the row for a number', async () => {
+    server = { ...consent('GRANTED'), retentionDays: 90 };
+    await renderPage();
+    expect(text()).toContain('Aufbewahrung90 Tage, danach automatisch gelöscht');
+  });
+
+  it.each([['null', { retentionDays: null }], ['a missing field', {}]])('shows no row for %s', async (_name, extra) => {
+    server = { ...consent('GRANTED'), ...extra };
+    await renderPage();
+    expect(text()).toContain('Gespeicherte Fehler');
+    expect(text()).not.toContain('Aufbewahrung');
+  });
+});
+
 describe('without history.errors', () => {
   it('shows no card, page or navigation entry and calls no endpoint', async () => {
     state.feature = false;

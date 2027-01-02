@@ -31,6 +31,7 @@ import {
   ContainerAlertSettings,
   ErrorConsent,
   ErrorConsentDecision,
+  LoginHistoryEntry,
   ModelShutdownAlertSettings,
   ModelShutdownOverview,
   SystemVersionInfo,
@@ -902,6 +903,11 @@ export async function updateContainerAlertSettings(settings: ContainerAlertSetti
     method: 'PUT',
     body: JSON.stringify(settings),
   });
+}
+
+/** Premium (feature key security.login-history): own latest sign-ins, newest first. */
+export async function getMyLogins(): Promise<LoginHistoryEntry[]> {
+  return fetchApi<LoginHistoryEntry[]>('/premium/audit/my-logins');
 }
 
 /** Premium (feature key history.errors): consent to store workflow errors. */

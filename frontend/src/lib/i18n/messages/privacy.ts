@@ -18,6 +18,8 @@ export const privacy = defineMessages({
     statusDeclined: 'Abgelehnt',
     decidedAt: 'Entschieden am',
     storedErrors: 'Gespeicherte Fehler',
+    retention: 'Aufbewahrung',
+    retentionDays: (days: number) => `${days} ${days === 1 ? 'Tag' : 'Tage'}, danach automatisch gelöscht`,
 
     question: 'Workflow-Fehler speichern?',
     consentText: 'Controla speichert Fehlermeldung, Fehlertyp, Knoten und Zeitpunkt fehlgeschlagener Workflows. So bleiben Fehler nachvollziehbar, auch wenn n8n alte Läufe löscht. Zugangsdaten und E-Mail-Adressen werden vorher entfernt. Fehlermeldungen können trotzdem personenbezogene Daten enthalten. Du kannst deine Entscheidung jederzeit unter Einstellungen, Datenschutz ändern. Beim Widerruf werden die gespeicherten Fehler gelöscht.',
@@ -48,6 +50,8 @@ export const privacy = defineMessages({
     statusDeclined: 'Declined',
     decidedAt: 'Decided on',
     storedErrors: 'Stored errors',
+    retention: 'Retention',
+    retentionDays: (days) => `${days} ${days === 1 ? 'day' : 'days'}, then deleted automatically`,
 
     question: 'Store workflow errors?',
     consentText: 'Controla stores the error message, error type, node and time of failed workflows. This keeps errors traceable even when n8n deletes old runs. Credentials and email addresses are removed beforehand. Error messages may still contain personal data. You can change your decision at any time under Settings, Privacy. If you revoke your consent, the stored errors are deleted.',

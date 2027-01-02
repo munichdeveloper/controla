@@ -92,7 +92,8 @@ export function visibleNavLinks(
   texts = messagesFor(shell),
 ) {
   return allLinks.filter((link) => !('feature' in link) || isFeatureEnabled(link.feature)
-    || (link.href === '/settings/security' && isFeatureEnabled(FEATURES.TWO_FACTOR))
+    || (link.href === '/settings/security'
+      && (isFeatureEnabled(FEATURES.TWO_FACTOR) || isFeatureEnabled(FEATURES.LOGIN_HISTORY)))
     || (showLockedFeatures && link.feature === FEATURES.BACKUP_SCHEDULED))
     .map((link) => ({ ...link, label: texts[link.label] }));
 }
