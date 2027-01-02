@@ -10,7 +10,7 @@ import BackupSettingsPage from '@/app/settings/backups/page';
 import PrivacySettingsPage from '@/app/settings/privacy/page';
 import SecuritySettingsPage from '@/app/settings/security/page';
 import { RoleForbiddenToast } from '@/components/RoleForbiddenToast';
-import { archiveInstance } from '@/lib/api';
+import { archiveInstance, importWorkflow } from '@/lib/api';
 import { AuthProvider, useAuth } from './AuthContext';
 import { resolvePermissions, usePermissions, type Permissions } from './permissions';
 
@@ -42,7 +42,7 @@ function answer(method: string, path: string): [number, unknown] {
   if (path === '/auth/me') return [200, { username: 'reader', email: 'reader@example.com', role: 'USER', permissions }];
   if (path === '/auth/2fa/setup') return [200, { secret: 'A'.repeat(32), otpauthUri: 'test-uri' }];
   if (path.startsWith('/auth/logout')) return [204, null];
-  if (path.endsWith('/archive')) return [403, { error: 'role_forbidden', requiredRole: 'ADMIN' }];
+  if (path.endsWith('/archive') || path.endsWith('/import')) return [403, { error: 'role_forbidden', requiredRole: 'ADMIN' }];
   if (path === '/instances') return [200, instances];
   if (path === '/instances/demo') return [200, instance];
   if (path.endsWith('/workflows')) return [200, [{ id: 'wf1', name: 'Order', active: true }]];
@@ -243,11 +243,14 @@ describe('with diagnostics: false', () => {
 });
 
 describe('403 role_forbidden', () => {
-  it('shows the hint and keeps the user signed in', async () => {
+  it.each([
+    ['archiving an instance', () => archiveInstance('demo')],
+    ['importing a workflow', () => importWorkflow('demo', {})],
+  ])('shows the hint and keeps the user signed in when %s', async (_name, request) => {
     let user: unknown;
     await render(function Probe() { user = useAuth().user; return null; });
     await act(async () => {
-      await expect(archiveInstance('demo')).rejects.toMatchObject({
+      await expect(request()).rejects.toMatchObject({
         status: 403, code: 'role_forbidden', message: 'Dafür fehlt dir die Berechtigung.',
       });
     });

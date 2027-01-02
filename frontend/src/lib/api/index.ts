@@ -748,6 +748,10 @@ export async function importWorkflow(instanceId: string, workflowJson: any): Pro
 
   if (!response.ok) {
     const errorText = await response.text();
+    let body: unknown;
+    try { body = JSON.parse(errorText); } catch { /* plain text */ }
+    const forbidden = roleForbiddenError(response.status, body);
+    if (forbidden) throw forbidden;
     throw new Error(errorText || `Import failed: ${response.statusText}`);
   }
 }
