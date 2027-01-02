@@ -616,6 +616,15 @@ export interface ApiKeyCheckResult {
   error: string | null;
 }
 
+export type LoginResultStatus = 'SUCCESS' | 'FAILURE' | 'BLOCKED';
+
+/** Premium (feature key security.login-history): one sign-in to the own account. */
+export interface LoginHistoryEntry {
+  occurredAt: string;
+  ip: string | null;
+  result: LoginResultStatus;
+}
+
 export type ErrorConsentStatus = 'UNDECIDED' | 'GRANTED' | 'DECLINED';
 
 /** Premium (feature key history.errors): consent to store workflow errors. */
@@ -623,6 +632,8 @@ export interface ErrorConsent {
   status: ErrorConsentStatus;
   decidedAt: string | null;
   storedErrors: number;
+  /** null: nothing is deleted automatically. Older backends omit the field. */
+  retentionDays?: number | null;
 }
 
 export interface ErrorConsentDecision {

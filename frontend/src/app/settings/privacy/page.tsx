@@ -53,6 +53,10 @@ export default function PrivacySettingsPage() {
               : '–'}</dd>
             <dt className="text-muted">{t.storedErrors}</dt>
             <dd>{data.storedErrors}</dd>
+            {typeof data.retentionDays === 'number' && <>
+              <dt className="text-muted">{t.retention}</dt>
+              <dd>{t.retentionDays(data.retentionDays)}</dd>
+            </>}
           </dl>
         </section>
       )}

@@ -6,6 +6,15 @@ import { recoveryCodesText, submitLoginStep, submitTwoFactorAction } from './flo
 const base = { challenge: null, username: 'admin', password: 'not-a-real-password', code: '', twoFactorAvailable: true };
 const deps = () => ({ login: vi.fn().mockResolvedValue(undefined), loginTwoFactor: vi.fn().mockResolvedValue(undefined) });
 
+describe('two-factor deactivation errors', () => {
+  it('reads HTTP 400 like HTTP 401', async () => {
+    const rejected = () => Promise.reject(new ApiError('test-error', 400));
+    const result = await submitTwoFactorAction({ mode: 'disable', code: '123456', password: 'not-a-real-password' },
+      { enable: rejected, regenerate: rejected, disable: rejected });
+    expect(result.kind === 'error' && result.message).toContain('Passwort oder Code ist ungültig');
+  });
+});
+
 describe('login step', () => {
   it('signs in directly when the backend does not require MFA', async () => {
     const d = deps();
@@ -54,6 +63,7 @@ describe('login step', () => {
   });
 
   it.each([
+    [400, 'Der Code ist ungültig'],
     [401, 'Der Code ist ungültig'],
     [429, 'Zu viele Anmeldeversuche'],
     [503, 'gerade nicht verfügbar'],
@@ -74,6 +84,14 @@ describe('login step', () => {
     d.login.mockRejectedValue(new ApiError('test-error', status));
     const result = await submitLoginStep(base, d);
     expect(result.kind === 'error' && result.message).toContain(text);
+  });
+
+  it('keeps the expiry message when a 400 arrives after the challenge has expired', async () => {
+    const d = deps();
+    d.loginTwoFactor.mockRejectedValue(new ApiError('test-error', 400));
+    const now = vi.fn().mockReturnValueOnce(0).mockReturnValue(10_000);
+    const challenge = { token: 'test-mfa-token', expiresAt: 10_000 };
+    expect(await submitLoginStep({ ...base, challenge, code: '123456', now }, d)).toEqual({ kind: 'expired' });
   });
 
   it('keeps the wait time of a throttled login in the password step', async () => {
@@ -122,6 +140,7 @@ describe('two-factor settings actions', () => {
   });
 
   it.each([
+    [400, 'Der Code ist ungültig'],
     [401, 'Der Code ist ungültig'],
     [429, 'Zu viele Anmeldeversuche'],
     [503, 'gerade nicht verfügbar'],

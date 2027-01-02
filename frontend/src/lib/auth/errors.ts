@@ -26,6 +26,9 @@ export function authErrorMessage(error: unknown, context: 'login' | 'code' | 'di
       return t.tooManyLoginAttempts;
     }
     if (error.code === 'mfa_expired') return t.mfaExpired;
+    // Managed hosting answers a wrong code with 400, the Community backend with 401.
+    if (error.status === 400 && context === 'code') return t.invalidCode;
+    if (error.status === 400 && context === 'disable') return t.invalidPasswordOrCode;
     if (error.status === 400) return t.invalidInput;
     if (error.status === 403) return t.securityCheckFailed;
     if (error.status === 401) {

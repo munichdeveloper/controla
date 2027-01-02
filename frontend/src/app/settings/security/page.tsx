@@ -8,6 +8,7 @@ import { useMessages } from '@/lib/i18n';
 import { security } from '@/lib/i18n/messages/security';
 import { FEATURES } from '@/lib/license/features';
 import { TwoFactorSettings } from '@/components/auth/TwoFactorSettings';
+import { LoginHistory } from '@/components/auth/LoginHistory';
 
 export default function SecuritySettingsPage() {
   const t = useMessages(security);
@@ -16,6 +17,8 @@ export default function SecuritySettingsPage() {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const enabled = isFeatureEnabled(FEATURES.SESSION_REVOCATION);
+  // With the login history the page has content, so it does not list what is missing.
+  const historyEnabled = !loading && isFeatureEnabled(FEATURES.LOGIN_HISTORY);
 
   const handleLogoutAll = async () => {
     if (pending || !enabled || !window.confirm(t.confirmLogoutAll)) return;
@@ -35,8 +38,8 @@ export default function SecuritySettingsPage() {
       <PageHeader eyebrow={t.eyebrow} title={t.title} description={t.description} />
       {loading ? <p className="mb-6 text-muted">{t.twoFactorLoading}</p>
         : isFeatureEnabled(FEATURES.TWO_FACTOR) ? <TwoFactorSettings />
-        : <p className="mb-6 text-muted">{t.twoFactorUnavailable}</p>}
-      <section className="max-w-2xl rounded-xl border border-border bg-card p-6" aria-labelledby="sessions-title">
+        : !historyEnabled && <p className="mb-6 text-muted">{t.twoFactorUnavailable}</p>}
+      {(enabled || !historyEnabled) && <section className="max-w-2xl rounded-xl border border-border bg-card p-6" aria-labelledby="sessions-title">
         <h2 id="sessions-title" className="text-lg font-semibold">{t.sessions}</h2>
         {loading ? <p className="mt-2 text-muted">{t.settingsLoading}</p> : enabled ? <>
           <p className="mt-2 text-muted">{t.sessionsDescription}</p>
@@ -46,7 +49,8 @@ export default function SecuritySettingsPage() {
             {pending ? t.loggingOut : t.logoutAll}
           </button>
         </> : <p className="mt-2 text-muted">{t.logoutAllUnavailable}</p>}
-      </section>
+      </section>}
+      {historyEnabled && <LoginHistory />}
     </div>
   );
 }
