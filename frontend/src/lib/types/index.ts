@@ -625,6 +625,38 @@ export interface LoginHistoryEntry {
   result: LoginResultStatus;
 }
 
+export type AuditResult = 'SUCCESS' | 'FAILURE' | 'BLOCKED';
+
+/** Premium (feature key security.audit-log): one entry of the audit log. */
+export interface AuditEvent {
+  occurredAt: string;
+  subject: string | null;
+  userName: string | null;
+  ip: string | null;
+  /** Newer backends may report actions this frontend does not know. */
+  action: string;
+  targetType: string | null;
+  targetId: string | null;
+  result: AuditResult;
+  detail: string | null;
+}
+
+export interface AuditEventsPage {
+  events: AuditEvent[];
+  page: number;
+  size: number;
+  total: number;
+}
+
+/** Optional filters; from and to are inclusive ISO timestamps. */
+export interface AuditFilters {
+  from?: string;
+  to?: string;
+  user?: string;
+  action?: string;
+  instanceId?: string;
+}
+
 export type ErrorConsentStatus = 'UNDECIDED' | 'GRANTED' | 'DECLINED';
 
 /** Premium (feature key history.errors): consent to store workflow errors. */
