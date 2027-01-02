@@ -1,0 +1,43 @@
+name: Premium-Test-Image
+
+# Baut das Frontend aus main für die Premium-Testinstanz. Produktion (controla-app:premium)
+# kommt weiterhin aus premium/frontend. Zurück zum alten Stand: dort „Premium-Frontend-Image“ starten.
+on:
+  push:
+    branches: [main]
+    paths:
+      - frontend/**
+      - .github/workflows/premium-test-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: premium-test-image
+  cancel-in-progress: true
+
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/munichdeveloper/controla-app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Same-Origin /api: Der Browser kann das CSRF-Cookie nur auf dem eigenen Host lesen.
+      - name: Image bauen
+        run: |
+          docker build frontend \
+            --build-arg NEXT_PUBLIC_BACKEND_BASE_URL=/api \
+            --build-arg BACKEND_URL=https://controla-api-test.srv2127002.hstgr.cloud/api \
+            --tag "$IMAGE:premium-test"
+      - name: Image veröffentlichen
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:premium-test"
