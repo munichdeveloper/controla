@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { disableTwoFactor, enableTwoFactor, regenerateRecoveryCodes, setupTwoFactor, type TwoFactorSetup } from '@/lib/api';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { TeamRequiresMfaNotice } from './TeamRequiresMfaNotice';
 import { authErrorMessage } from '@/lib/auth/errors';
 import { recoveryCodesText, submitTwoFactorAction } from '@/lib/auth/flows';
 import { useMessages } from '@/lib/i18n';
@@ -176,6 +177,7 @@ export function TwoFactorSettings() {
         {action === 'regenerate' && <p>{t.regenerateNotice}</p>}
         {action === 'disable' && <>
           <p>{t.disableNotice}</p>
+          <TeamRequiresMfaNotice />
           <div>
             <label htmlFor="two-factor-password">{t.password}</label>
             <input id="two-factor-password" type="password" autoComplete="current-password" required maxLength={1024}

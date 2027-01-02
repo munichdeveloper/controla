@@ -76,6 +76,25 @@ export const team = defineMessages({
     errorInvitationNotFound: 'Diese Einladung gibt es nicht mehr. Lade die Seite neu.',
     errorInvalidRequest: 'Die Angaben sind ungültig. Prüfe die E-Mail-Adresse und die Rolle.',
     errorTeamUnavailable: 'Die Teamverwaltung ist gerade nicht erreichbar. Versuche es später erneut.',
+
+    mfaTitle: '2FA für alle verlangen',
+    mfaDescription: 'Jedes Mitglied muss 2FA einrichten, bevor es Controla nutzen kann.',
+    mfaRequired: 'Für dieses Team verpflichtend',
+    mfaOptional: 'Freiwillig',
+    mfaLoading: 'Einstellung wird geladen…',
+    mfaFailed: 'Die 2FA-Einstellung konnte nicht geladen werden.',
+    mfaEnableTitle: '2FA für alle verlangen?',
+    mfaEnableText: (count: number) => count === 0
+      ? 'Alle aktiven Mitglieder haben 2FA bereits eingerichtet.'
+      : count === 1
+        ? '1 Mitglied muss 2FA einrichten, bevor es Controla weiter nutzen kann.'
+        : `${count} Mitglieder müssen 2FA einrichten, bevor sie Controla weiter nutzen können.`,
+    mfaEnable: 'Verlangen',
+    mfaDisableTitle: '2FA nicht mehr verlangen?',
+    mfaDisableText: 'Die Zwei-Faktor-Anmeldung ist danach für alle Mitglieder freiwillig.',
+    mfaDisable: 'Nicht mehr verlangen',
+    errorOwnMfaRequired: 'Richte zuerst 2FA für dein eigenes Konto ein.',
+    mfaOwnSetup: '2FA einrichten',
   },
   en: {
     title: 'Team',
@@ -151,5 +170,24 @@ export const team = defineMessages({
     errorInvitationNotFound: 'This invitation no longer exists. Reload the page.',
     errorInvalidRequest: 'The input is invalid. Check the email address and the role.',
     errorTeamUnavailable: 'Team management is currently unavailable. Try again later.',
+
+    mfaTitle: 'Require 2FA for everyone',
+    mfaDescription: 'Every member has to set up 2FA before they can use Controla.',
+    mfaRequired: 'Required for this team',
+    mfaOptional: 'Optional',
+    mfaLoading: 'Loading setting…',
+    mfaFailed: 'Could not load the 2FA setting.',
+    mfaEnableTitle: 'Require 2FA for everyone?',
+    mfaEnableText: (count) => count === 0
+      ? 'All active members have already set up 2FA.'
+      : count === 1
+        ? '1 member has to set up 2FA before they can continue to use Controla.'
+        : `${count} members have to set up 2FA before they can continue to use Controla.`,
+    mfaEnable: 'Require',
+    mfaDisableTitle: 'Stop requiring 2FA?',
+    mfaDisableText: 'Two-factor authentication will then be optional for all members.',
+    mfaDisable: 'Stop requiring',
+    errorOwnMfaRequired: 'First set up 2FA for your own account.',
+    mfaOwnSetup: 'Set up 2FA',
   },
 });

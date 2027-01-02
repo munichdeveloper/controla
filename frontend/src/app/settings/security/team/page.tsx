@@ -2,6 +2,7 @@
 
 import { PageHeader } from '@/components/PageHeader';
 import { TeamManagement } from '@/components/team/TeamManagement';
+import { TeamMfaRequirement } from '@/components/team/TeamMfaRequirement';
 import { useMessages } from '@/lib/i18n';
 import { team } from '@/lib/i18n/messages/team';
 import { useLicense } from '@/lib/license/LicenseContext';
@@ -18,6 +19,7 @@ export default function TeamPage() {
     <div>
       <PageHeader eyebrow={t.eyebrow} title={t.title} description={t.description}
         back={{ href: '/settings/security', label: t.back }} />
+      {isFeatureEnabled(FEATURES.MFA_ENFORCE) && <TeamMfaRequirement />}
       <TeamManagement />
     </div>
   );

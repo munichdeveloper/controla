@@ -15,9 +15,10 @@ const ONE_HOUR = 60 * 60 * 1000;
 
 /** Lädt die Systemversion, nur wenn der Feature-Key aktiv und der Nutzer angemeldet ist. */
 export function useSystemVersion(): SystemVersionInfo | undefined {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { isFeatureEnabled } = useLicense();
-  const enabled = isAuthenticated && isFeatureEnabled(SYSTEM_UPDATE_CHECK);
+  // While 2FA has to be set up, the backend rejects this request.
+  const enabled = isAuthenticated && !user?.mfaSetupRequired && isFeatureEnabled(SYSTEM_UPDATE_CHECK);
   const { data } = useQuery({
     queryKey: ['system-version'],
     queryFn: getSystemVersion,

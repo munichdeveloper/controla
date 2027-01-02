@@ -62,6 +62,11 @@ export const security = defineMessages({
     cancel: 'Abbrechen',
     loading: 'Wird geladen…',
     setUp: 'Einrichten',
+
+    teamRequiresTitle: 'Dein Team verlangt 2FA',
+    teamRequiresDescription: 'Richte die Zwei-Faktor-Anmeldung ein, um Controla weiter zu nutzen. Danach meldest du dich neu an.',
+    teamRequiresDisableNotice: 'Dein Team verlangt 2FA. Nach dem Abschalten musst du sie neu einrichten.',
+    signOut: 'Abmelden',
   },
   en: {
     eyebrow: 'Settings',
@@ -123,5 +128,10 @@ export const security = defineMessages({
     cancel: 'Cancel',
     loading: 'Loading…',
     setUp: 'Set up',
+
+    teamRequiresTitle: 'Your team requires 2FA',
+    teamRequiresDescription: 'Set up two-factor authentication to keep using Controla. Then sign in again.',
+    teamRequiresDisableNotice: 'Your team requires 2FA. After disabling it you have to set it up again.',
+    signOut: 'Sign out',
   },
 });

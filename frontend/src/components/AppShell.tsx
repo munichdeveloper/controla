@@ -10,6 +10,7 @@ import { LicenseProvider, useLicense } from '@/lib/license/LicenseContext';
 import { editionLabel, HOSTED_OFFER_NAME } from '@/lib/license/edition';
 import { getVersion } from '@/lib/api';
 import { Brand } from '@/components/Brand';
+import { MfaSetupGate } from '@/components/auth/MfaSetupGate';
 import { RoleForbiddenToast } from '@/components/RoleForbiddenToast';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
@@ -63,7 +64,8 @@ function LocaleEffects() {
 // Pages without header carry the switcher in their top corner.
 function AuthPageLanguageSwitcher() {
   const pathname = usePathname();
-  if (!isAuthRoute(pathname)) return null;
+  const { user } = useAuth();
+  if (!isAuthRoute(pathname) && !user?.mfaSetupRequired) return null;
   return <LanguageSwitcher className="absolute right-4 top-4" />;
 }
 
@@ -110,7 +112,7 @@ function Navigation() {
 
   useEffect(() => setOpen(false), [pathname]);
 
-  if (!isAuthenticated || isAuthRoute(pathname)) {
+  if (!isAuthenticated || user?.mfaSetupRequired || isAuthRoute(pathname)) {
     return null;
   }
 
@@ -209,7 +211,7 @@ function Navigation() {
 }
 
 export function Footer() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { isFeatureEnabled } = useLicense();
   const pathname = usePathname();
   const systemVersion = useSystemVersion();
@@ -217,9 +219,10 @@ export function Footer() {
   const hostedVersionEnabled = isFeatureEnabled(SYSTEM_VERSION);
   const ceVersionEnabled = !hostedVersionEnabled && isFeatureEnabled(SYSTEM_UPDATE_CHECK);
   const [version, setVersion] = useState<string | null>(null);
+  const setupRequired = !!user?.mfaSetupRequired;
 
   useEffect(() => {
-    if (isAuthenticated && hostedVersionEnabled && typeof window !== 'undefined') {
+    if (isAuthenticated && !setupRequired && hostedVersionEnabled && typeof window !== 'undefined') {
       // Kurze Verzögerung um sicherzustellen, dass das Token verfügbar ist
       const timer = setTimeout(() => {
         getVersion()
@@ -229,9 +232,9 @@ export function Footer() {
 
       return () => clearTimeout(timer);
     }
-  }, [isAuthenticated, hostedVersionEnabled]);
+  }, [isAuthenticated, setupRequired, hostedVersionEnabled]);
 
-  if (!isAuthenticated || (!hostedVersionEnabled && !ceVersionEnabled) || isAuthRoute(pathname)) {
+  if (!isAuthenticated || setupRequired || (!hostedVersionEnabled && !ceVersionEnabled) || isAuthRoute(pathname)) {
     return null;
   }
 
@@ -262,9 +265,10 @@ export function Footer() {
 }
 
 // Central login guard: every page outside AUTH_ROUTES is only mounted with a valid
-// session, so pages neither flash their content nor start API calls without one.
+// session, so pages neither flash their content nor start API calls without one. While the
+// team requires 2FA that the user has not set up, the setup replaces every protected page.
 export function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const t = useMessages(shell);
@@ -278,6 +282,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   if (!isPublic && (isLoading || !isAuthenticated)) {
     return <p role="status" className="text-muted">{t.loading}</p>;
   }
+  if (!isPublic && user?.mfaSetupRequired) return <MfaSetupGate />;
   return <>{children}</>;
 }
 
