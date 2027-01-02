@@ -1,4 +1,4 @@
-// Login, two-factor step, password reset and alert e-mail confirmation.
+// Login, two-factor step, password reset, team invitation and alert e-mail confirmation.
 import { defineMessages } from '..';
 
 export const auth = defineMessages({
@@ -61,6 +61,27 @@ export const auth = defineMessages({
     confirmPassword: 'Passwort bestätigen',
     repeatPassword: 'Passwort wiederholen',
     settingPassword: 'Setze Passwort...',
+
+    inviteTitle: 'Einladung ins Team',
+    inviteIntro: 'Du wurdest in ein Team in Controla eingeladen.',
+    acceptInvite: 'Einladung annehmen',
+    acceptingInvite: 'Wird gesendet...',
+    inviteNewAccount: 'Zu deiner E-Mail-Adresse gibt es noch kein Konto. Lege ein Passwort fest.',
+    firstName: 'Vorname (freiwillig)',
+    lastName: 'Nachname (freiwillig)',
+    invitePassword: 'Passwort',
+    invitePasswordRepeat: 'Passwort wiederholen',
+    passwordTooLong: (max: number) => `Passwort darf höchstens ${max} Zeichen lang sein`,
+    createAccount: 'Konto anlegen',
+    inviteJoined: 'Du bist jetzt im Team. Melde dich mit deinem bisherigen Passwort an.',
+    inviteAccountCreated: 'Dein Konto ist angelegt. Melde dich jetzt mit deiner E-Mail-Adresse an.',
+    toSignIn: 'Zur Anmeldung',
+    inviteInvalid: 'Diese Einladung ist nicht mehr gültig. Bitte lass dir eine neue schicken.',
+    inviteThrottled: 'Zu viele Versuche. Bitte warte kurz und versuche es dann erneut.',
+    inviteThrottledFor: (minutes: number) => `Zu viele Versuche. Bitte in ${minutes} ${minutes === 1 ? 'Minute' : 'Minuten'} erneut versuchen.`,
+    inviteUnavailable: 'Die Teamverwaltung ist gerade nicht erreichbar. Bitte versuche es gleich noch einmal.',
+    inviteFailed: 'Die Einladung konnte nicht angenommen werden. Bitte prüfe deine Verbindung und versuche es erneut.',
+    retry: 'Erneut versuchen',
 
     alertEmailTitle: 'Alarm-E-Mail bestätigen',
     confirming: 'Bestätige...',
@@ -129,6 +150,27 @@ export const auth = defineMessages({
     confirmPassword: 'Confirm password',
     repeatPassword: 'Repeat password',
     settingPassword: 'Setting password...',
+
+    inviteTitle: 'Team invitation',
+    inviteIntro: 'You have been invited to a team in Controla.',
+    acceptInvite: 'Accept invitation',
+    acceptingInvite: 'Sending...',
+    inviteNewAccount: 'There is no account for your email address yet. Choose a password.',
+    firstName: 'First name (optional)',
+    lastName: 'Last name (optional)',
+    invitePassword: 'Password',
+    invitePasswordRepeat: 'Repeat password',
+    passwordTooLong: (max) => `Password must be at most ${max} characters long`,
+    createAccount: 'Create account',
+    inviteJoined: 'You are now part of the team. Sign in with your existing password.',
+    inviteAccountCreated: 'Your account has been created. Sign in with your email address now.',
+    toSignIn: 'Go to sign-in',
+    inviteInvalid: 'This invitation is no longer valid. Please ask for a new one.',
+    inviteThrottled: 'Too many attempts. Please wait a moment and try again.',
+    inviteThrottledFor: (minutes) => `Too many attempts. Please try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+    inviteUnavailable: 'Team management is currently unavailable. Please try again in a moment.',
+    inviteFailed: 'The invitation could not be accepted. Please check your connection and try again.',
+    retry: 'Try again',
 
     alertEmailTitle: 'Confirm alert email',
     confirming: 'Confirming...',

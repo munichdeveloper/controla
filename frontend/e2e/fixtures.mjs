@@ -70,6 +70,12 @@ export async function mockApi(page, options = {}) {
         ? reply({ address: 'j***@example.com' })
         : reply({ message: 'Der Link ist ungültig oder abgelaufen.' }, 400);
     }
+    if (path === '/auth/accept-invite') {
+      // The invited address has no account yet.
+      const input = request.postDataJSON();
+      if (input.token !== 'valid-token') return reply({ error: 'invite_invalid' }, 400);
+      return input.password ? reply({}) : reply({ error: 'password_required' }, 400);
+    }
     if (path === '/auth/reset-password') return reply({ message: 'ok' });
     if (path === '/auth/request-password-reset') return reply({ message: 'ok' });
     if (!username && path === '/auth/me' && url.searchParams.get('optional') === 'true') return route.fulfill({ status: 204 });
