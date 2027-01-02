@@ -20,7 +20,7 @@ vi.mock('@/lib/api', () => ({ getVersion: vi.fn() }));
 vi.mock('@/components/UpdateHint', () => ({ UpdateHint: () => null, useSystemVersion: () => undefined }));
 
 const protectedPaths = ['/', '/ai-models', '/settings/backups', '/settings/alerts', '/instances/demo'];
-const publicPaths = ['/login', '/forgot-password', '/reset-password', '/settings/alerts/confirm'];
+const publicPaths = ['/login', '/forgot-password', '/reset-password', '/accept-invite', '/settings/alerts/confirm'];
 
 function render() {
   const Page = vi.fn(() => createElement('div', null, 'Seiteninhalt'));

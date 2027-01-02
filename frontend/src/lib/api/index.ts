@@ -200,6 +200,15 @@ export interface RecoveryCodes {
   recoveryCodes: string[];
 }
 
+/** Wait time from a Retry-After header (seconds or date) in whole minutes, if the header is usable. */
+function retryAfterMinutes(response: Response): number | undefined {
+  const retryAfter = response.headers.get('Retry-After');
+  const seconds = retryAfter && /^\d+$/.test(retryAfter)
+    ? Number(retryAfter)
+    : retryAfter ? (Date.parse(retryAfter) - Date.now()) / 1000 : NaN;
+  return Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds / 60)) : undefined;
+}
+
 // Authentication failures (including a wrong second factor) belong in the form;
 // unlike fetchApi, these requests must not redirect on every 401.
 async function authRequest<T>(path: string, body?: object, cookieLogin = false): Promise<T> {
@@ -215,11 +224,7 @@ async function authRequest<T>(path: string, body?: object, cookieLogin = false):
 
   if (!response.ok) {
     if (cookieLogin && response.status === 429) {
-      const retryAfter = response.headers.get('Retry-After');
-      const seconds = retryAfter && /^\d+$/.test(retryAfter)
-        ? Number(retryAfter)
-        : retryAfter ? (Date.parse(retryAfter) - Date.now()) / 1000 : NaN;
-      const minutes = Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds / 60)) : 15;
+      const minutes = retryAfterMinutes(response) ?? 15;
       throw new ApiError(messagesFor(api).tooManyAttempts(minutes), 429, LOGIN_THROTTLED, undefined, { retryAfterMinutes: minutes });
     }
     const text = await response.text();
@@ -307,6 +312,31 @@ export async function register(username: string, password: string, email: string
   }
 
   return response.text();
+}
+
+export interface AcceptInviteRequest {
+  token: string;
+  password?: string;
+  firstName?: string;
+  lastName?: string;
+}
+
+/**
+ * Accepts a team invitation, without a session; it does not create one either. Failures are an
+ * ApiError whose code is the `error` of the body; for 429, `details.retryAfterMinutes` may hold the wait.
+ */
+export async function acceptInvite(request: AcceptInviteRequest): Promise<void> {
+  const response = await apiFetch(`${API_BASE_URL}/auth/accept-invite`, {
+    method: 'POST',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+  if (response.ok) return;
+  const body: { error?: unknown } | null = await response.json().catch(() => null);
+  const code = typeof body?.error === 'string' ? body.error : undefined;
+  throw new ApiError(`API error: ${response.status}`, response.status, code, undefined,
+    { retryAfterMinutes: retryAfterMinutes(response) });
 }
 
 /**
