@@ -1,0 +1,52 @@
+name: Premium-App-Image (main)
+
+# Baut das Frontend von app.controla.dev aus main und stößt den Deploy in Coolify an. Nur von Hand:
+# vorher muss der Stand auf der Testinstanz geprüft sein (premium-test-image.yml).
+# Voraussetzung: app.controla.dev/api wird vom Reverse Proxy direkt an das Backend geleitet.
+# Zurück zum alten Stand: auf premium/frontend „Premium-Frontend-Image“ starten.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: premium-app-image
+  cancel-in-progress: false
+
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/munichdeveloper/controla-app
+      APP_URL: https://app.controla.dev
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Weiterleitung /api prüfen
+        run: curl --fail --silent --show-error --max-time 30 "$APP_URL/api/license" | jq -e .edition
+      - name: Image bauen
+        run: |
+          docker build frontend \
+            --build-arg NEXT_PUBLIC_BACKEND_BASE_URL=/api \
+            --tag "$IMAGE:sha-$GITHUB_SHA" --tag "$IMAGE:premium"
+      - name: Image veröffentlichen
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:premium"
+      - name: Deploy in Coolify anstoßen
+        env:
+          COOLIFY_DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          if [ -z "$COOLIFY_DEPLOY_WEBHOOK" ] || [ -z "$COOLIFY_TOKEN" ]; then
+            echo "::notice::COOLIFY_DEPLOY_WEBHOOK/COOLIFY_TOKEN fehlen, Deploy bitte in Coolify auslösen."
+            exit 0
+          fi
+          curl --fail --silent --show-error --request POST -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_DEPLOY_WEBHOOK"
