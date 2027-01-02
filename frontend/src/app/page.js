@@ -64,7 +64,7 @@ function AddInstanceModal({ isOpen, onClose, onSuccess }) {
         <h3 className="text-xl font-semibold text-foreground mb-4">{t.addTitle}</h3>
 
         {error && (
-          <div className="bg-danger/5 border border-danger/20 text-danger px-4 py-3 rounded-lg mb-4 text-sm">
+          <div className="bg-danger/5 border border-danger/20 text-danger px-4 py-3 rounded-lg mb-4 text-sm [overflow-wrap:anywhere]">
             {error}
           </div>
         )}
@@ -212,7 +212,7 @@ function EditInstanceModal({ isOpen, onClose, onSuccess, instance }) {
         <h3 className="text-xl font-semibold text-foreground mb-4">{t.editTitle}</h3>
 
         {error && (
-          <div className="bg-danger/5 border border-danger/20 text-danger px-4 py-3 rounded-lg mb-4 text-sm">
+          <div className="bg-danger/5 border border-danger/20 text-danger px-4 py-3 rounded-lg mb-4 text-sm [overflow-wrap:anywhere]">
             {error}
           </div>
         )}
