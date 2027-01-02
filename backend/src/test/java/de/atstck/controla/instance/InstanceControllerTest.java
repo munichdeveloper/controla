@@ -25,6 +25,7 @@ import javax.crypto.SecretKey;
 import java.util.Collections;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -277,6 +278,85 @@ class InstanceControllerTest {
         verifyNoStatusRefresh();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "name, 256, x, invalid_name, höchstens 255 Zeichen",
+            "name, 300, x, invalid_name, höchstens 255 Zeichen",
+            "name, 3, '\\u0000', invalid_name, Name enthält ungültige Zeichen",
+            "apiKey, 354, k, invalid_api_key, höchstens 353 Zeichen",
+            "apiKey, 3, '\\u0000', invalid_api_key, API-Key enthält ungültige Zeichen",
+            "baseUrl, 500, p, invalid_base_url, höchstens 512 Zeichen"
+    })
+    void rejectsValuesThatCannotBeStoredOnCreateAndUpdate(String field, int count, String unit, String code,
+            String message) throws Exception {
+        Instance existing = new Instance();
+        existing.setName("Existing");
+        when(repository.findByExternalIdAndTenantId("inst_1", TENANT)).thenReturn(java.util.Optional.of(existing));
+        var values = new java.util.LinkedHashMap<>(java.util.Map.of(
+                "name", "Changed", "baseUrl", "https://n8n.example.com", "apiKey", "test-key"));
+        String prefix = field.equals("baseUrl") ? "https://n8n.example.com/" : "a";
+        // The unit is inserted as JSON source, so an escaped null byte reaches the server as one.
+        String body = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(values)
+                .replace("\"" + values.get(field) + "\"", "\"" + prefix + unit.repeat(count) + "\"");
+
+        for (var request : java.util.List.of(post("/api/instances"), put("/api/instances/inst_1"))) {
+            mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("code").value(code))
+                    .andExpect(result -> result.getResponse().setCharacterEncoding("UTF-8"))
+                    .andExpect(jsonPath("message").value(containsString(message)));
+        }
+
+        verify(repository, never()).save(any());
+        org.junit.jupiter.api.Assertions.assertEquals("Existing", existing.getName());
+    }
+
+    @Test
+    void acceptsValuesAtTheStorageLimits() throws Exception {
+        configureLicense("Hosted Ops", -1, 0);
+        // The real encryption, so the key limit is checked against the column size.
+        CryptoService real = new CryptoService();
+        SecretKey key = javax.crypto.KeyGenerator.getInstance("AES").generateKey();
+        when(crypto.getMasterKey()).thenReturn(key);
+        when(crypto.encrypt(anyString(), any())).thenAnswer(i -> real.encrypt(i.getArgument(0), key));
+        when(repository.save(any(Instance.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        String body = "{\"name\":\"" + "😀".repeat(255) + "\",\"baseUrl\":\"https://n8n.example.com\",\"apiKey\":\""
+                + "k".repeat(353) + "\"}";
+
+        mvc.perform(post("/api/instances").contentType(MediaType.APPLICATION_JSON)
+                        .characterEncoding("UTF-8").content(body))
+                .andExpect(status().isCreated());
+
+        verify(repository).save(argThat(instance -> instance.getApiKey().length() <= 512));
+    }
+
+    @Test
+    void unexpectedUpdateFailuresDoNotExposeTheExceptionText() throws Exception {
+        Instance existing = new Instance();
+        when(repository.findByExternalIdAndTenantId("inst_1", TENANT)).thenReturn(java.util.Optional.of(existing));
+        when(repository.save(any(Instance.class))).thenThrow(new IllegalStateException("update instances set secret"));
+
+        mvc.perform(put("/api/instances/inst_1").header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Changed\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("message").value("The instance could not be saved."))
+                .andExpect(content().string(not(containsString("update instances"))));
+    }
+
+    @Test
+    void archivedInstancesKeepTheirExplanationAndUnknownOnesAreNotFound() throws Exception {
+        Instance archived = new Instance();
+        archived.setArchivedAt(java.time.Instant.EPOCH);
+        when(repository.findByExternalIdAndTenantId("inst_1", TENANT)).thenReturn(java.util.Optional.of(archived));
+
+        mvc.perform(put("/api/instances/inst_1").header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("message").value("Archived instances cannot be edited."));
+        mvc.perform(put("/api/instances/missing").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound());
+    }
+
     @Test
     void otherCreationFailuresRemainBadRequests() throws Exception {
         configureLicense("Hosted Ops", -1, 0);
@@ -284,7 +364,9 @@ class InstanceControllerTest {
 
         mvc.perform(post("/api/instances").contentType(MediaType.APPLICATION_JSON).content(REQUEST))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string("Fehler beim Erstellen der Instanz: Master key unavailable"));
+                .andExpect(jsonPath("code").value("instance_save_failed"))
+                .andExpect(jsonPath("message").value("Die Instanz konnte nicht gespeichert werden."))
+                .andExpect(content().string(not(containsString("Master key"))));
 
         verify(repository, never()).save(any(Instance.class));
     }
