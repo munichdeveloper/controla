@@ -122,6 +122,38 @@ export interface BackupSettings {
   failedInstances?: BackupFailedInstance[];
 }
 
+export type TeamRole = 'OWNER' | 'ADMIN' | 'MEMBER';
+export type TeamMemberStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
+
+export interface TeamMember {
+  id: string;
+  userId: string;
+  username: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  role: TeamRole;
+  status: TeamMemberStatus;
+  joinedAt: string;
+  /** null if the caller must not see it. */
+  twoFactorEnabled: boolean | null;
+}
+
+export interface TeamMemberChange {
+  role?: TeamRole;
+  status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface TeamInvitation {
+  id: string;
+  email: string;
+  role: TeamRole;
+  status: string;
+  invitedByUsername: string;
+  invitedAt: string;
+  expiresAt: string;
+}
+
 export interface LicenseInfo {
   /** Modern hosted bootstrap describes capabilities, not tenant permissions. */
   tenantBound?: boolean;

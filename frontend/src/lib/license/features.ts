@@ -67,6 +67,10 @@ export const FEATURES = {
   /** Premium (Agency): GET /api/premium/audit/events and /api/premium/audit/events.csv. Gates the page
    * /settings/security/audit-log and the section linking to it on /settings/security. CE never reports this key. */
   AUDIT_LOG: 'security.audit-log',
+  /** Premium (Agency): GET /api/premium/team/members, PUT /api/premium/team/members/{userId}, GET and POST
+   * /api/premium/team/invitations, DELETE /api/premium/team/invitations/{id}. Gates the page
+   * /settings/security/team and the section linking to it on /settings/security. CE never reports this key. */
+  TEAM_ROLES: 'security.roles',
 } as const;
 
 /** Community: GET /api/system/version (CE backend reports own + latest release version). */
