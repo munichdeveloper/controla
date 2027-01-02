@@ -1,6 +1,8 @@
 'use client';
 
 import { PageHeader } from '@/components/PageHeader';
+import { ReadOnlyNotice } from '@/components/ReadOnlyNotice';
+import { usePermissions } from '@/lib/auth/permissions';
 import { ErrorConsentChoice } from '@/components/privacy/ErrorConsentChoice';
 import { RevokeErrorConsentDialog } from '@/components/privacy/RevokeErrorConsentDialog';
 import { useErrorConsent, useErrorConsentDecision } from '@/components/privacy/useErrorConsent';
@@ -19,6 +21,7 @@ const STATUS_LABELS = {
 export default function PrivacySettingsPage() {
   const t = useMessages(privacy);
   const { loading } = useLicense();
+  const { write } = usePermissions();
   const { data, enabled, error, refetch } = useErrorConsent();
   const decision = useErrorConsentDecision(data);
 
@@ -28,6 +31,7 @@ export default function PrivacySettingsPage() {
   return (
     <div>
       <PageHeader eyebrow={t.eyebrow} title={t.title} description={t.description} />
+      <ReadOnlyNotice />
       {decision.revoked && (
         <p role="status" className="mb-6 text-primary">{t.revoked}</p>
       )}
@@ -40,7 +44,7 @@ export default function PrivacySettingsPage() {
       )}
       {data && (
         <section className="max-w-2xl rounded-xl border border-border bg-card p-6">
-          <ErrorConsentChoice status={data.status} disabled={decision.pending} onChoose={decision.choose} />
+          <ErrorConsentChoice status={data.status} disabled={!write || decision.pending} onChoose={decision.choose} />
           {!decision.confirming && decision.error && (
             <p role="alert" className="mt-4 text-sm text-danger">{t.saveFailed(decision.error)}</p>
           )}

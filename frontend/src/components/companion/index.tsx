@@ -5,6 +5,7 @@ import { companion } from '@/lib/i18n/messages/companion';
 import { useState } from 'react';
 import { FEATURES } from '@/lib/license/features';
 import { useLicense } from '@/lib/license/LicenseContext';
+import { usePermissions } from '@/lib/auth/permissions';
 import { CompanionSettingsPanel } from './CompanionSettingsPanel';
 import { CompanionStatusCard, CompanionIndicatorDot } from './CompanionStatusCard';
 import { UpdateProgressOverlay } from './UpdateProgressOverlay';
@@ -19,7 +20,8 @@ interface CompanionSectionProps {
 
 export function CompanionSection({ externalId }: CompanionSectionProps) {
   const { isFeatureEnabled, loading: licenseLoading } = useLicense();
-  const companionEnabled = isFeatureEnabled(FEATURES.COMPANION_MANAGE);
+  const { write, diagnostics } = usePermissions();
+  const companionEnabled = diagnostics && isFeatureEnabled(FEATURES.COMPANION_MANAGE);
   const t = useMessages(companion);
   const [updateKey, setUpdateKey] = useState(0);
 
@@ -49,13 +51,13 @@ export function CompanionSection({ externalId }: CompanionSectionProps) {
       />
 
       {/* Companion Settings */}
-      <CompanionSettingsPanel externalId={externalId} />
+      {write && <CompanionSettingsPanel externalId={externalId} />}
 
       {/* Companion Status Card */}
       <CompanionStatusCard status={status} loading={isPolling} />
 
       {/* Update Actions */}
-      {status?.configured && (
+      {write && status?.configured && (
         <UpdateActionPanel
           externalId={externalId}
           updating={status?.updating || false}
@@ -64,7 +66,7 @@ export function CompanionSection({ externalId }: CompanionSectionProps) {
       )}
 
       {/* Management Actions */}
-      {status?.configured && (
+      {write && status?.configured && (
         <ManagementActionBar
           externalId={externalId}
           updating={status?.updating || false}
@@ -87,7 +89,8 @@ export function CompanionSection({ externalId }: CompanionSectionProps) {
 
 export function CompanionIndicator({ externalId }: { externalId: string }) {
   const { isFeatureEnabled, loading: licenseLoading } = useLicense();
-  const companionEnabled = isFeatureEnabled(FEATURES.COMPANION_MANAGE);
+  const { diagnostics } = usePermissions();
+  const companionEnabled = diagnostics && isFeatureEnabled(FEATURES.COMPANION_MANAGE);
   const { status } = useCompanionStatusPoller(externalId, !licenseLoading && companionEnabled);
 
   if (licenseLoading || !companionEnabled) {

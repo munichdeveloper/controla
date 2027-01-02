@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, getInstances, planWorkflowCopy, preflightWorkflowCopy } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
+import { usePermissions } from '@/lib/auth/permissions';
 import { FEATURES } from '@/lib/license/features';
 import { WorkflowCopyRunView, createCopyStarter, workflowCopyStartOptions } from './WorkflowCopyReport';
 import {
@@ -533,7 +534,8 @@ export function WorkflowCopyAction({ sourceInstanceId, workflowIds }: { sourceIn
   const t = useMessages(workflowCopy);
   const { isFeatureEnabled } = useLicense();
   const [open, setOpen] = useState(false);
-  if (!isFeatureEnabled(FEATURES.WORKFLOW_COPY) || workflowIds.length === 0) return null;
+  const { write } = usePermissions();
+  if (!write || !isFeatureEnabled(FEATURES.WORKFLOW_COPY) || workflowIds.length === 0) return null;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}

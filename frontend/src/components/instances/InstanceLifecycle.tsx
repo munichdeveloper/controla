@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { archiveInstance, deleteInstance, restoreInstance } from '@/lib/api';
 import { useLicense } from '@/lib/license/LicenseContext';
+import { usePermissions } from '@/lib/auth/permissions';
 import { FEATURES } from '@/lib/license/features';
 import { useMessages } from '@/lib/i18n';
 import { instances as messages } from '@/lib/i18n/messages/instances';
@@ -81,6 +82,7 @@ export function InstanceLifecycleActions({ instance }: { instance: InstanceSumma
   const { isFeatureEnabled } = useLicense();
   const queryClient = useQueryClient();
   const [action, setAction] = useState<Action | null>(null);
+  const { write } = usePermissions();
   const canArchive = isFeatureEnabled(FEATURES.INSTANCES_ARCHIVE);
   const canDelete = isFeatureEnabled(FEATURES.INSTANCES_DELETE);
   const mutation = useMutation({
@@ -97,6 +99,8 @@ export function InstanceLifecycleActions({ instance }: { instance: InstanceSumma
     },
   });
   const open = (requested: Action) => { mutation.reset(); setAction(requested); };
+
+  if (!write) return null;
 
   return <div className="inline-flex flex-wrap items-center gap-2" onClick={event => event.stopPropagation()}>
     {!instance.archivedAt && canArchive && <button type="button" disabled={mutation.isPending} onClick={() => open('archive')}

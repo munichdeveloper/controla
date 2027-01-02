@@ -79,7 +79,8 @@ export async function mockApi(page, options = {}) {
       await page.context().clearCookies({ name: 'controla_session' });
       return route.fulfill({ status: 204 });
     }
-    if (path === '/auth/me') return reply({ username, email: username, role: 'ADMIN' });
+    // `permissions` only exists on backends with roles.
+    if (path === '/auth/me') return reply({ username, email: username, role: 'ADMIN', permissions: options.permissions });
     if (path === '/version') return reply({ version: '1.2.0' });
     if (path === '/instances' && method === 'GET') {
       if (options.instancesGate) await options.instancesGate;

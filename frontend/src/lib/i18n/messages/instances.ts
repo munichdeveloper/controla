@@ -45,6 +45,7 @@ export const instances = defineMessages({
     addInstance: '+ Instanz hinzufügen',
 
     emptyEyebrow: 'Noch leer',
+    emptyReadOnly: 'Es sind noch keine Instanzen verbunden.',
     emptyTitle: 'Keine Instanzen verbunden',
     emptyText: 'Verbinde deine erste n8n-Instanz über ihre URL und einen API-Key. Controla prüft danach Status, Version und Workflows.',
     startSetup: 'Einrichtung starten',
@@ -215,6 +216,7 @@ export const instances = defineMessages({
     addInstance: '+ Add instance',
 
     emptyEyebrow: 'Nothing here yet',
+    emptyReadOnly: 'No instances have been connected yet.',
     emptyTitle: 'No instances connected',
     emptyText: 'Connect your first n8n instance with its URL and an API key. Controla then checks status, version and workflows.',
     startSetup: 'Start setup',

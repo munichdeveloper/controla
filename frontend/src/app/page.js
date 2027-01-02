@@ -7,6 +7,7 @@ import { workflowErrorHint } from '@/lib/errors/workflowErrorHint';
 import { getInstanceStatus, isDisruptedStatus } from '@/lib/instanceStatus';
 import { formatRelativeTime, getVersionUpdateState, isHttpUrl } from '@/lib/utils';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { usePermissions } from '@/lib/auth/permissions';
 import { MaintenanceBadge } from '@/components/maintenance/MaintenanceBadge';
 import { useCurrentMaintenance } from '@/components/maintenance/maintenance';
 import { useLicense } from '@/lib/license/LicenseContext';
@@ -341,6 +342,7 @@ function LatestErrorPanel({ latestError, event, loading }) {
 export default function Dashboard() {
   const t = useMessages(messages);
   const { user, logout, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { write } = usePermissions();
   const maintenanceByInstance = useCurrentMaintenance();
   const { license, maxInstances, isPremium, loading: licenseLoading, error: licenseError, isFeatureEnabled } = useLicense();
   const router = useRouter();
@@ -366,12 +368,12 @@ export default function Dashboard() {
   // removing the last instance here does not throw the user out of the overview.
   const setupDecided = useRef(false);
   useEffect(() => {
-    if (setupDecided.current || !user || licenseLoading || !license || isFetching || error || !allInstances) return;
+    if (setupDecided.current || !write || !user || licenseLoading || !license || isFetching || error || !allInstances) return;
     setupDecided.current = true;
     if (needsSetup({ instanceCount: allInstances.length, maxInstances, dismissed: isSetupDismissed(user.username) })) {
       router.replace('/setup');
     }
-  }, [user, licenseLoading, license, isFetching, error, allInstances, maxInstances, router]);
+  }, [write, user, licenseLoading, license, isFetching, error, allInstances, maxInstances, router]);
 
   const instances = allInstances?.filter(instance => !instance.archivedAt);
 
@@ -462,7 +464,7 @@ export default function Dashboard() {
   const licenseKnown = !!license;
   const occupiedSlots = (allInstances || []).filter(instance => !instance.archivedAt ||
     (instance.slotAvailableAt && new Date(instance.slotAvailableAt).getTime() > now)).length;
-  const canAddMore = licenseKnown && (maxInstances === -1 || occupiedSlots < maxInstances);
+  const canAddMore = write && licenseKnown && (maxInstances === -1 || occupiedSlots < maxInstances);
   const hasLockedInstances = instances?.some(i => i.status === 'locked');
   const list = instances || [];
   const onlineCount = list.filter((i) => i.status === 'online').length;
@@ -498,7 +500,7 @@ export default function Dashboard() {
     </div>
   );
 
-  const editButton = (instance) => (
+  const editButton = (instance) => write && (
     <button
       type="button"
       onClick={(e) => {
@@ -586,10 +588,16 @@ export default function Dashboard() {
       {list.length === 0 ? (
         <div className="rounded-2xl border border-border bg-card p-12 text-center">
           <p className="font-mono text-xs uppercase tracking-widest text-muted">{t.emptyEyebrow}</p>
-          <h2 className="mt-3 text-2xl font-semibold text-foreground">{t.emptyTitle}</h2>
-          <p className="mx-auto mt-2 max-w-md text-muted">
-            {t.emptyText}
-          </p>
+          {write ? (
+            <>
+              <h2 className="mt-3 text-2xl font-semibold text-foreground">{t.emptyTitle}</h2>
+              <p className="mx-auto mt-2 max-w-md text-muted">
+                {t.emptyText}
+              </p>
+            </>
+          ) : (
+            <p className="mt-3 text-muted">{t.emptyReadOnly}</p>
+          )}
           {canAddMore && (
             // The step is named so that users with only archived instances reach it, too.
             <Link
@@ -697,7 +705,7 @@ export default function Dashboard() {
 
       <InstanceArchive instances={allInstances || []} />
 
-      {instances && maxInstances !== -1 && occupiedSlots < maxInstances && instances.length > 0 && (
+      {write && instances && maxInstances !== -1 && occupiedSlots < maxInstances && instances.length > 0 && (
         <p className="mt-4 text-sm text-muted">
           {t.slotsLeft(maxInstances - occupiedSlots)}
         </p>

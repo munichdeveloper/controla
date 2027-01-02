@@ -10,6 +10,7 @@ import { LicenseProvider, useLicense } from '@/lib/license/LicenseContext';
 import { editionLabel, HOSTED_OFFER_NAME } from '@/lib/license/edition';
 import { getVersion } from '@/lib/api';
 import { Brand } from '@/components/Brand';
+import { RoleForbiddenToast } from '@/components/RoleForbiddenToast';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { FEATURES, SYSTEM_UPDATE_CHECK, SYSTEM_VERSION } from '@/lib/license/features';
@@ -307,6 +308,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Navigation />
               <AuthPageLanguageSwitcher />
               <UpdateHint />
+              <RoleForbiddenToast />
               <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-5 py-10 sm:px-8">
                 <AuthGuard>{children}</AuthGuard>
               </main>
