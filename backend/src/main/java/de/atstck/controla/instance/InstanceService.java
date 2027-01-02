@@ -2,6 +2,7 @@ package de.atstck.controla.instance;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import de.atstck.controla.alerts.triage.FailureTriageObserver;
+import de.atstck.controla.config.LocalizedIllegalStateException;
 import de.atstck.controla.dto.*;
 import de.atstck.controla.security.TenantContext;
 import de.atstck.controla.service.CoreApiClient;
@@ -39,6 +40,11 @@ import static java.time.ZoneId.*;
 public class InstanceService {
 
     private static final Logger logger = LoggerFactory.getLogger(InstanceService.class);
+
+    private static final int MAX_NAME_LENGTH = 255;
+    private static final int MAX_BASE_URL_LENGTH = 512;
+    /** Longest key whose encrypted form ({@code v1:} + Base64 of IV, ciphertext and tag) fits 512 characters. */
+    private static final int MAX_API_KEY_BYTES = 353;
 
     private final CoreApiClient coreApiClient;
     private final InstanceRepository instanceRepository;
@@ -227,7 +233,7 @@ public class InstanceService {
     public InstanceSummaryDto createInstance(CreateInstanceDto createDto) {
         String tenantId = TenantContext.getTenantId();
         String name = requireName(createDto.getName());
-        if (isBlank(createDto.getApiKey())) throw InvalidInstanceFieldException.apiKey();
+        requireApiKey(createDto.getApiKey());
         String baseUrl = requireHttpUrl(createDto.getBaseUrl());
 
         // Check license limits
@@ -269,14 +275,12 @@ public class InstanceService {
     public InstanceSummaryDto updateInstance(String id, CreateInstanceDto updateDto) {
         instanceRepository.lockInstanceCreation(TenantContext.getTenantId());
         Instance instance = verifyOwnership(id);
-        if (instance.getArchivedAt() != null) throw new IllegalStateException("Archivierte Instanzen können nicht bearbeitet werden.");
+        if (instance.getArchivedAt() != null) throw new LocalizedIllegalStateException("instance.archivedNotEditable");
         String tenantId = TenantContext.getTenantId();
         // Validate before touching the managed entity, so a rejected request changes nothing.
         String name = updateDto.getName() == null ? null : requireName(updateDto.getName());
         // An omitted API key keeps the stored one; a blank one is rejected.
-        if (updateDto.getApiKey() != null && isBlank(updateDto.getApiKey())) {
-            throw InvalidInstanceFieldException.apiKey();
-        }
+        if (updateDto.getApiKey() != null) requireApiKey(updateDto.getApiKey());
         String baseUrl = updateDto.getBaseUrl() == null ? null : requireHttpUrl(updateDto.getBaseUrl());
 
         if (name != null) {
@@ -368,7 +372,21 @@ public class InstanceService {
     /** Returns the name without surrounding whitespace if anything remains. */
     private static String requireName(String name) {
         if (isBlank(name)) throw InvalidInstanceFieldException.name();
-        return name.strip();
+        String stripped = name.strip();
+        if (stripped.indexOf('\0') >= 0) throw InvalidInstanceFieldException.nameCharacters();
+        // The database counts characters (code points), not UTF-16 units.
+        if (stripped.codePointCount(0, stripped.length()) > MAX_NAME_LENGTH) {
+            throw InvalidInstanceFieldException.nameTooLong(MAX_NAME_LENGTH);
+        }
+        return stripped;
+    }
+
+    private static void requireApiKey(String apiKey) {
+        if (isBlank(apiKey)) throw InvalidInstanceFieldException.apiKey();
+        if (apiKey.indexOf('\0') >= 0) throw InvalidInstanceFieldException.apiKeyCharacters();
+        if (apiKey.getBytes(StandardCharsets.UTF_8).length > MAX_API_KEY_BYTES) {
+            throw InvalidInstanceFieldException.apiKeyTooLong(MAX_API_KEY_BYTES);
+        }
     }
 
     private static boolean isBlank(String value) {
@@ -386,7 +404,12 @@ public class InstanceService {
             // URI reports no host for names with "_" (Docker services) or umlauts; check the authority then.
             boolean hasHost = uri.getHost() != null || (uri.getRawAuthority() != null
                     && uri.getRawAuthority().matches("([^@]*@)?[\\p{L}\\p{M}\\p{N}._-]+(:\\d*)?"));
-            if (http && hasHost) return trimmed;
+            if (http && hasHost) {
+                if (trimmed.codePointCount(0, trimmed.length()) > MAX_BASE_URL_LENGTH) {
+                    throw InvalidInstanceFieldException.baseUrlTooLong(MAX_BASE_URL_LENGTH);
+                }
+                return trimmed;
+            }
         } catch (java.net.URISyntaxException ignored) {
             // rejected below
         }
