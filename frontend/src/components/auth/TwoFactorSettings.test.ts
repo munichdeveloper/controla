@@ -15,7 +15,7 @@ const recoveryCodes = Array.from({ length: 10 }, (_, i) => `test-recovery-code-$
 function settings(enabled: boolean) {
   vi.mocked(useAuth).mockReturnValue({
     user: { username: 'admin', email: 'admin@example.com', role: 'ADMIN', twoFactorEnabled: enabled },
-    isAuthenticated: true, isLoading: false, logout: vi.fn(), login: vi.fn(), loginTwoFactor: vi.fn(),
+    isAuthenticated: true, isLoading: false, logout: vi.fn(), login: vi.fn(), loginTwoFactor: vi.fn(), loginTenant: vi.fn(),
     register: vi.fn(), logoutAll: vi.fn(),
   });
   return renderToStaticMarkup(createElement(TwoFactorSettings));

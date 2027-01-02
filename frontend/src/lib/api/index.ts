@@ -214,7 +214,22 @@ export interface MfaRequired {
   mfaToken: string;
 }
 
-export type LoginResult = LoginResponse | MfaRequired;
+export interface Tenant {
+  id: string;
+  name?: string | null;
+}
+
+/** Only from Managed Hosting, for users who belong to several tenants. There is no session yet. */
+export interface TenantSelectionRequired {
+  requiresTenantSelection: true;
+  tenants: Tenant[];
+  selectionToken: string;
+}
+
+export type LoginResult = LoginResponse | MfaRequired | TenantSelectionRequired;
+
+/** ApiError code of a tenant selection whose token is expired or invalid. */
+export const SELECTION_EXPIRED = 'selection_expired';
 
 export interface TwoFactorSetup {
   secret: string;
@@ -265,7 +280,9 @@ async function authRequest<T>(path: string, body?: object, cookieLogin = false):
     // Inspect its detail too, so an expired challenge always returns to password entry.
     const expired = path === '/auth/login/2fa' && response.status === 401
       && [...messages, text].some(value => /invalid or expired mfa login/i.test(value));
-    const code = expired ? 'mfa_expired' : typeof json?.code === 'string' ? json.code : undefined;
+    const selectionExpired = path === '/auth/login/tenant' && response.status === 401
+      && json?.error === SELECTION_EXPIRED;
+    const code = expired ? 'mfa_expired' : selectionExpired ? SELECTION_EXPIRED : typeof json?.code === 'string' ? json.code : undefined;
     throw new ApiError(message, response.status, code);
   }
 
@@ -281,8 +298,12 @@ export async function login(username: string, password: string): Promise<LoginRe
   return authRequest<LoginResult>('/auth/login', { username, password }, true);
 }
 
-export async function loginTwoFactor(mfaToken: string, code: string): Promise<LoginResponse> {
-  return authRequest<LoginResponse>('/auth/login/2fa', { mfaToken, code }, true);
+export async function loginTwoFactor(mfaToken: string, code: string): Promise<LoginResponse | TenantSelectionRequired> {
+  return authRequest<LoginResponse | TenantSelectionRequired>('/auth/login/2fa', { mfaToken, code }, true);
+}
+
+export async function loginTenant(selectionToken: string, tenantId: string): Promise<LoginResponse> {
+  return authRequest<LoginResponse>('/auth/login/tenant', { selectionToken, tenantId }, true);
 }
 
 export async function setupTwoFactor(): Promise<TwoFactorSetup> {

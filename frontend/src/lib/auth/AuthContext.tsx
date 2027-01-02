@@ -3,15 +3,16 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { login as apiLogin, loginTwoFactor as apiLoginTwoFactor, register as apiRegister, logout as apiLogout, logoutAll as apiLogoutAll, getCurrentUser, subscribeMfaSetupRequired, LoginResponse, MfaRequired } from '@/lib/api';
+import { login as apiLogin, loginTwoFactor as apiLoginTwoFactor, loginTenant as apiLoginTenant, register as apiRegister, logout as apiLogout, logoutAll as apiLogoutAll, getCurrentUser, subscribeMfaSetupRequired, LoginResponse, MfaRequired, TenantSelectionRequired } from '@/lib/api';
 import { PermissionsContext, resolvePermissions } from './permissions';
 
 interface AuthContextType {
   user: LoginResponse | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<MfaRequired | void>;
-  loginTwoFactor: (mfaToken: string, code: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<MfaRequired | TenantSelectionRequired | void>;
+  loginTwoFactor: (mfaToken: string, code: string) => Promise<TenantSelectionRequired | void>;
+  loginTenant: (selectionToken: string, tenantId: string) => Promise<void>;
   register: (username: string, password: string, email: string) => Promise<void>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
@@ -77,12 +78,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (username: string, password: string) => {
     const response = await apiLogin(username, password);
-    if ('mfaRequired' in response) return response;
+    if ('mfaRequired' in response || 'requiresTenantSelection' in response) return response;
     await acceptLogin(response);
   };
 
   const loginTwoFactor = async (mfaToken: string, code: string) => {
-    await acceptLogin(await apiLoginTwoFactor(mfaToken, code));
+    const response = await apiLoginTwoFactor(mfaToken, code);
+    if ('requiresTenantSelection' in response) return response;
+    await acceptLogin(response);
+  };
+
+  const loginTenant = async (selectionToken: string, tenantId: string) => {
+    await acceptLogin(await apiLoginTenant(selectionToken, tenantId));
   };
 
   const register = async (username: string, password: string, email: string) => {
@@ -116,6 +123,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         login,
         loginTwoFactor,
+        loginTenant,
         register,
         logout,
         logoutAll,

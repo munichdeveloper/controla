@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { MFA_EXPIRED_MESSAGE, MFA_LIFETIME_MS } from './errors';
-import { recoveryCodesText, submitLoginStep, submitTwoFactorAction } from './flows';
+import { recoveryCodesText, submitLoginStep, submitTenantStep, submitTwoFactorAction } from './flows';
 
 const base = { challenge: null, username: 'admin', password: 'not-a-real-password', code: '', twoFactorAvailable: true };
 const deps = () => ({ login: vi.fn().mockResolvedValue(undefined), loginTwoFactor: vi.fn().mockResolvedValue(undefined) });
@@ -162,5 +162,46 @@ describe('two-factor settings actions', () => {
 
   it('formats recovery codes as one code per line for copy and download', () => {
     expect(recoveryCodesText(recoveryCodes)).toBe(recoveryCodes.join('\n') + '\n');
+  });
+});
+
+const tenantAnswer = {
+  requiresTenantSelection: true as const,
+  tenants: [{ id: 'test-own', name: 'Own' }, { id: 'test-team', name: 'Team' }],
+  selectionToken: 'test-selection-token',
+};
+const selection = { token: 'test-selection-token', tenants: tenantAnswer.tenants };
+
+describe('tenant selection', () => {
+  it('follows the password', async () => {
+    const d = deps();
+    d.login.mockResolvedValue(tenantAnswer);
+    // Not tied to the two-factor feature flag.
+    expect(await submitLoginStep({ ...base, twoFactorAvailable: false }, d)).toEqual({ kind: 'tenants', selection });
+  });
+
+  it('follows the second factor', async () => {
+    const d = deps();
+    d.loginTwoFactor.mockResolvedValue(tenantAnswer);
+    const challenge = { token: 'test-mfa-token', expiresAt: 10_000 };
+    expect(await submitLoginStep({ ...base, challenge, code: '123456', now: () => 0 }, d))
+      .toEqual({ kind: 'tenants', selection });
+  });
+
+  it('signs in with the chosen tenant', async () => {
+    const loginTenant = vi.fn().mockResolvedValue(undefined);
+    expect(await submitTenantStep({ selection, tenantId: 'test-team' }, { loginTenant })).toEqual({ kind: 'done' });
+    expect(loginTenant).toHaveBeenCalledWith('test-selection-token', 'test-team');
+  });
+
+  it.each([
+    ['expired', new ApiError('selection_expired', 401, 'selection_expired'), 'Die Auswahl ist abgelaufen. Bitte melde dich erneut an.'],
+    ['error', new ApiError('test-error', 403), 'Auf diesen Mandanten kannst du gerade nicht zugreifen. Wähle einen anderen.'],
+    ['error', new TypeError('Failed to fetch'), 'Die Verbindung zum Server ist fehlgeschlagen.'],
+  ])('answers with %s for %s', async (kind, error, message) => {
+    const result = await submitTenantStep({ selection, tenantId: 'test-team' },
+      { loginTenant: vi.fn().mockRejectedValue(error) });
+    expect(result.kind).toBe(kind);
+    expect(result.kind !== 'done' && result.localize()).toContain(message);
   });
 });
