@@ -71,6 +71,10 @@ export const FEATURES = {
    * /api/premium/team/invitations, DELETE /api/premium/team/invitations/{id}. Gates the page
    * /settings/security/team and the section linking to it on /settings/security. CE never reports this key. */
   TEAM_ROLES: 'security.roles',
+  /** Premium (Agency): GET /api/premium/team/security (every role) and PUT /api/premium/team/security (owners).
+   * Gates the section "2FA für alle verlangen" on /settings/security/team and the notice shown while disabling
+   * the own 2FA. CE never reports this key. */
+  MFA_ENFORCE: 'security.mfa-enforce',
 } as const;
 
 /** Community: GET /api/system/version (CE backend reports own + latest release version). */

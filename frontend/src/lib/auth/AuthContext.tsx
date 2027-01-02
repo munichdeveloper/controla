@@ -1,9 +1,9 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { login as apiLogin, loginTwoFactor as apiLoginTwoFactor, register as apiRegister, logout as apiLogout, logoutAll as apiLogoutAll, getCurrentUser, LoginResponse, MfaRequired } from '@/lib/api';
+import { login as apiLogin, loginTwoFactor as apiLoginTwoFactor, register as apiRegister, logout as apiLogout, logoutAll as apiLogoutAll, getCurrentUser, subscribeMfaSetupRequired, LoginResponse, MfaRequired } from '@/lib/api';
 import { PermissionsContext, resolvePermissions } from './permissions';
 
 interface AuthContextType {
@@ -42,15 +42,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
+  // The team can start to require 2FA during a session; the backend then rejects requests with 403.
+  const userRef = useRef(user);
+  useEffect(() => { userRef.current = user; }, [user]);
+  useEffect(() => {
+    let reloading = false;
+    return subscribeMfaSetupRequired(() => {
+      const current = userRef.current;
+      if (reloading || !current || current.mfaSetupRequired) return;
+      reloading = true;
+      getCurrentUser()
+        .then((me) => {
+          // Only a changed requirement replaces the user: a new object reloads the license and
+          // the pages, which would repeat the rejected request in a loop.
+          if (me?.mfaSetupRequired && userRef.current === current) setUser(me);
+        })
+        .catch(() => { /* The next rejected request tries again. */ })
+        .finally(() => { reloading = false; });
+    });
+  }, []);
+
   const acceptLogin = async (response: LoginResponse) => {
-    // Only /auth/me carries the permissions. Load them before the first render of the
-    // account, so a read-only user never sees controls for changes.
+    // Only /auth/me carries the full profile (Managed Hosting answers the login with little more
+    // than the token). Load it before the first render of the account, so a read-only user never
+    // sees controls for changes.
     const me = await getCurrentUser().catch(() => null);
     // Client navigation keeps providers alive across sessions. Drop private
     // cached data before rendering the newly authenticated account.
     queryClient.clear();
     // The session is the HttpOnly cookie; the token from the body is intentionally dropped.
-    setUser({ username: response.username, email: response.email, role: response.role, twoFactorEnabled: response.twoFactorEnabled, permissions: me?.permissions });
+    const { token: _token, ...profile } = me ?? response;
+    setUser(profile);
   };
 
   const login = async (username: string, password: string) => {

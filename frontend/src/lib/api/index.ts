@@ -109,13 +109,32 @@ function getLanguageHeader(headers: Record<string, string> | undefined): Record<
  * sent and state-changing requests carry the CSRF token read from the XSRF-TOKEN cookie.
  * The interface language is sent as Accept-Language.
  */
-export function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const headers = init.headers as Record<string, string> | undefined;
-  return fetch(input, {
+  const response = await fetch(input, {
     ...init,
     credentials: 'include',
     headers: { ...headers, ...getLanguageHeader(headers), ...getCsrfHeader(init.method) },
   });
+  if (response.status === 403) await reportMfaSetupRequired(response);
+  return response;
+}
+
+/** `error` of a 403 while the team requires 2FA and the user has not set it up yet. */
+export const MFA_SETUP_REQUIRED = 'mfa_setup_required';
+
+const mfaSetupRequiredListeners = new Set<() => void>();
+
+export function subscribeMfaSetupRequired(listener: () => void): () => void {
+  mfaSetupRequiredListeners.add(listener);
+  return () => { mfaSetupRequiredListeners.delete(listener); };
+}
+
+// Any endpoint may answer like this, so it is detected here. The caller still reads the body.
+async function reportMfaSetupRequired(response: Response): Promise<void> {
+  let body: { error?: unknown } | null | undefined;
+  try { body = await response.clone().json(); } catch { return; }
+  if (body?.error === MFA_SETUP_REQUIRED) mfaSetupRequiredListeners.forEach((listener) => listener());
 }
 
 function redirectToLogin(): void {
@@ -186,6 +205,8 @@ export interface LoginResponse {
   twoFactorEnabled?: boolean;
   /** Only from /auth/me of backends with roles. */
   permissions?: Partial<Permissions>;
+  /** Only from /auth/me of backends with security.mfa-enforce: the team requires 2FA and it is not set up. */
+  mfaSetupRequired?: boolean;
 }
 
 export interface MfaRequired {
@@ -1037,6 +1058,20 @@ export function saveBlob(blob: Blob, filename: string): void {
   link.click();
   link.remove();
   window.URL.revokeObjectURL(url);
+}
+
+// Team security, Premium (feature key security.mfa-enforce).
+export interface TeamSecurity {
+  mfaRequired: boolean;
+}
+
+export async function getTeamSecurity(): Promise<TeamSecurity> {
+  return fetchApi<TeamSecurity>('/premium/team/security');
+}
+
+/** Owners only. Switching it on without own 2FA fails with `error` = `own_mfa_required`. */
+export async function updateTeamSecurity(mfaRequired: boolean): Promise<void> {
+  await fetchApi<unknown>('/premium/team/security', { method: 'PUT', body: JSON.stringify({ mfaRequired }) });
 }
 
 // Team API, Premium (feature key security.roles). Failures carry their value in `error` of the body.
