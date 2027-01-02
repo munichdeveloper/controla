@@ -1,12 +1,16 @@
 package de.atstck.controla.instance;
 
 import de.atstck.controla.config.ApiMessages;
+import de.atstck.controla.config.LocalizedIllegalStateException;
 import de.atstck.controla.dto.*;
 import de.atstck.controla.license.CommunityFeatures;
 import de.atstck.controla.license.RequiresFeature;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -19,6 +23,8 @@ import java.util.NoSuchElementException;
 @RequestMapping("/api/instances")
 @CrossOrigin(origins = "*")
 public class InstanceController {
+
+    private static final Logger logger = LoggerFactory.getLogger(InstanceController.class);
 
     private final InstanceService instanceService;
 
@@ -62,8 +68,10 @@ public class InstanceController {
             return invalidBaseUrl(e);
         } catch (InvalidInstanceFieldException e) {
             return invalidField(e);
+        } catch (LocalizedIllegalStateException e) {
+            return rejected(e);
         } catch (Exception e) {
-            return ResponseEntity.status(400).body("Fehler beim Erstellen der Instanz: " + e.getMessage());
+            return saveFailed(e);
         }
     }
 
@@ -116,6 +124,24 @@ public class InstanceController {
         return ResponseEntity.badRequest().body(Map.of("code", exception.getCode(), "message", localized(exception)));
     }
 
+    private ResponseEntity<?> rejected(LocalizedIllegalStateException exception) {
+        return ResponseEntity.badRequest().body(Map.of("code", "instance_rejected", "message", localized(exception)));
+    }
+
+    private ResponseEntity<?> saveFailed(Exception exception) {
+        // Exception messages can contain SQL, row data and key material: log types and stack frames only.
+        StringBuilder trace = new StringBuilder();
+        for (Throwable cause = exception; cause != null && trace.length() < 8000; cause = cause.getCause()) {
+            trace.append("\n").append(cause.getClass().getName());
+            for (StackTraceElement frame : Arrays.stream(cause.getStackTrace()).limit(15).toList()) {
+                trace.append("\n\tat ").append(frame);
+            }
+        }
+        logger.error("Saving an instance failed:{}", trace);
+        String message = ApiMessages.get(ApiMessages.requestLocale(), "instance.saveFailed");
+        return ResponseEntity.badRequest().body(Map.of("code", "instance_save_failed", "message", message));
+    }
+
     private static String localized(Exception exception) {
         return ApiMessages.describe(exception, ApiMessages.requestLocale());
     }
@@ -133,8 +159,12 @@ public class InstanceController {
             return invalidBaseUrl(e);
         } catch (InvalidInstanceFieldException e) {
             return invalidField(e);
+        } catch (NoSuchElementException e) {
+            throw e;
+        } catch (LocalizedIllegalStateException e) {
+            return rejected(e);
         } catch (Exception e) {
-            return ResponseEntity.status(400).body("Fehler beim Aktualisieren der Instanz: " + e.getMessage());
+            return saveFailed(e);
         }
     }
 
