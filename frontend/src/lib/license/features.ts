@@ -64,6 +64,9 @@ export const FEATURES = {
   /** Premium: GET /api/premium/audit/my-logins (own latest sign-ins, at most 20, newest first). Gates the section
    * "Letzte Anmeldungen" on /settings/security and its navigation entry. CE never reports this key. */
   LOGIN_HISTORY: 'security.login-history',
+  /** Premium (Agency): GET /api/premium/audit/events and /api/premium/audit/events.csv. Gates the page
+   * /settings/security/audit-log and the section linking to it on /settings/security. CE never reports this key. */
+  AUDIT_LOG: 'security.audit-log',
 } as const;
 
 /** Community: GET /api/system/version (CE backend reports own + latest release version). */

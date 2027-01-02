@@ -8,6 +8,8 @@ import {
   Event,
   MetricsResponse,
   AlertSettings,
+  AuditEventsPage,
+  AuditFilters,
   AlertEmailConfirmation,
   BackupSettings,
   LicenseInfo,
@@ -908,6 +910,27 @@ export async function updateContainerAlertSettings(settings: ContainerAlertSetti
 /** Premium (feature key security.login-history): own latest sign-ins, newest first. */
 export async function getMyLogins(): Promise<LoginHistoryEntry[]> {
   return fetchApi<LoginHistoryEntry[]>('/premium/audit/my-logins');
+}
+
+function auditQuery(filters: AuditFilters, paging: Record<string, string> = {}): string {
+  const params = new URLSearchParams();
+  for (const key of ['from', 'to', 'user', 'action', 'instanceId'] as const) {
+    const value = filters[key];
+    if (value) params.set(key, value);
+  }
+  for (const [key, value] of Object.entries(paging)) params.set(key, value);
+  const query = params.toString();
+  return query ? `?${query}` : '';
+}
+
+/** Premium (feature key security.audit-log): one page of the audit log; page starts at 0. */
+export async function getAuditEvents(filters: AuditFilters, page: number, size: number): Promise<AuditEventsPage> {
+  return fetchApi<AuditEventsPage>(`/premium/audit/events${auditQuery(filters, { page: String(page), size: String(size) })}`);
+}
+
+/** Premium (feature key security.audit-log): link to the CSV download; the session cookie authenticates it. */
+export function auditEventsCsvUrl(filters: AuditFilters): string {
+  return `${API_BASE_URL}/premium/audit/events.csv${auditQuery(filters)}`;
 }
 
 /** Premium (feature key history.errors): consent to store workflow errors. */
